@@ -6,6 +6,7 @@
 #include <stdbool.h>
 #include <stdint.h>
 
+#include "common/known_targets.h"
 #include "tls/tls.h"
 
 /* The two lists. Each line is one key ID as 64 hexadecimal characters. A line that starts with # is a
@@ -21,6 +22,9 @@ bool alr_trusted(const char *folder, const char *list, const uint8_t id[ALR_TLS_
 
 /* Adds a key to a list. True if the key is in the list after the call. */
 bool alr_trust(const char *folder, const char *list, const uint8_t id[ALR_TLS_KEY_ID_BYTES]);
+
+/* The key ID as 64 hexadecimal characters. */
+void alr_key_text(const uint8_t id[ALR_TLS_KEY_ID_BYTES], char text[ALR_KEY_TEXT_BYTES]);
 
 /* Prints the key ID of this PC. Returns the exit code of the program. */
 int alr_identity_print(const char *folder);

@@ -9,9 +9,11 @@
 /* A command gets its own arguments, without the name of the command. It returns the exit code.
  * ALR_EXIT_USAGE prints the usage text of the command. */
 int alr_command_connect(const struct alr_arguments *arguments);
+int alr_command_name(const struct alr_arguments *arguments);
 int alr_command_ping(const struct alr_arguments *arguments);
 /* Each code can be the exit code of a remote command. So this one prints its usage itself. */
 int alr_command_run(const struct alr_arguments *arguments);
 int alr_command_stop(const struct alr_arguments *arguments);
+int alr_command_targets(const struct alr_arguments *arguments);
 
 #endif

@@ -1,6 +1,7 @@
 #include "broker/targets.h"
 
 #include <assert.h>
+#include <stdio.h>
 #include <string.h>
 
 #include "access/identity.h"
@@ -43,12 +44,18 @@ static bool usable(const struct alr_target *target)
            target->secure.phase != ALR_SECURE_STOPPING;
 }
 
-struct alr_target *alr_target_join(const struct alr_address *address, uint64_t now)
+/* After a login, an address can belong to another key than the one of an old connection. */
+static bool same_target(const struct alr_target *target, const struct alr_address *address, const char *key)
+{
+    return target->address.port == address->port && strcmp(target->address.host, address->host) == 0 &&
+           (key[0] == '\0' || target->key[0] == '\0' || strcmp(target->key, key) == 0);
+}
+
+static struct alr_target *join(const struct alr_address *address, const char *key, uint64_t now)
 {
     struct alr_target *target = NULL;
     for (size_t i = 0; i < ALR_MAX_TARGETS; i++) {
-        if (usable(&targets[i]) && targets[i].address.port == address->port &&
-            strcmp(targets[i].address.host, address->host) == 0) {
+        if (usable(&targets[i]) && same_target(&targets[i], address, key)) {
             targets[i].users++;
             return &targets[i];
         }
@@ -65,7 +72,22 @@ struct alr_target *alr_target_join(const struct alr_address *address, uint64_t n
     target->address = *address;
     target->users = 1;
     target->unknown = false;
+    target->different = false;
+    target->key[0] = '\0';
     return target;
+}
+
+struct alr_target *alr_target_join(const char *text, size_t size, uint64_t now, char key[ALR_KEY_TEXT_BYTES],
+                                   const char **problem)
+{
+    struct alr_address address;
+    struct alr_known_target known;
+    *problem = alr_known_resolve(state_folder, text, size, &address, &known);
+    if (*problem != NULL) {
+        return NULL;
+    }
+    (void)snprintf(key, ALR_KEY_TEXT_BYTES, "%s", known.key); /* The two buffers have the same size. */
+    return join(&address, key, now);
 }
 
 void alr_target_leave(struct alr_target *target)
@@ -74,16 +96,33 @@ void alr_target_leave(struct alr_target *target)
     target->users--;
 }
 
-/* The Controller works only with a Target that it knows. */
+/* The Controller works only with a Target that it knows, and only if its address belongs to no other Target.
+ * A known Target at a new address gets this address. */
 static void check_key(struct alr_target *target, uint64_t now)
 {
     struct alr_secure *secure = &target->secure;
     uint8_t id[ALR_TLS_KEY_ID_BYTES];
-    if (alr_tls_peer_id(&secure->tls, id) && alr_trusted(state_folder, ALR_TRUSTED_TARGETS, id)) {
-        alr_secure_admit(secure);
-    } else {
+    char text[ALR_ADDRESS_TEXT_BYTES];
+    struct alr_address address;
+    if (!alr_tls_peer_id(&secure->tls, id)) {
+        alr_secure_stop(secure, "The Target has no key that can be read.", now);
+        return;
+    }
+    alr_key_text(id, target->key);
+    alr_address_text(&target->address, text);
+    const char *problem = alr_known_find(state_folder, text, strlen(text), &address, &target->owner);
+    if (problem != NULL) {
+        alr_secure_stop(secure, problem, now);
+    } else if (target->owner.key[0] != '\0' && strcmp(target->owner.key, target->key) != 0) {
+        target->different = true;
+        alr_secure_stop(secure, "A different PC answers at this address.", now);
+    } else if (!alr_trusted(state_folder, ALR_TRUSTED_TARGETS, id)) {
         target->unknown = true;
         alr_secure_stop(secure, "The Controller does not know the key of this Target.", now);
+    } else if (!alr_known_seen(state_folder, target->key, &target->address, false)) {
+        alr_secure_stop(secure, "The address of the Target cannot be saved in the state folder.", now);
+    } else {
+        alr_secure_admit(secure);
     }
 }
 

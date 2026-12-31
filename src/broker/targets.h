@@ -7,6 +7,7 @@
 #include <stdint.h>
 
 #include "common/address.h"
+#include "common/known_targets.h"
 #include "link/secure.h"
 
 struct alr_target {
@@ -16,15 +17,22 @@ struct alr_target {
     struct alr_address address;
     bool used;
     bool unknown; /* The Controller does not know its key. */
+    /* The address belongs to the Target <owner>, but a different PC answered. */
+    bool different;
+    struct alr_known_target owner;
+    char key[ALR_KEY_TEXT_BYTES]; /* The key that the TLS connection proved, or "" before that. */
 };
 
 /* <folder> stays in use. */
 bool alr_targets_start(const char *folder);
 void alr_targets_stop(void);
 
-/* Finds the connection to this address, or starts it. Each success needs one alr_target_leave.
- * NULL: all entries are in use, or the address is not possible. */
-struct alr_target *alr_target_join(const struct alr_address *address, uint64_t now);
+/* Finds the connection to this name or address, or starts it. Each success needs one alr_target_leave.
+ * <key> gets the key that the Target must have, or "" for a new address. The caller must compare it with the
+ * key of the connection before it sends a request.
+ * NULL: <problem> explains why the text is wrong, or it is NULL if no connection can start. */
+struct alr_target *alr_target_join(const char *text, size_t size, uint64_t now, char key[ALR_KEY_TEXT_BYTES],
+                                   const char **problem);
 void alr_target_leave(struct alr_target *target);
 
 /* Returns true if something moved. */

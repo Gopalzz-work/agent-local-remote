@@ -18,7 +18,7 @@ endif()
 target_include_directories(alr_platform PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}")
 target_link_libraries(alr_platform PUBLIC alr_options)
 
-add_library(alr_common STATIC common/address.c common/program.c)
+add_library(alr_common STATIC common/address.c common/known_targets.c common/program.c)
 target_include_directories(alr_common PUBLIC "${CMAKE_CURRENT_BINARY_DIR}/generated")
 target_link_libraries(alr_common PUBLIC alr_platform)
 
@@ -37,7 +37,7 @@ add_library(alr_secure STATIC
 target_link_libraries(alr_secure PUBLIC alr_link alr_tls)
 
 add_executable(alr
-  cli/client.c cli/cmd_connect.c cli/cmd_ping.c cli/cmd_run.c cli/cmd_stop.c cli/main.c)
+  cli/client.c cli/cmd_connect.c cli/cmd_name.c cli/cmd_ping.c cli/cmd_run.c cli/cmd_stop.c cli/main.c)
 target_link_libraries(alr PRIVATE alr_link)
 
 add_executable(alr-broker broker/broker.c broker/login.c broker/main.c broker/operations.c broker/relays.c broker/targets.c)

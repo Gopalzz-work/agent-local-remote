@@ -4,6 +4,7 @@
 
 #include "cli/client.h"
 #include "cli/commands.h"
+#include "common/known_targets.h"
 #include "common/program.h"
 #include "platform/terminal.h"
 
@@ -35,10 +36,11 @@ static bool try_key(const char *target, struct alr_result *answer)
 }
 
 /* The person types the password in a window that the agent cannot read. */
-static int log_in(const char *target)
+static int log_in(const char *target, bool different)
 {
+    const char *command = different ? "login-different" : "login-window";
     int code = ALR_EXIT_ERROR;
-    switch (alr_terminal_window("alr-broker", "login-window", target, ALR_ASK_PASSWORD_MS, &code)) {
+    switch (alr_terminal_window("alr-broker", command, target, ALR_ASK_PASSWORD_MS, &code)) {
     case ALR_WINDOW_ENDED:
         return code == EXIT_SUCCESS ? EXIT_SUCCESS : ALR_EXIT_ERROR; /* The window printed the error. */
     case ALR_WINDOW_TIMEOUT:
@@ -61,10 +63,14 @@ int alr_command_connect(const struct alr_arguments *arguments)
     }
     const bool known = result.status == ALR_STATUS_OK;
     if (!known) {
-        if (result.status != ALR_STATUS_ACCESS_REFUSED && result.status != ALR_STATUS_UNKNOWN_TARGET) {
+        /* A name means one Target. Only its address can select a different PC. */
+        const bool different =
+            result.status == ALR_STATUS_DIFFERENT_TARGET && !alr_name_valid(target, strlen(target));
+        if (!different && result.status != ALR_STATUS_ACCESS_REFUSED &&
+            result.status != ALR_STATUS_UNKNOWN_TARGET) {
             return alr_client_report(&result);
         }
-        const int code = log_in(target);
+        const int code = log_in(target, different);
         if (code != EXIT_SUCCESS) {
             return code;
         }

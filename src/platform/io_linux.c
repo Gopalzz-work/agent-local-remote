@@ -94,14 +94,23 @@ static struct addrinfo *resolve(const char *address, uint16_t port)
     return result;
 }
 
-bool alr_io_address_valid(const char *address)
+bool alr_io_address_standard(char *address, size_t size)
 {
+    static const char mapped[] = "::ffff:";
+    char text[NI_MAXHOST];
     struct addrinfo *result = resolve(address, 1);
     if (result == NULL) {
         return false;
     }
+    const bool read = getnameinfo(result->ai_addr, (socklen_t)result->ai_addrlen, text, sizeof text, NULL, 0,
+                                  NI_NUMERICHOST) == 0;
     freeaddrinfo(result);
-    return true;
+    if (!read) {
+        return false;
+    }
+    const bool ip4 = strncmp(text, mapped, sizeof mapped - 1) == 0 && strchr(text, '.') != NULL;
+    const int length = snprintf(address, size, "%s", ip4 ? text + sizeof mapped - 1 : text);
+    return length > 0 && (size_t)length < size;
 }
 
 /* Returns false for an address that is not IPv4 or IPv6. */

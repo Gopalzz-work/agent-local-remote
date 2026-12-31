@@ -38,12 +38,15 @@ int main(int argc, char *argv[])
     if (arguments.count == 2 && strcmp(arguments.values[1], "key") == 0) {
         return alr_identity_print(folder);
     }
-    /* "alr connect" uses login-window. */
+    /* "alr connect" uses login-window and login-different. */
     if (arguments.count == 3 && strcmp(arguments.values[1], "login") == 0) {
-        return alr_login_run(folder, arguments.values[2], false);
+        return alr_login_run(folder, arguments.values[2], false, false);
     }
     if (arguments.count == 3 && strcmp(arguments.values[1], "login-window") == 0) {
-        return alr_login_run(folder, arguments.values[2], true);
+        return alr_login_run(folder, arguments.values[2], true, false);
+    }
+    if (arguments.count == 3 && strcmp(arguments.values[1], "login-different") == 0) {
+        return alr_login_run(folder, arguments.values[2], true, true);
     }
     return alr_program_usage("alr-broker run | key | login <target> | --version");
 }

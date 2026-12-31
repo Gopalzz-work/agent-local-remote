@@ -31,7 +31,9 @@ enum alr_status {
     /* The Target does not know the key of the Controller. */
     ALR_STATUS_ACCESS_REFUSED = 8,
     /* The Controller does not know the key of the Target. */
-    ALR_STATUS_UNKNOWN_TARGET = 9
+    ALR_STATUS_UNKNOWN_TARGET = 9,
+    /* The address belongs to another Target. */
+    ALR_STATUS_DIFFERENT_TARGET = 10
 };
 
 struct alr_result {

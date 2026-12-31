@@ -12,11 +12,13 @@ struct command {
 
 static const struct command commands[] = {
     {"connect", alr_command_connect, "alr connect <target>"},
+    {"name", alr_command_name, "alr name <target> <name>"},
     {"ping", alr_command_ping, "alr ping <target> [--bytes <number>]"},
     {"run", alr_command_run,
      "alr run <target> [<options>] <command>\n"
      "       alr run <target> [<options>] --exec <program> [<argument>...]"},
     {"stop", alr_command_stop, "alr stop"},
+    {"targets", alr_command_targets, "alr targets"},
 };
 
 enum { COMMANDS = sizeof commands / sizeof commands[0] };
@@ -29,6 +31,8 @@ static int print_usage(void)
         (void)fprintf(stderr, "       %s\n", commands[i].usage);
     }
     (void)fprintf(stderr,
+                  "\n<target> is an IP address with an optional port, or a name. \"alr targets\" shows the name,\n"
+                  "the newest address and the key of each known Target.\n"
                   "\nExit code 255 is an error of alr, for example a lost connection. Each other exit code of\n"
                   "\"alr run\" comes from the remote command. If the remote command itself returns 255 or a\n"
                   "larger number, the last line on stderr starts with \"note: The command returned\".\n");
