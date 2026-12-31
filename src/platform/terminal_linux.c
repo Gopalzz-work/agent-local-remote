@@ -85,7 +85,7 @@ static void on_signal(int number)
 }
 
 /* Without the handler, Ctrl+C would leave a terminal that shows no text. */
-static bool ask_hidden(char *answer, size_t size)
+static bool ask_hidden(const char *question, char *answer, size_t size)
 {
     const struct sigaction stop = {.sa_handler = on_signal};
     struct sigaction old_interrupt;
@@ -98,7 +98,11 @@ static bool ask_hidden(char *answer, size_t size)
     struct termios hidden = normal;
     hidden.c_lflag &= ~(tcflag_t)(ECHO | ECHONL);
     interrupted = 0;
-    const bool complete = tcsetattr(terminal, TCSAFLUSH, &hidden) == 0 && read_line(answer, size);
+    bool complete = tcsetattr(terminal, TCSAFLUSH, &hidden) == 0;
+    if (complete) {
+        alr_terminal_tell(question); /* An answer that comes after the question is never lost. */
+        complete = read_line(answer, size);
+    }
     const bool restored = tcsetattr(terminal, TCSAFLUSH, &normal) == 0;
     return sigaction(SIGINT, &old_interrupt, NULL) == 0 && sigaction(SIGTERM, &old_terminate, NULL) == 0 &&
            restored && complete;
@@ -110,8 +114,7 @@ bool alr_terminal_ask(const char *question, char *answer, size_t size)
     if (from_stdin) {
         return read_line(answer, size);
     }
-    alr_terminal_tell(question);
-    const bool complete = ask_hidden(answer, size);
+    const bool complete = ask_hidden(question, answer, size);
     alr_terminal_tell("\n");
     return complete;
 }

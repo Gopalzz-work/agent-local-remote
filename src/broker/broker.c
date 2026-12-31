@@ -170,7 +170,7 @@ int alr_broker_run(const char *folder, uint32_t idle_seconds)
         return EXIT_SUCCESS;
     }
     if (!alr_path_join(folder, ALR_BROKER_ERROR_FILE, path, sizeof path) || !alr_platform_errors_to_file(path)) {
-        return EXIT_FAILURE;
+        return ALR_EXIT_ERROR;
     }
     /* The end of the process gives the lock back. So a free lock means that the Broker left nothing. */
     return run_with_lock(folder, idle_seconds);

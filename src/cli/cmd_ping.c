@@ -68,7 +68,7 @@ static int print_answer(const char *target, const struct echo *echo, uint64_t ti
     } else {
         printed = printf("%s sent %" PRIu32 " bytes back in %" PRIu64 " ms\n", target, echo->total, time);
     }
-    return printed > 0 && fflush(stdout) == 0 ? EXIT_SUCCESS : EXIT_FAILURE;
+    return printed > 0 && fflush(stdout) == 0 ? EXIT_SUCCESS : ALR_EXIT_ERROR;
 }
 
 static int ping(const char *target, uint32_t bytes)
@@ -77,7 +77,7 @@ static int ping(const char *target, uint32_t bytes)
     const uint64_t start = alr_platform_now_ms();
     struct alr_stream *stream = alr_client_request(ALR_OPERATION_PING, target, NULL, 0);
     if (stream == NULL) {
-        return EXIT_FAILURE;
+        return ALR_EXIT_ERROR;
     }
     const struct alr_result *result = alr_stream_result(stream);
     while (result == NULL) {
@@ -102,7 +102,7 @@ int alr_command_ping(const struct alr_arguments *arguments)
     if ((arguments->count != 1 && !with_bytes) || arguments->values[0][0] == '\0') {
         return ALR_EXIT_USAGE;
     }
-    const int code = alr_client_open() ? ping(arguments->values[0], bytes) : EXIT_FAILURE;
+    const int code = alr_client_open() ? ping(arguments->values[0], bytes) : ALR_EXIT_ERROR;
     alr_client_close();
     return code;
 }

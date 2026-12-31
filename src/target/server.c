@@ -204,7 +204,7 @@ int alr_server_run(const struct alr_server_options *options)
         return alr_program_error("The address or the port cannot be used.");
     }
     if (printf("ready on port %u\n", (unsigned int)port) < 0 || fflush(stdout) != 0) {
-        return EXIT_FAILURE;
+        return ALR_EXIT_ERROR;
     }
     serve();
 }

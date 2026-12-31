@@ -7,6 +7,16 @@
 
 /* Commands and Jobs */
 #define ALR_MAX_COMMANDS_PER_CONTROLLER 16U
+/* A command ended, but a program that it started keeps the output open. alr waits this time for more
+ * output, and reads this number of bytes at most. */
+#define ALR_COMMAND_GRACE_MS 300U
+#define ALR_COMMAND_GRACE_BYTES 1048576U
+/* The start of a process. Windows permits 32767 characters in one command line. */
+#define ALR_MAX_COMMAND_LINE_CHARS 32767U
+#define ALR_MAX_ENVIRONMENT_CHARS 65536U
+#define ALR_MAX_ENVIRONMENT_VARIABLES 4096U
+/* Processes of the Target that the search for child processes can see. */
+#define ALR_MAX_SCANNED_PROCESSES 16384U
 #define ALR_MAX_JOBS_PER_TARGET 32U
 #define ALR_MAX_JOB_OUTPUT_BYTES (UINT64_C(64) * 1024 * 1024)
 /* A command that runs longer becomes a Job. */
@@ -31,7 +41,8 @@
 #define ALR_MAX_VERSION_BYTES 32U
 
 /* Connections */
-#define ALR_MAX_IO 192U
+/* Each remote command uses three streams, and a fourth one during its start. */
+#define ALR_MAX_IO 448U
 #define ALR_IO_BUFFER_BYTES 16384U
 /* New connections that the operating system can finish before the program asks for them. */
 #define ALR_IO_BACKLOG 8U

@@ -7,6 +7,7 @@
 
 static const struct alr_operation operations[] = {
     {ALR_OPERATION_PING, alr_ping_start, alr_ping_step, NULL},
+    {ALR_OPERATION_RUN, alr_run_start, alr_run_step, alr_run_stop},
 };
 
 const struct alr_operation *alr_operation_find(uint16_t id)

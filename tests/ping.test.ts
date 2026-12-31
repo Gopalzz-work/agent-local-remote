@@ -101,7 +101,7 @@ test("the Target refuses a Controller key that is not in its list", async () => 
   await Bun.write(join(rig.controller, "trusted_targets"), (await run("alr-target", ["key", "--state", rig.target])).out);
   const result = await rig.alr("ping", rig.address);
   expect(result.err).toBe(`error: ${rig.address}: The Target does not know the key of this Controller. Use alr connect.\n`);
-  expect(result.code).toBe(1);
+  expect(result.code).toBe(255);
 });
 
 test("the Controller refuses a Target key that is not in its list", async () => {
@@ -109,7 +109,7 @@ test("the Controller refuses a Target key that is not in its list", async () => 
   await Bun.write(join(rig.target, "trusted_controllers"), (await run("alr-broker", ["key"], rig.env)).out);
   const result = await rig.alr("ping", rig.address);
   expect(result.err).toBe(`error: ${rig.address}: The Controller does not know the key of this Target. Use alr connect.\n`);
-  expect(result.code).toBe(1);
+  expect(result.code).toBe(255);
 });
 
 test("a key stays the same", async () => {
@@ -123,7 +123,7 @@ test("an address where no Target listens gives a clear error", async () => {
   await rig.stopTarget();
   const result = await rig.alr("ping", rig.address);
   expect(result.err).toBe(`error: ${rig.address}: No program listens on this port.\n`);
-  expect(result.code).toBe(1);
+  expect(result.code).toBe(255);
 });
 
 test("a Target that accepts but does not answer gives a clear error", async () => {
@@ -132,7 +132,7 @@ test("a Target that accepts but does not answer gives a clear error", async () =
   gate.block();
   const result = await rig.alr("ping", gate.address);
   expect(result.err).toBe(`error: ${gate.address}: No answer came in time.\n`);
-  expect(result.code).toBe(1);
+  expect(result.code).toBe(255);
 });
 
 test("a Target that stops to answer gives a clear error, and the next command connects again", async () => {
@@ -160,14 +160,14 @@ test("a wrong address gives a clear error", async () => {
   for (const address of ["not-an-ip", "127.0.0.1:0", "127.0.0.1:70000", "[::1", "1.2.3.4.5"]) {
     const result = await rig.alr("ping", address);
     expect(result.err).toBe("error: The Target is not a correct IP address.\n");
-    expect(result.code).toBe(1);
+    expect(result.code).toBe(255);
   }
 });
 
 test("wrong arguments print the usage", async () => {
   rig = await Rig.start();
   const result = await rig.alr("ping");
-  expect(result).toEqual({ code: 2, out: "", err: "usage: alr ping <target> [--bytes <number>]\n" });
+  expect(result).toEqual({ code: 255, out: "", err: "usage: alr ping <target> [--bytes <number>]\n" });
 });
 
 test("stop ends the Broker immediately, also during a request", async () => {
@@ -181,7 +181,7 @@ test("stop ends the Broker immediately, also during a request", async () => {
   expect(await rig.alr("stop")).toEqual({ code: 0, out: "The Broker stopped.\n", err: "" });
   expect(Date.now() - start).toBeLessThan(3000);
   expect(rig.brokerRuns).toBe(false);
-  expect(await request).toEqual({ code: 1, out: "", err: "error: The connection to the Broker was lost.\n" });
+  expect(await request).toEqual({ code: 255, out: "", err: "error: The connection to the Broker was lost.\n" });
   expect(await rig.alr("stop")).toEqual({ code: 0, out: "The Broker did not run.\n", err: "" });
   gate.unblock();
   expect((await rig.alr("ping", gate.address)).code).toBe(0);

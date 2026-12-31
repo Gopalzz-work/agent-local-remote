@@ -10,6 +10,8 @@
 enum alr_operation_id {
     /* Operations of the Target Tool. See target/operations.c. */
     ALR_OPERATION_PING = 1,
+    /* See common/run.h. */
+    ALR_OPERATION_RUN = 10,
 
     /* Operations of the Broker. See broker/operations.c. The request has no Target. */
     ALR_OPERATION_STOP_BROKER = 0x8001

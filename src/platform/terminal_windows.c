@@ -116,12 +116,12 @@ bool alr_terminal_ask(const char *question, char *answer, size_t size)
         return read_stdin(answer, size);
     }
     DWORD mode = 0;
-    alr_terminal_tell(question);
     if (!GetConsoleMode(input, &mode) ||
         !SetConsoleMode(input, ENABLE_LINE_INPUT | ENABLE_PROCESSED_INPUT | ENABLE_EXTENDED_FLAGS)) {
         return false;
     }
     (void)FlushConsoleInputBuffer(input); /* Old keys are only a risk for the first try. */
+    alr_terminal_tell(question); /* An answer that comes after the question is never lost. */
     const bool complete = read_console(answer, size);
     const bool restored = SetConsoleMode(input, mode) != 0;
     alr_terminal_tell("\n");

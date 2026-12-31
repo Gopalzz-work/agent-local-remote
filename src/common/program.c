@@ -15,7 +15,7 @@ int alr_program_version(const char *name)
     assert(name != NULL);
     /* The flush finds a write error, for example a full disk. */
     if (printf("%s %s\n", name, ALR_VERSION) < 0 || fflush(stdout) != 0) {
-        return EXIT_FAILURE;
+        return ALR_EXIT_ERROR;
     }
     return EXIT_SUCCESS;
 }
@@ -24,7 +24,7 @@ int alr_program_usage(const char *text)
 {
     /* The exit code reports the error, also when stderr is closed. */
     (void)fprintf(stderr, "usage: %s\n", text);
-    return ALR_EXIT_USAGE;
+    return ALR_EXIT_ERROR;
 }
 
 int alr_program_error(const char *text)

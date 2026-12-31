@@ -1,7 +1,8 @@
 #ifndef ALR_PLATFORM_IO_H
 #define ALR_PLATFORM_IO_H
 
-/* Byte streams that never block: TCP connections and local connections in one PC.
+/* Byte streams that never block: TCP connections, local connections in one PC, and the standard
+ * streams of a process (platform/process.h).
  *
  * An event loop calls each function until it returns WAIT, and then calls alr_io_wait. That call
  * returns when one of the functions that returned WAIT can continue. All memory is in this module. */
@@ -39,6 +40,9 @@ struct alr_io *alr_io_connect_tcp(const char *address, uint16_t port);
  * name for each listener. <folder> must be a private folder. */
 struct alr_io *alr_io_listen_local(const char *folder, char *name, size_t size);
 struct alr_io *alr_io_connect_local(const char *name);
+
+/* The standard input of this program, for one call. NULL if there is none. */
+struct alr_io *alr_io_open_stdin(void);
 
 /* Returns NULL if no new connection waits. A TCP connection from an address outside the local network is
  * closed immediately, and the caller never gets it. */

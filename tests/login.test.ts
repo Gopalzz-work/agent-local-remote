@@ -93,10 +93,10 @@ test("only this user account can read the secret files", async () => {
 test("a wrong password gives no access, and the person can try again", async () => {
   rig = await Rig.start({ trust: false });
   await setPassword(PASSWORD);
-  expect(await connect(WRONG)).toEqual({ code: 1, out: "", err: "error: The Tools Password is wrong.\n" });
+  expect(await connect(WRONG)).toEqual({ code: 255, out: "", err: "error: The Tools Password is wrong.\n" });
   expect(trusted(rig.target, "trusted_controllers")).toBe("");
   expect(trusted(rig.controller, "trusted_targets")).toBe("");
-  expect((await rig.alr("ping", rig.address)).code).toBe(1);
+  expect((await rig.alr("ping", rig.address)).code).toBe(255);
   const second = await type("alr", ["connect", rig.address], rig.env, WRONG, PASSWORD);
   expect(second.code).toBe(0);
 });
@@ -118,11 +118,11 @@ test("a Tools Password that breaks a rule is refused when it is set", async () =
     [PASSWORD, WRONG, "The two passwords are different."],
   ];
   for (const [first, second, problem] of cases) {
-    expect(await setPassword(first, second)).toEqual({ code: 1, out: "", err: `error: ${problem}\n` });
+    expect(await setPassword(first, second)).toEqual({ code: 255, out: "", err: `error: ${problem}\n` });
   }
   expect(existsSync(join(rig.target, "tools_password"))).toBe(false);
   expect(await connect(PASSWORD)).toEqual({
-    code: 1, out: "", err: "error: The Target has no Tools Password. Set it on the Target first.\n",
+    code: 255, out: "", err: "error: The Target has no Tools Password. Set it on the Target first.\n",
   });
   expect((await setPassword("twelve chars")).code).toBe(0);
   expect((await connect("twelve chars")).code).toBe(0);
@@ -186,16 +186,15 @@ test("a terminal does not show the password, and stdin and stdout never have it"
     terminal: {
       cols: 120, rows: 30,
       data(terminal, bytes) {
-        // Windows can send a space as a move of the cursor.
-        screen += new TextDecoder().decode(bytes).replaceAll("\x1b[1C", " ");
-        if (answers.length > 0 && screen.split(": ").length > 3 - answers.length) terminal.write(`${answers.shift()}\r`);
+        screen += new TextDecoder().decode(bytes);
+        if (answers.length > 0 && screen.includes(answers.length === 2 ? "or more):" : "password again:")) terminal.write(`${answers.shift()}\r`);
       },
     },
   });
   expect(await child.exited).toBe(0);
   await Bun.sleep(200);
   child.terminal?.close();
-  expect(screen).toContain("New Tools Password (12 characters or more): ");
+  expect(screen).toContain("New Tools Password (12 characters or more):");
   expect(screen).toContain("The Tools Password is set.");
   expect(screen).not.toContain("horse");
   expect((await connect(PASSWORD)).code).toBe(0);
@@ -219,7 +218,7 @@ async function falseTarget(iterations: string) {
 test("a Target that does not know the password is refused, and it never sees the password", async () => {
   const { result, received } = await falseTarget("600000");
   expect(result.err).toBe("error: The Target does not know the Tools Password. It is possibly a false Target. The Controller did not save its key.\n");
-  expect(result.code).toBe(1);
+  expect(result.code).toBe(255);
   expect(trusted(rig.controller, "trusted_targets")).toBe("");
   expect(received).toHaveLength(2);
   expect(received[0]).toMatch(/^p=tls-exporter,,n=alr,r=[^,]{32}$/);

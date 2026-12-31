@@ -7,6 +7,7 @@
 
 #include "common/bytes.h"
 #include "common/limits.h"
+#include "common/program.h"
 #include "platform/files.h"
 
 enum { HEX_CHARS = 2 * ALR_TLS_KEY_ID_BYTES };
@@ -133,13 +134,13 @@ int alr_identity_print(const char *folder)
     char hex[HEX_CHARS + 1];
     if (!alr_identity_open(folder, &identity)) {
         (void)fprintf(stderr, "error: The key file in %s cannot be used.\n", folder);
-        return EXIT_FAILURE; /* The exit code reports the error, also when stderr is closed. */
+        return ALR_EXIT_ERROR; /* The exit code reports the error, also when stderr is closed. */
     }
     const bool known = alr_tls_identity_id(&identity, id);
     alr_tls_identity_free(&identity);
     if (!known) {
-        return EXIT_FAILURE;
+        return ALR_EXIT_ERROR;
     }
     write_hex(id, hex);
-    return printf("%s\n", hex) > 0 && fflush(stdout) == 0 ? EXIT_SUCCESS : EXIT_FAILURE;
+    return printf("%s\n", hex) > 0 && fflush(stdout) == 0 ? EXIT_SUCCESS : ALR_EXIT_ERROR;
 }
