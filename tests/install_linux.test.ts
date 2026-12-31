@@ -151,7 +151,7 @@ only("only root can change the program, the settings and the service", async () 
     expect((await alr("run", address, `test -w ${path}`)).code).toBe(1);
   }
   expect((await good("stat", "-c", "%a", STATE)).trim()).toBe("700");
-  expect((await good("sh", "-c", `stat -c %a ${STATE}/* | sort -u`)).trim()).toBe("600");
+  expect((await good("sh", "-c", `find ${STATE} -type f -exec stat -c %a {} + | sort -u`)).trim()).toBe("600");
   expect((await alr("run", address, `cat ${STATE}/trusted_controllers`)).code).toBe(1);
 });
 
