@@ -10,6 +10,7 @@
 /* A command gets its own arguments, without the name of the command. It returns the exit code.
  * ALR_EXIT_USAGE prints the usage text of the command. */
 int alr_command_connect(const struct alr_arguments *arguments);
+int alr_command_controllers(const struct alr_arguments *arguments);
 int alr_command_delete(const struct alr_arguments *arguments);
 int alr_command_edit(const struct alr_arguments *arguments);
 int alr_command_find(const struct alr_arguments *arguments);
@@ -23,10 +24,12 @@ int alr_command_job_stop(const struct alr_arguments *arguments);
 int alr_command_kit(const struct alr_arguments *arguments);
 int alr_command_list(const struct alr_arguments *arguments);
 int alr_command_move(const struct alr_arguments *arguments);
+int alr_command_password(const struct alr_arguments *arguments);
 int alr_command_ping(const struct alr_arguments *arguments);
 int alr_command_pull(const struct alr_arguments *arguments);
 int alr_command_push(const struct alr_arguments *arguments);
 int alr_command_read(const struct alr_arguments *arguments);
+int alr_command_remove(const struct alr_arguments *arguments);
 int alr_command_run(const struct alr_arguments *arguments);
 int alr_command_script(const struct alr_arguments *arguments);
 int alr_command_search(const struct alr_arguments *arguments);

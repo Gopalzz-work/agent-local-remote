@@ -121,6 +121,19 @@ test.if(windows)("the setup replaces a program that runs, and deletes the old on
   expect(readdirSync(root).filter((name) => name.endsWith(".exe"))).toEqual(["alr-target.exe"]);
 });
 
+test.if(windows)("the removal deletes a folder whose program still runs", async () => {
+  const folder = join(root, "installed");
+  mkdirSync(join(folder, "state"), { recursive: true });
+  cpSync(program("alr-target"), join(folder, "alr-target.exe"));
+  const child = Bun.spawn([join(folder, "alr-target.exe"), "run", "--state", join(folder, "state"), "--address", "127.0.0.1", "--port", "0"],
+    { stdin: "ignore", stdout: "pipe", stderr: "ignore" });
+  await child.stdout.getReader().read();
+  expect(await functions("$folder = Join-Path $env:ALR_ROOT 'installed'; Stop-ProgramProcess $folder; Remove-Folder $folder"))
+    .toEqual({ code: 0, err: "", out: "" });
+  await child.exited;
+  expect(readdirSync(root)).toEqual([]);
+});
+
 test.if(windows)("an older Setup Kit keeps the newer program", async () => {
   cpSync(program("alr-target"), join(root, "alr-target.exe"));
   const { out, code } = await functions(`

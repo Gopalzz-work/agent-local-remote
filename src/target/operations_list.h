@@ -12,6 +12,14 @@
 bool alr_ping_start(struct alr_request *request, const uint8_t *arguments, size_t size);
 bool alr_ping_step(struct alr_request *request);
 
+/* op_access.c */
+bool alr_introduce_start(struct alr_request *request, const uint8_t *arguments, size_t size);
+bool alr_controllers_op_start(struct alr_request *request, const uint8_t *arguments, size_t size);
+bool alr_controllers_op_step(struct alr_request *request);
+bool alr_remove_controller_start(struct alr_request *request, const uint8_t *arguments, size_t size);
+bool alr_set_password_start(struct alr_request *request, const uint8_t *arguments, size_t size);
+bool alr_leave_start(struct alr_request *request, const uint8_t *arguments, size_t size);
+
 /* op_run.c */
 bool alr_run_start(struct alr_request *request, const uint8_t *arguments, size_t size);
 bool alr_run_step(struct alr_request *request);
