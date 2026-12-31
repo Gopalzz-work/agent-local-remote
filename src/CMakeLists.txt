@@ -3,13 +3,13 @@ configure_file(common/version.h.in "${CMAKE_CURRENT_BINARY_DIR}/generated/common
 # The only code that can use operating system headers and conditions.
 if(WIN32)
   add_library(alr_platform STATIC
-    platform/files_windows.c platform/io_windows.c platform/platform_windows.c
+    platform/copy_windows.c platform/files_windows.c platform/io_windows.c platform/platform_windows.c
     platform/network.c platform/network_windows.c platform/process_windows.c platform/shell.c
     platform/terminal_windows.c)
   target_link_libraries(alr_platform PRIVATE advapi32 bcrypt iphlpapi mswsock shell32 ws2_32)
 else()
   add_library(alr_platform STATIC
-    platform/files_linux.c platform/io_linux.c platform/platform_linux.c
+    platform/copy_linux.c platform/files_linux.c platform/io_linux.c platform/platform_linux.c
     platform/network.c platform/network_linux.c platform/process_linux.c platform/shell.c
     platform/terminal_linux.c)
   # For the user of a local connection (struct ucred), accept4 and flock.
@@ -37,7 +37,7 @@ add_library(alr_secure STATIC
 target_link_libraries(alr_secure PUBLIC alr_link alr_tls)
 
 add_executable(alr
-  cli/client.c cli/cmd_connect.c cli/cmd_ping.c cli/cmd_run.c cli/cmd_stop.c cli/main.c)
+  cli/client.c cli/cmd_connect.c cli/cmd_kit.c cli/cmd_ping.c cli/cmd_run.c cli/cmd_stop.c cli/main.c)
 target_link_libraries(alr PRIVATE alr_link)
 
 add_executable(alr-broker broker/broker.c broker/login.c broker/main.c broker/operations.c broker/relays.c broker/targets.c)
@@ -47,3 +47,18 @@ add_executable(alr-target
   target/login_delay.c target/logins.c target/main.c target/op_ping.c target/op_run.c target/operations.c
   target/requests.c target/server.c target/set_password.c)
 target_link_libraries(alr-target PRIVATE alr_secure)
+
+# "alr kit" copies this folder. A release adds the programs for the other systems.
+if(WIN32)
+  set(kit_system windows-x64)
+elseif(CMAKE_SYSTEM_PROCESSOR MATCHES "^(aarch64|arm64)$")
+  set(kit_system linux-arm64)
+else()
+  set(kit_system linux-x64)
+endif()
+file(GLOB kit_files CONFIGURE_DEPENDS "${PROJECT_SOURCE_DIR}/kit/*")
+add_custom_target(alr-kit ALL
+  COMMAND "${CMAKE_COMMAND}" -E make_directory "$<TARGET_FILE_DIR:alr>/kit/${kit_system}"
+  COMMAND "${CMAKE_COMMAND}" -E copy ${kit_files} "$<TARGET_FILE_DIR:alr>/kit"
+  COMMAND "${CMAKE_COMMAND}" -E copy "$<TARGET_FILE:alr-target>" "$<TARGET_FILE_DIR:alr>/kit/${kit_system}"
+  DEPENDS alr-target ${kit_files} VERBATIM)
