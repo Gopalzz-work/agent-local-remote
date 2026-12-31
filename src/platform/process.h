@@ -23,6 +23,9 @@ struct alr_process_options {
     const char *const *environment;
     /* NULL: the home folder. A relative path starts there too. */
     const char *folder;
+    /* The process runs in the account of this program, and not in the one of alr_account_select. Only for
+     * a part of the Target Tool, never for a command of an agent. */
+    bool own_account;
 };
 
 enum alr_process_stream { ALR_PROCESS_STDIN, ALR_PROCESS_STDOUT, ALR_PROCESS_STDERR, ALR_PROCESS_STREAMS };

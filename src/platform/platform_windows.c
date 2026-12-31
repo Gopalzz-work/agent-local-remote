@@ -75,6 +75,13 @@ bool alr_windows_same_user(HANDLE token)
            EqualSid(self.user.User.Sid, other.user.User.Sid) != 0;
 }
 
+static bool shared_with_system;
+
+void alr_windows_share_with_system(void)
+{
+    shared_with_system = true;
+}
+
 bool alr_windows_private(SECURITY_ATTRIBUTES *attributes)
 {
     union token_user self;
@@ -84,7 +91,9 @@ bool alr_windows_private(SECURITY_ATTRIBUTES *attributes)
     }
     /* P: no rights from the folder above. OICI: files in a new folder get the same rights. */
     wchar_t text[SDDL_CHARS];
-    const int length = swprintf(text, SDDL_CHARS, L"D:P(A;OICI;GA;;;%ls)", sid);
+    const bool shared = shared_with_system || IsWellKnownSid(self.user.User.Sid, WinLocalSystemSid) != 0;
+    const int length = shared ? swprintf(text, SDDL_CHARS, L"D:P(A;OICI;GA;;;SY)(A;OICI;GA;;;BA)")
+                              : swprintf(text, SDDL_CHARS, L"D:P(A;OICI;GA;;;%ls)", sid);
     (void)LocalFree(sid); /* It fails only for a wrong pointer. */
     *attributes = (SECURITY_ATTRIBUTES){.nLength = sizeof *attributes, .bInheritHandle = FALSE};
     return length > 0 &&
@@ -117,12 +126,19 @@ static bool read_arguments(struct alr_arguments *arguments)
     return complete;
 }
 
+/* A service has no standard streams. Without a stream, each output would be an error. */
+static bool open_stream(FILE *stream)
+{
+    return _fileno(stream) >= 0 || _wfreopen(L"NUL", L"wb", stream) != NULL;
+}
+
 bool alr_platform_start(int argc, char *const argv[], struct alr_arguments *arguments)
 {
     (void)argc;
     (void)argv;
     /* Text mode changes each LF to CR LF. */
-    return _setmode(_fileno(stdout), _O_BINARY) != -1 && _setmode(_fileno(stderr), _O_BINARY) != -1 &&
+    return open_stream(stdout) && open_stream(stderr) &&
+           _setmode(_fileno(stdout), _O_BINARY) != -1 && _setmode(_fileno(stderr), _O_BINARY) != -1 &&
            read_arguments(arguments);
 }
 

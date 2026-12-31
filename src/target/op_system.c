@@ -84,7 +84,11 @@ static struct alr_process *start_helper(const char *own_id, const struct words *
     const char *const environment[] = {NULL};
     const char *const arguments[] = {
         program, ALR_HELPER_WORD, own_id, words->word, words->value[0] == '\0' ? NULL : words->value, NULL};
-    const struct alr_process_options options = {.arguments = arguments, .environment = environment};
+    const struct alr_process_options options = {
+        .arguments = arguments,
+        .environment = environment,
+        /* The person possibly has no right to change services or to see each process. */
+        .own_account = true};
     return alr_platform_own_program(program, sizeof program) ? alr_process_start(&options) : NULL;
 }
 
