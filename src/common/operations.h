@@ -10,6 +10,8 @@
 enum alr_operation_id {
     /* Operations of the Target Tool. See target/operations.c. */
     ALR_OPERATION_PING = 1,
+    /* See common/run.h. */
+    ALR_OPERATION_RUN = 10,
     /* Files. 16 to 31 are for the operations of files and folders. */
     ALR_OPERATION_READ = 16,
     ALR_OPERATION_WRITE = 17,

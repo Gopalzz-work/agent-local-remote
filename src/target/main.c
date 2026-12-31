@@ -4,6 +4,7 @@
 #include "common/limits.h"
 #include "common/program.h"
 #include "platform/io.h"
+#include "platform/process.h"
 #include "target/server.h"
 
 static const char usage[] = "alr-target run --state <folder> [--address <ip>] [--port <number>]\n"
@@ -36,6 +37,10 @@ int main(int argc, char *argv[])
 {
     struct alr_arguments arguments;
     struct alr_server_options options;
+    int code = 0;
+    if (alr_process_launcher(&code)) {
+        return code;
+    }
     if (!alr_platform_start(argc, argv, &arguments)) {
         return alr_program_error("The program cannot read its arguments.");
     }

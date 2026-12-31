@@ -11,6 +11,8 @@
 int alr_command_edit(const struct alr_arguments *arguments);
 int alr_command_ping(const struct alr_arguments *arguments);
 int alr_command_read(const struct alr_arguments *arguments);
+/* Each code can be the exit code of a remote command. So this one prints its usage itself. */
+int alr_command_run(const struct alr_arguments *arguments);
 int alr_command_stop(const struct alr_arguments *arguments);
 int alr_command_write(const struct alr_arguments *arguments);
 

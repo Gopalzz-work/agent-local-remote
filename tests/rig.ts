@@ -47,6 +47,8 @@ export class Rig {
   readonly controller = join(this.root, "controller");
   readonly target = join(this.root, "target");
   readonly env: Record<string, string> = { ALR_STATE_DIR: this.controller };
+  /** Added to the environment of the Target Tool. */
+  targetEnv: Record<string, string> = {};
   port = 0;
   #process?: Bun.Subprocess<"ignore", "pipe", "inherit">;
 
@@ -85,6 +87,13 @@ export class Rig {
     return run("alr", args, this.env, input);
   }
 
+  /** Starts alr with pipes and does not wait. */
+  open(...args: string[]) {
+    return Bun.spawn([program("alr"), ...args], {
+      env: { ...process.env, ...this.env }, stdin: "pipe", stdout: "pipe", stderr: "pipe",
+    });
+  }
+
   /** Starts alr and does not wait. */
   start(...args: string[]) {
     return Bun.spawn([program("alr"), ...args], {
@@ -95,7 +104,7 @@ export class Rig {
   async startTarget() {
     this.#process = Bun.spawn(
       [program("alr-target"), "run", "--state", this.target, "--port", String(this.port)],
-      { stdin: "ignore", stdout: "pipe", stderr: "inherit" },
+      { env: { ...process.env, ...this.targetEnv }, stdin: "ignore", stdout: "pipe", stderr: "inherit" },
     );
     let text = "";
     for await (const part of this.#process.stdout) {
