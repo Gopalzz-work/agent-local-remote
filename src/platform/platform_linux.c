@@ -74,17 +74,19 @@ static bool is_program(const char *folder, size_t length, char *path, size_t siz
 bool alr_platform_find_bun(char *path, size_t size)
 {
     char home[ALR_MAX_PATH_BYTES];
+    char folder[ALR_MAX_PATH_BYTES];
     /* The programs have one thread and never change the environment. */
     const char *folders = getenv("PATH"); /* NOLINT(concurrency-mt-unsafe) */
-    while (folders != NULL && folders[0] != '\0') {
-        const size_t length = strcspn(folders, ":");
-        if (is_program(folders, length, path, size)) {
+    while (folders != NULL) {
+        const char *end = strchr(folders, ':');
+        if (is_program(folders, end == NULL ? strlen(folders) : (size_t)(end - folders), path, size)) {
             return true;
         }
-        folders += length + (folders[length] == ':' ? 1 : 0);
+        folders = end == NULL ? NULL : end + 1;
     }
-    return alr_platform_environment("HOME", home, sizeof home - sizeof "/.bun/bin") && home[0] == '/' &&
-           strcat(home, "/.bun/bin") != NULL && is_program(home, strlen(home), path, size);
+    return alr_platform_environment("HOME", home, sizeof home) &&
+           alr_path_join(home, ".bun/bin", folder, sizeof folder) &&
+           is_program(folder, strlen(folder), path, size);
 }
 
 bool alr_platform_computer_name(char *name, size_t size)
