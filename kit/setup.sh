@@ -294,12 +294,13 @@ remove_firewall_rules() {
         say "The firewall firewalld does not run, so its rules for TCP port $port stay."
         return 0
     fi
-    for mode in --quiet --permanent; do
+    # shellcheck disable=SC2086 # Without an option, the command changes the rules of now.
+    for mode in "" --permanent; do
         for zone in $(firewall-cmd --get-zones); do
-            firewall-cmd "$mode" --zone="$zone" --list-rich-rules 2>/dev/null |
+            firewall-cmd $mode --zone="$zone" --list-rich-rules 2>/dev/null |
                 grep "^rule family=\"ipv4\" source address=\"[^\"]*\" port port=\"$port\" protocol=\"tcp\" accept\$" |
                 while read -r rule; do
-                    firewall-cmd --quiet "$mode" --zone="$zone" --remove-rich-rule="$rule" </dev/null ||
+                    firewall-cmd --quiet $mode --zone="$zone" --remove-rich-rule="$rule" </dev/null ||
                         say "A rule of the firewall firewalld stays: $rule"
                 done
         done

@@ -270,7 +270,8 @@ static int remove_access(const char *target)
             return alr_program_error("This Controller has no access now, but the Target Tool still answers. Remove it on "
                                      "the Target: run setup.ps1 -Remove or sh setup.sh --remove from the Setup Kit.");
         }
-        text = "It was the last one, so the Target Tool removed its service, files, settings and firewall rule.";
+        text = "It was the last one, so the Target Tool removes itself. Its service stopped, and its files, settings and "
+               "firewall rule are deleted now.";
     } else if (answer.code != ALR_LEFT) {
         text = "It was the last one. The Setup Kit did not install this Target Tool, so stop it by hand.";
     }

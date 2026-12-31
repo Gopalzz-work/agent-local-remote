@@ -154,7 +154,7 @@ step("the last Controller that removes itself also removes the Target Tool", asy
 
   const last = await alr("remove", address);
   expect(last).toMatchObject({ code: 0, err: "" });
-  expect(last.out).toContain("the Target Tool removed its service, files, settings and firewall rule");
+  expect(last.out).toContain("It was the last one, so the Target Tool removes itself.");
   // The service stops first, and the files are deleted a moment later.
   let left = await command(leftovers);
   for (let i = 0; i < 60 && left !== nothing; i++) {
