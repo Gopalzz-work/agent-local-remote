@@ -78,7 +78,7 @@ endforeach()
 if(ALR_BUN_TESTS)
   find_program(ALR_BUN NAMES bun REQUIRED)
   foreach(file IN ITEMS ping run jobs files folders folder_race copy compression output broker other_user login names access account
-      kit update setup_windows setup_ssh install_linux system services)
+      kit script update setup_windows setup_ssh install_linux system services)
     add_test(NAME bun.${file}
       COMMAND "${CMAKE_COMMAND}" -E env "ALR_BIN=$<TARGET_FILE_DIR:alr>"
         "${ALR_BUN}" test --timeout 60000 "./${file}.test.ts"
