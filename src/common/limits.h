@@ -34,6 +34,9 @@
 #define ALR_HOLDER_RETRY_MS 200U
 /* A command that runs longer becomes a Job. */
 #define ALR_COMMAND_TO_JOB_SECONDS 120U
+#define ALR_MAX_LIMIT_SECONDS 4000000U
+/* But not while alr still sends input to it. The input ended, or none came for this time. */
+#define ALR_INPUT_QUIET_MS 5000U
 
 /* Files. A copy has no size limit. */
 #define ALR_MAX_EDIT_FILE_BYTES 16777216U

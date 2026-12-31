@@ -48,7 +48,9 @@ enum alr_status {
     /* The Target does not know the key of the Controller. */
     ALR_STATUS_ACCESS_REFUSED = 8,
     /* The Controller does not know the key of the Target. */
-    ALR_STATUS_UNKNOWN_TARGET = 9
+    ALR_STATUS_UNKNOWN_TARGET = 9,
+    /* RUN: the command still runs, as a Job. The code is its number. See common/run.h. */
+    ALR_STATUS_BECAME_JOB = 12
 };
 
 struct alr_result {

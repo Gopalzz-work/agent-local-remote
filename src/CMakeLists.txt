@@ -57,7 +57,7 @@ add_executable(alr-broker broker/broker.c broker/login.c broker/main.c broker/op
 target_link_libraries(alr-broker PRIVATE alr_secure)
 
 add_executable(alr-target
-  target/holder.c target/job_output.c target/jobs.c target/op_job.c target/run_options.c
+  target/commands.c target/holder.c target/holder_start.c target/job_output.c target/jobs.c target/op_job.c target/run_options.c
   target/check.c target/login_delay.c target/logins.c target/main.c target/op_delete.c target/op_edit.c target/op_find.c
   target/op_ping.c target/op_read.c target/op_run.c target/op_search.c target/op_write.c target/operations.c
   target/pattern.c target/replace.c target/requests.c target/server.c

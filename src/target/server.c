@@ -11,6 +11,7 @@
 #include "link/secure.h"
 #include "platform/io.h"
 #include "platform/service.h"
+#include "target/commands.h"
 #include "target/jobs.h"
 #include "target/logins.h"
 #include "target/operations.h"
@@ -41,7 +42,8 @@ static bool get_memory(void)
 {
     server.controllers = alr_start_memory(PLACES, sizeof *server.controllers);
     streams = alr_start_memory(ALR_MAX_REQUESTS, sizeof *streams);
-    return server.controllers != NULL && streams != NULL && alr_operations_open();
+    return server.controllers != NULL && streams != NULL && alr_commands_open() &&
+           alr_operations_open();
 }
 
 static void close_controller(size_t place)
@@ -197,6 +199,7 @@ static _Noreturn void serve(void)
                 moved = step_controller(i, now) || moved;
             }
         }
+        moved = alr_commands_step() || moved;
         moved = alr_jobs_step() || moved;
         moved = alr_requests_step() || moved;
         alr_io_wait(moved ? 0 : ALR_LOOP_MS);

@@ -127,7 +127,8 @@ bool alr_job_start_start(struct alr_request *request, const uint8_t *arguments, 
     const char *error = "";
     const size_t name_size = size == 0 ? 0 : arguments[0];
     if (size < 1 + name_size || name_size >= ALR_MAX_ADDRESS_BYTES ||
-        !alr_run_options_read(&options, arguments + 1 + name_size, size - 1 - name_size)) {
+        !alr_run_options_read(&options, arguments + 1 + name_size, size - 1 - name_size) ||
+        options.limit_seconds != 0 || options.controller != NULL) {
         return false;
     }
     if (size > sizeof first - ALR_TLS_KEY_ID_BYTES || !alr_server_controller(request->stream->link, first)) {

@@ -7,6 +7,11 @@
  * value is UTF-8 text with no null character. The Target Tool refuses a tag that it does not know, so
  * that a new option never gets lost.
  *
+ * A command that runs longer than its limit becomes a Job, and the result is ALR_STATUS_BECAME_JOB. Its code is the
+ * number of the Job. The last data packet before it is on channel 0: a record with the fields NUMBER, STATE and
+ * POSITION of enum alr_job_tag (common/job.h). A read of the Job at this position gives all output that did not come
+ * here.
+ *
  * After ALR_STATUS_OK, the code of the result is the exit code of the command. A command that a Linux
  * signal stopped has 128 + the number of the signal. */
 
@@ -21,6 +26,11 @@ enum alr_run_tag {
     ALR_RUN_FOLDER = 4,
     /* NAME=VALUE. The last one with the same name counts. */
     ALR_RUN_ENVIRONMENT = 5,
+    /* The seconds until the command becomes a Job, as a decimal number of 1 or more. Without it:
+     * ALR_COMMAND_TO_JOB_SECONDS. Not for a START of a Job. */
+    ALR_RUN_LIMIT = 6,
+    /* The name of the Controller for the list of the Jobs. Not for a START of a Job. */
+    ALR_RUN_CONTROLLER = 7,
     /* No value. Run as root, and not as the person who did the setup. Only on Linux. */
     ALR_RUN_ROOT = 16
 };
