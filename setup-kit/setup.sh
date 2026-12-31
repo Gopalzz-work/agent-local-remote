@@ -1,0 +1,308 @@
+#!/bin/sh
+# Installs the Target Tool of Agent Local Remote on this Linux PC, repairs it, or updates it.
+#
+#   sh setup.sh [--port <number>] [--user <name>] [--new-password]
+#
+# It needs no internet. A second run keeps the Controllers, the Tools Password, the port and the user.
+# See "Setup Kit for Linux" in docs/setup-linux.md of the project.
+set -u
+LC_ALL=C
+export LC_ALL
+umask 022
+
+DEFAULT_PORT=47820
+PROGRAM_FOLDER=/opt/alr
+PROGRAM=$PROGRAM_FOLDER/bin/alr-target
+STATE=/var/lib/alr
+SERVICE=alr-target
+UNIT=/etc/systemd/system/$SERVICE.service
+LOCAL_NETWORKS="10.0.0.0/8 172.16.0.0/12 192.168.0.0/16 169.254.0.0/16"
+
+say() { printf '%s\n' "$*"; }
+stop() {
+    printf 'error: %s\n' "$*" >&2
+    exit 1
+}
+has() { command -v "$1" >/dev/null 2>&1; }
+
+usage() {
+    say "usage: sh setup.sh [--port <number>] [--user <name>] [--new-password]"
+    say ""
+    say "  --port <number>  the TCP port, 1 to 65535. The default is $DEFAULT_PORT"
+    say "  --user <name>    commands run as this user. The default is the person who runs the setup"
+    say "  --new-password   choose a new Tools Password. The connected Controllers keep their access"
+}
+
+is_port() {
+    case $1 in
+    '' | *[!0-9]* | 0* | ??????*) return 1 ;;
+    esac
+    [ "$1" -le 65535 ]
+}
+
+read_options() {
+    port='' user='' new_password=no
+    while [ $# -gt 0 ]; do
+        case $1 in
+        --port)
+            [ $# -ge 2 ] && is_port "$2" || stop "--port needs a number from 1 to 65535."
+            port=$2
+            shift 2
+            ;;
+        --user)
+            [ $# -ge 2 ] && [ -n "$2" ] || stop "--user needs a name."
+            user=$2
+            shift 2
+            ;;
+        --new-password)
+            new_password=yes
+            shift
+            ;;
+        --help | -h)
+            usage
+            exit 0
+            ;;
+        *)
+            usage >&2
+            stop "The option $1 is unknown."
+            ;;
+        esac
+    done
+}
+
+# Checks that change nothing and need no rights.
+check_system() {
+    [ "$(uname -s)" = Linux ] || stop "This setup is for Linux. Use setup.ps1 on Windows."
+    case $(uname -m) in
+    x86_64 | amd64) kit=$kit_folder/linux-x64/alr-target ;;
+    aarch64 | arm64) kit=$kit_folder/linux-arm64/alr-target ;;
+    *) stop "The Setup Kit has no program for the processor $(uname -m). It supports x86-64 and ARM64." ;;
+    esac
+    [ -f "$kit" ] || stop "The Setup Kit is not complete. This file is missing: $kit"
+    if [ ! -d /run/systemd/system ] || ! has systemctl; then
+        stop "This system has no supported service manager. The Target Tool needs systemd. Nothing was changed."
+    fi
+}
+
+# The rest needs root. The person types the account password here, not the Tools Password.
+become_root() {
+    [ "$(id -u)" -ne 0 ] || return 0
+    if has sudo; then
+        say "The setup needs root. sudo possibly asks for the password of your account."
+        exec sudo -- /bin/sh "$kit_folder/setup.sh" "$@"
+    fi
+    if has doas; then
+        exec doas /bin/sh "$kit_folder/setup.sh" "$@"
+    fi
+    stop "The setup needs root. Run it as root: su -c \"sh '$kit_folder/setup.sh' --user $(id -un)\""
+}
+
+# One value of the service file of an earlier setup.
+old_setting() {
+    [ -f "$UNIT" ] || return 0
+    sed -n "s/^# $1=//p" "$UNIT" | head -n 1
+}
+
+select_user() {
+    [ -n "$user" ] || user=$(old_setting user)
+    # Only --user permits root, because a person who is root all the time is rare.
+    [ -n "$user" ] || user=$(say "${SUDO_USER:-${DOAS_USER:-}}" | grep -v '^root$')
+    if [ -z "$user" ]; then
+        stop "Which user must run the commands of the AI agent? Give the name: sh setup.sh --user <name>"
+    fi
+    # The name goes into the service file.
+    case $user in
+    -* | *[!A-Za-z0-9._-]*) stop "The user name $user has a character that the setup does not support." ;;
+    esac
+    # The program is static, so it sees only this file.
+    grep -q "^$user:" /etc/passwd || stop "The user $user is not in /etc/passwd. Only local accounts are supported."
+}
+
+version_of() { "$1" --version 2>/dev/null | sed -n 's/^alr-target //p'; }
+
+# The older one of two versions.
+older() { printf '%s\n%s\n' "$1" "$2" | sort -t . -k 1,1n -k 2,2n -k 3,3n | head -n 1; }
+
+install_program() {
+    mkdir -p "$PROGRAM_FOLDER/bin" && chown root:root "$PROGRAM_FOLDER" "$PROGRAM_FOLDER/bin" &&
+        chmod 755 "$PROGRAM_FOLDER" "$PROGRAM_FOLDER/bin" || stop "The folder $PROGRAM_FOLDER cannot be made."
+    # The kit can be on a drive that does not permit programs, so the copy runs and not the kit.
+    # A new name, because a program that runs cannot be written.
+    cp "$kit" "$PROGRAM.new" && chown root:root "$PROGRAM.new" && chmod 755 "$PROGRAM.new" ||
+        stop "The program cannot be copied to $PROGRAM_FOLDER."
+    has restorecon && restorecon "$PROGRAM.new" >/dev/null 2>&1
+    new=$(version_of "$PROGRAM.new")
+    if [ -z "$new" ]; then
+        rm -f "$PROGRAM.new"
+        stop "The program of the Setup Kit does not work on this PC."
+    fi
+    old=$(version_of "$PROGRAM")
+    if [ -n "$old" ] && [ "$old" != "$new" ] && [ "$(older "$old" "$new")" = "$new" ]; then
+        rm -f "$PROGRAM.new"
+        say "The installed version $old is newer than the Setup Kit ($new). It stays."
+        return
+    fi
+    mv -f "$PROGRAM.new" "$PROGRAM" || stop "The program $PROGRAM cannot be replaced."
+    has restorecon && restorecon -R "$PROGRAM_FOLDER" >/dev/null 2>&1
+    say "Version $new is installed."
+}
+
+prepare_state() {
+    mkdir -p "$STATE" && chown -R root:root "$STATE" && chmod 700 "$STATE" &&
+        find "$STATE" -type f -exec chmod 600 {} + || stop "The folder $STATE cannot be made."
+}
+
+set_password() {
+    if [ -s "$STATE/tools_password" ] && [ "$new_password" = no ]; then
+        say "The Tools Password stays the same. To change it, use --new-password."
+        return
+    fi
+    say ""
+    say "Choose the Tools Password of this PC. Each person who knows it can control this PC."
+    tries=3
+    until "$PROGRAM" password --state "$STATE"; do
+        tries=$((tries - 1))
+        [ "$tries" -gt 0 ] || stop "The Tools Password was not set. Run the setup again."
+    done
+}
+
+write_unit() {
+    # KillMode=process: a Job continues after an update of the Target Tool.
+    # NoNewPrivileges must not be here, because sudo must work in a command.
+    cat >"$UNIT.new" <<END
+# Made by setup.sh of Agent Local Remote. A second run of the setup reads these two lines.
+# user=$user
+# port=$port
+[Unit]
+Description=Agent Local Remote Target Tool
+After=network.target
+StartLimitIntervalSec=0
+
+[Service]
+ExecStart=$PROGRAM run --state $STATE --port $port
+Environment=ALR_RUN_AS=$user
+EnvironmentFile=-/etc/environment
+UnsetEnvironment=INVOCATION_ID JOURNAL_STREAM SYSTEMD_EXEC_PID MEMORY_PRESSURE_WATCH MEMORY_PRESSURE_WRITE
+Restart=always
+RestartSec=2
+KillMode=process
+
+[Install]
+WantedBy=multi-user.target
+END
+    [ $? -eq 0 ] && chown root:root "$UNIT.new" && chmod 644 "$UNIT.new" && mv -f "$UNIT.new" "$UNIT" ||
+        stop "The service file $UNIT cannot be written."
+    has restorecon && restorecon "$UNIT" >/dev/null 2>&1
+}
+
+start_service() {
+    systemctl daemon-reload && systemctl --quiet enable "$SERVICE" && systemctl restart "$SERVICE" ||
+        stop "The service cannot start. See: journalctl -u $SERVICE"
+}
+
+# The private networks, and a network of this PC with other addresses. The Target Tool itself also refuses
+# each address outside the networks that this PC has at that time.
+networks() {
+    printf '%s\n' $LOCAL_NETWORKS
+    has ip && ip -4 route show scope link 2>/dev/null | while read -r network rest; do
+        case $network in
+        10.* | 192.168.* | 169.254.* | 172.1[6-9].* | 172.2[0-9].* | 172.3[01].*) ;;
+        */*) say "$network" ;;
+        esac
+    done
+}
+
+# change_ufw add|remove <port>
+change_ufw() {
+    for network in $(networks); do
+        if [ "$1" = add ]; then
+            ufw allow proto tcp from "$network" to any port "$2" comment alr-target >/dev/null || return 1
+        else
+            ufw delete allow proto tcp from "$network" to any port "$2" >/dev/null 2>&1
+        fi
+    done
+    return 0
+}
+
+# change_firewalld add|remove <port>. Both the rules of now and of the next start, so no reload is necessary.
+change_firewalld() {
+    zones=$( (firewall-cmd --get-default-zone; firewall-cmd --get-active-zones | grep '^[^ ]' | cut -d ' ' -f 1) | sort -u)
+    for zone in $zones; do
+        for network in $(networks); do
+            rule="rule family=\"ipv4\" source address=\"$network\" port port=\"$2\" protocol=\"tcp\" accept"
+            firewall-cmd --quiet --zone="$zone" "--$1-rich-rule=$rule" 2>/dev/null &&
+                firewall-cmd --quiet --permanent --zone="$zone" "--$1-rich-rule=$rule" 2>/dev/null ||
+                [ "$1" = remove ] || return 1
+        done
+    done
+    return 0
+}
+
+open_firewall() {
+    if has ufw && ufw status 2>/dev/null | grep -q '^Status: active'; then
+        firewall=ufw
+    elif has firewall-cmd && firewall-cmd --state >/dev/null 2>&1; then
+        firewall=firewalld
+    else
+        say "No supported firewall (ufw, firewalld) is active, so no rule was added."
+        say "If this PC has another firewall, open TCP port $port for the local network."
+        return
+    fi
+    if [ -n "$old_port" ] && [ "$old_port" != "$port" ]; then
+        "change_$firewall" remove "$old_port"
+    fi
+    "change_$firewall" add "$port" || stop "The rule cannot be added to the firewall $firewall."
+    say "The firewall $firewall permits TCP port $port from the local network."
+}
+
+addresses() {
+    if has ip; then
+        ip -o -4 addr show scope global 2>/dev/null | sed -n 's/^[0-9]*: *\([^ ]*\) *inet \([0-9.]*\).*/\2 (\1)/p'
+    elif has hostname; then
+        hostname -I 2>/dev/null | tr ' ' '\n' | grep '^[0-9.]*$'
+    fi
+}
+
+test_service() {
+    tries=15
+    until result=$("$PROGRAM" check --state "$STATE" --port "$port" 2>&1); do
+        tries=$((tries - 1))
+        [ "$tries" -gt 0 ] || stop "The test failed: $result See: journalctl -u $SERVICE"
+        sleep 1
+    done
+    # A program can answer for a moment and then stop.
+    systemctl --quiet is-active "$SERVICE" || stop "The service stopped. See: journalctl -u $SERVICE"
+    say ""
+    say "Test: OK. $result"
+    say "Commands run as the user $user."
+    say "The IP address of this PC:"
+    found=$(addresses)
+    if [ -n "$found" ]; then
+        say "$found" | sed 's/^/  /'
+    else
+        say "  unknown. The PC is possibly not connected to a network."
+    fi
+    address=$(say "$found" | sed -n '1s/ .*//p')
+    [ "$port" = "$DEFAULT_PORT" ] || address=${address:-<address>}:$port
+    say "Connect on the Controller, for example with: alr connect ${address:-<address>}"
+}
+
+main() {
+    kit_folder=$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd) || stop "The folder of the Setup Kit cannot be read."
+    read_options "$@"
+    check_system
+    become_root "$@"
+    old_port=$(old_setting port)
+    is_port "$old_port" || old_port=''
+    port=${port:-${old_port:-$DEFAULT_PORT}}
+    select_user
+    install_program
+    prepare_state
+    set_password
+    write_unit
+    start_service
+    open_firewall
+    test_service
+}
+
+main "$@"

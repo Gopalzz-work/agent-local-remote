@@ -9,7 +9,7 @@ if(WIN32)
   target_link_libraries(alr_platform PRIVATE advapi32 bcrypt iphlpapi mswsock shell32 ws2_32)
 else()
   add_library(alr_platform STATIC
-    platform/files_linux.c platform/io_linux.c platform/platform_linux.c
+    platform/account_linux.c platform/files_linux.c platform/io_linux.c platform/platform_linux.c
     platform/network.c platform/network_linux.c platform/process_linux.c platform/shell.c
     platform/terminal_linux.c)
   # For the user of a local connection (struct ucred), accept4 and flock.
@@ -44,6 +44,6 @@ add_executable(alr-broker broker/broker.c broker/login.c broker/main.c broker/op
 target_link_libraries(alr-broker PRIVATE alr_secure)
 
 add_executable(alr-target
-  target/login_delay.c target/logins.c target/main.c target/op_ping.c target/op_run.c target/operations.c
+  target/check.c target/login_delay.c target/logins.c target/main.c target/op_ping.c target/op_run.c target/operations.c
   target/requests.c target/server.c target/set_password.c)
 target_link_libraries(alr-target PRIVATE alr_secure)
