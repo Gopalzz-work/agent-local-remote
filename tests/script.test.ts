@@ -1,5 +1,6 @@
 import { afterAll, afterEach, beforeAll, expect, test } from "bun:test";
 import { appendFileSync, copyFileSync, cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { arch, cpus, hostname } from "node:os";
 import { dirname, join } from "node:path";
 import { Client, hello, Type } from "./broker_client";
 import { program, Rig, run } from "./rig";
@@ -7,6 +8,8 @@ import { controller, exe, NEXT, OLD } from "./versions";
 
 const windows = process.platform === "win32";
 const bun = process.execPath;
+
+const systemd = !windows && existsSync("/run/systemd/system");
 
 let rig: Rig;
 let other: Rig;
@@ -482,6 +485,66 @@ test("the file with the Script is private while it runs", async () => {
       gone = !existsSync(path);
     } catch {}
   }
+});
+
+// System data, processes and services
+
+test("info gives the data of the Target", async () => {
+  const { disks, addresses, ...info } = await value("done(await info())");
+  expect(info).toEqual({
+    host: expect.any(String), system: windows ? "windows" : "linux", version: expect.any(String), architecture: arch(),
+    processor: expect.any(String), processors: cpus().length, memoryBytes: expect.any(Number), memoryFreeBytes: expect.any(Number),
+    uptimeSeconds: expect.any(Number),
+  });
+  expect(info.host.toLowerCase()).toBe(hostname().toLowerCase());
+  expect(info.memoryFreeBytes).toBeLessThan(info.memoryBytes);
+  const root = disks.find((disk: { path: string }) => disk.path === (windows ? process.env.SystemDrive + "\\" : "/"));
+  expect(root).toEqual({ path: expect.any(String), type: expect.any(String), sizeBytes: expect.any(Number), freeBytes: expect.any(Number) });
+  for (const one of addresses) expect(one).toEqual({ network: expect.any(String), address: expect.stringMatching(/\/\d+$/) });
+});
+
+test("ps finds a process, and kill stops it", async () => {
+  const child = Bun.spawn([bun, "-e", "console.log(1); setInterval(() => {}, 1000)", "alr-marker"], { stdin: "ignore", stdout: "pipe" });
+  try {
+    await child.stdout.getReader().read();
+    const [found, after, twice] = await value(
+      "const find = async () => (await ps()).find((one) => one.id === id) ?? null; const found = await find(); await kill(id);"
+      + "done([found, await find(), await kill(id).catch((e) => [e.name, e.message])])", { id: child.pid });
+    expect(found).toEqual({
+      id: child.pid, parent: process.pid, user: expect.any(String), memoryBytes: expect.any(Number), cpuSeconds: expect.any(Number),
+      name: expect.stringMatching(/^bun/), command: expect.stringContaining("alr-marker"),
+    });
+    expect(after).toBeNull();
+    expect(twice).toEqual(["AlrError", "No process has the number " + child.pid + "."]);
+  } finally {
+    child.kill("SIGKILL");
+    await child.exited;
+  }
+});
+
+test("a wrong number for kill and an error on the Target give the line of the Script", async () => {
+  for (const wrong of ["0", "-1", "1.5", "'x'", "2 ** 31"]) {
+    expect((await script("\nawait kill(" + wrong + ")")).err).toContain("TypeError: The number of a process is not correct.\n  at line 2 of the Script");
+  }
+  const { code, err } = await script("\nawait kill(" + rig.targetProcess + ")");
+  expect(code).toBe(1);
+  expect(err).toMatch(/^error: This process is the Target Tool.*\n  at line 2 of the Script: await kill/);
+});
+
+test.if(windows || systemd)("services and service", async () => {
+  const known = windows ? "RpcSs" : "systemd-journald";
+  const [found, error] = await value("const found = (await services()).find((one) => one.name === known);"
+    + "done([found, await service('alr-no-such-service').stop().catch((e) => e.message)])", { known });
+  expect(found).toEqual({
+    name: known, state: "running", start: expect.stringMatching(/^(automatic|manual)$/), process: expect.any(Number), title: expect.any(String),
+  });
+  expect(error).toBe("There is no service with the name alr-no-such-service.");
+  expect((await script("service('')")).err).toContain("service needs the name of a service");
+});
+
+test("system functions are in the log, and they work on another Target", async () => {
+  await value("await target(" + JSON.stringify(other.address) + ").info(); await kill(1.5).catch(() => {}); done(1)");
+  expect(log()).toContain("\t" + other.address + "\tinfo\t0\n");
 });
 
 test("the type definitions name each function", async () => {

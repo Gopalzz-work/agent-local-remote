@@ -19,6 +19,12 @@ else()
   # For the user of a local connection (struct ucred), accept4 and flock.
   target_compile_definitions(alr_platform PRIVATE _GNU_SOURCE)
 endif()
+# System data, processes and services of the Target.
+if(WIN32)
+  target_sources(alr_platform PRIVATE platform/services_windows.c platform/system_windows.c)
+else()
+  target_sources(alr_platform PRIVATE platform/services_linux.c platform/system_linux.c)
+endif()
 # The Setup Kit and the installed Target Tool.
 if(WIN32)
   target_sources(alr_platform PRIVATE
@@ -71,6 +77,7 @@ add_executable(alr
   cli/cmd_run.c cli/cmd_setup.c cli/cmd_stop.c cli/cmd_write.c cli/json.c cli/log.c cli/main.c cli/output.c
   cli/run_arguments.c)
 target_sources(alr PRIVATE cli/cmd_access.c)
+target_sources(alr PRIVATE cli/cmd_system.c)
 target_sources(alr PRIVATE cli/cmd_script.c)
 target_link_libraries(alr PRIVATE alr_copy)
 
@@ -88,6 +95,7 @@ add_executable(alr-target
   target/set_password.c target/text.c target/version.c target/visit.c)
 target_sources(alr-target PRIVATE target/op_update.c target/update_run.c)
 target_sources(alr-target PRIVATE target/controllers.c target/op_access.c)
+target_sources(alr-target PRIVATE target/op_system.c target/system_helper.c)
 target_link_libraries(alr-target PRIVATE alr_copy alr_secure)
 
 # "alr script" uses this folder.

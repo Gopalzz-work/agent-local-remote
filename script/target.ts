@@ -1,11 +1,12 @@
 // Everything that a Script can do on one Target. To add a function:
-// 1. describe it in alr.d.ts, 2. write it in files.ts, jobs.ts or a new file, 3. add it to makeTarget.
+// 1. describe it in alr.d.ts, 2. write it in files.ts, jobs.ts, system.ts or a new file, 3. add it to makeTarget.
 // main.ts then makes it a global name too.
 import { readAlr, request, Status } from "./broker";
 import { Command, type Settings } from "./command";
 import { AlrError, callSite, traced } from "./errors";
 import { makeFiles } from "./files";
 import { makeJobs, readRecord } from "./jobs";
+import { makeSystem } from "./system";
 import type { ShellKind } from "./quote";
 import type { AlrKnownTarget, AlrShell, AlrTarget } from "./alr";
 
@@ -61,7 +62,7 @@ export function makeTarget(name: string): AlrTarget {
     },
   });
   const made: AlrTarget = {
-    name, $, job, jobs, ...makeFiles(name),
+    name, $, job, jobs, ...makeFiles(name), ...makeSystem(name),
     exec(program, args = []) {
       if (typeof program !== "string" || !Array.isArray(args)) throw new TypeError("Use exec(program, [arguments]).");
       return new Command(host, { kind: "program", program, arguments: args.map(String) }, settings);

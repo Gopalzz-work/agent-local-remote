@@ -22,6 +22,8 @@ void alr_platform_sleep_ms(uint32_t time);
 /* Gives an empty text if the variable does not exist. Returns false if <value> is too small. */
 bool alr_platform_environment(const char *name, char *value, size_t size);
 
+/* The path of this program, for alr_process_start. */
+bool alr_platform_own_program(char *path, size_t size);
 /* The full path of the current folder. */
 bool alr_platform_current_folder(char *path, size_t size);
 

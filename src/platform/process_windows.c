@@ -419,7 +419,9 @@ static bool start(struct alr_process *process, const struct alr_process_options 
     if (!build_line(process, options, self, handles[ALR_PROCESS_STREAMS], line)) {
         return false;
     }
-    if (!alr_windows_account_open(&process->account, process->error, sizeof process->error)) {
+    /* Without this call, the account has no token, and that is the account of this process. */
+    if (!options->own_account &&
+        !alr_windows_account_open(&process->account, process->error, sizeof process->error)) {
         return false;
     }
     wchar_t *environment = build_environment(options->environment, &process->account);

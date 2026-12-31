@@ -79,6 +79,23 @@ async function sendUpdate(version: string, content: Uint8Array, hash = createHas
   return result(answer!);
 }
 
+test("after an update, no process of the Target Tool can be stopped with alr kill", async () => {
+  rig.cli = controller("next");
+  expect((await rig.alr("ping", rig.address)).code).toBe(0);
+  expect(await installed()).toBe(NEXT);
+  const [head, ...lines] = (await rig.alr("--full", "ps", rig.address)).out.trimEnd().split("\n").map((line) => line.split("\t"));
+  const field = (line: string[], name: string) => line[head!.indexOf(name)]!;
+  // The new version is a child of the process that was started first. The helper of ps is not in this list.
+  const children = lines.filter((line) => field(line, "parent") === String(rig.targetProcess)
+    && field(line, "command").includes(" run ")).map((line) => field(line, "id"));
+  expect(children.length).toBe(1);
+  for (const id of [String(rig.targetProcess), ...children]) {
+    const { code, err } = await rig.alr("kill", rig.address, id);
+    expect({ id, code, err }).toEqual({ id, code: 255, err: expect.stringContaining("This process is the Target Tool") });
+  }
+  expect((await rig.alr("ping", rig.address)).code).toBe(0);
+});
+
 test("a newer Controller updates the Target Tool at the next connection, and its command works", async () => {
   const identity = readFileSync(join(rig.target, "identity.pem"), "utf8");
   expect(await rig.alr("ping", rig.address)).toMatchObject({ code: 0 });

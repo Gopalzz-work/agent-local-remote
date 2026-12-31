@@ -34,6 +34,7 @@ struct controller {
 
 struct server {
     const char *folder;
+    uint32_t parent; /* From the options. */
     struct alr_io *listener;
     struct alr_tls_context tls;
     uint64_t last_number;
@@ -205,6 +206,11 @@ bool alr_server_controller(const struct alr_link *link, uint8_t id[ALR_TLS_KEY_I
     return false;
 }
 
+uint32_t alr_server_service_process(void)
+{
+    return server.parent != 0 ? server.parent : alr_platform_process_id();
+}
+
 const char *alr_server_folder(void)
 {
     return server.folder;
@@ -311,6 +317,7 @@ int alr_server_run(const struct alr_server_options *options)
     assert(options != NULL && options->folder != NULL && options->address != NULL);
     struct alr_tls_identity identity;
     server.folder = options->folder;
+    server.parent = options->parent;
     if (!get_memory()) {
         return alr_program_error("The Target Tool gets no memory.");
     }

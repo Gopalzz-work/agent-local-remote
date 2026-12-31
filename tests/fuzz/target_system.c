@@ -11,32 +11,55 @@
 #include "platform/uninstall.h"
 #include "target/update_run.h"
 
-/* Only a holder starts commands, and holders.c takes its place. So no function of a process does anything here. */
+enum { PROCESSES = ALR_MAX_REQUESTS };
 
+struct alr_process {
+    bool used;
+    struct alr_io *streams[ALR_PROCESS_STREAMS];
+};
+
+static struct alr_process processes[PROCESSES];
+
+/* A program that prints one line and reads its input to the end. The helper of the system operations (own_account) has
+ * no input, so it ends immediately. */
 struct alr_process *alr_process_start(const struct alr_process_options *options)
 {
-    (void)options;
+    static const uint8_t line[] = "output\n";
+    for (size_t i = 0; i < PROCESSES; i++) {
+        struct alr_process *process = &processes[i];
+        if (process->used) {
+            continue;
+        }
+        process->used = true;
+        process->streams[ALR_PROCESS_STDERR] = NULL;
+        process->streams[ALR_PROCESS_STDIN] = options->own_account ? NULL : fuzz_connect(FUZZ_PIPE);
+        process->streams[ALR_PROCESS_STDOUT] = fuzz_connect(FUZZ_PIPE);
+        if (process->streams[ALR_PROCESS_STDOUT] != NULL) {
+            fuzz_give(process->streams[ALR_PROCESS_STDOUT], line, sizeof line - 1);
+            process->streams[ALR_PROCESS_STDOUT]->ended = true;
+        }
+        return process;
+    }
     return NULL;
 }
 
 struct alr_io *alr_process_io(const struct alr_process *process, enum alr_process_stream stream)
 {
-    (void)process;
-    (void)stream;
-    return NULL;
+    return process->streams[stream];
 }
 
 void alr_process_close_io(struct alr_process *process, enum alr_process_stream stream)
 {
-    (void)process;
-    (void)stream;
+    if (process->streams[stream] != NULL) {
+        alr_io_close(process->streams[stream]);
+        process->streams[stream] = NULL;
+    }
 }
 
 enum alr_process_state alr_process_state(struct alr_process *process, uint32_t *code)
 {
-    (void)process;
-    *code = 0;
-    return ALR_PROCESS_ENDED;
+    *code = 3;
+    return process->streams[ALR_PROCESS_STDIN] == NULL ? ALR_PROCESS_ENDED : ALR_PROCESS_RUNS;
 }
 
 const char *alr_process_error(const struct alr_process *process)
@@ -52,9 +75,13 @@ void alr_process_kill(struct alr_process *process)
 
 void alr_process_close(struct alr_process *process)
 {
-    (void)process;
+    for (int i = 0; i < ALR_PROCESS_STREAMS; i++) {
+        alr_process_close_io(process, (enum alr_process_stream)i);
+    }
+    process->used = false;
 }
 
+/* holders.c has alr_process_detach. */
 bool alr_process_report(const char *text)
 {
     (void)text;

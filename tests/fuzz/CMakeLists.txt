@@ -37,7 +37,8 @@ alr_fuzz_test(login SOURCES secrets.c LIBRARIES alr_secure LENGTH 512
 alr_fuzz_test(tls SOURCES network.c LIBRARIES alr_secure LENGTH 8192)
 
 set(world network.c packets.c plain_tls.c world.c)
-alr_program_sources(target_sources alr-target target/main.c target/update_run.c)
+# Without target/system_helper.c, a fuzz test has no code that stops a process or changes a service.
+alr_program_sources(target_sources alr-target target/main.c target/system_helper.c target/update_run.c)
 alr_fuzz_test(target SOURCES ${world} holders.c secrets.c target_system.c ${target_sources} LIBRARIES alr_copy alr_secure
   LENGTH 8192 WRAP alr_platform_now_ms alr_scram_derive alr_random_bytes)
 alr_program_sources(broker_sources alr-broker broker/main.c broker/login.c broker/new_password.c broker/setup.c cli/client.c)

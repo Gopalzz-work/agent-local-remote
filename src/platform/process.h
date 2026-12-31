@@ -25,6 +25,9 @@ struct alr_process_options {
     const char *folder;
     /* Only on Linux: run as root, and not as the person who did the setup. */
     bool root;
+    /* The process runs in the account of this program, and not in the one of alr_account_select. Only for
+     * a part of the Target Tool, never for a command of an agent. */
+    bool own_account;
 };
 
 enum alr_process_stream { ALR_PROCESS_STDIN, ALR_PROCESS_STDOUT, ALR_PROCESS_STDERR, ALR_PROCESS_STREAMS };

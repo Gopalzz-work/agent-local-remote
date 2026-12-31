@@ -188,7 +188,69 @@ export interface AlrFiles {
   copyTo(path: string, other: { readonly name: string }, otherPath: string): Promise<AlrCopyResult>;
 }
 
-export interface AlrTarget extends AlrFiles {
+/** null is a value that the Target does not know, for example because a right is missing. */
+export interface AlrSystemInfo {
+  readonly host: string | null;
+  readonly system: "windows" | "linux" | "other";
+  /** For example "Windows 11 Pro 25H2 (10.0.26200.1)" or "Ubuntu 26.04 LTS, kernel 7.0.0". */
+  readonly version: string | null;
+  readonly architecture: "x64" | "arm64" | "other";
+  readonly processor: string | null;
+  readonly processors: number | null;
+  readonly memoryBytes: number | null;
+  readonly memoryFreeBytes: number | null;
+  readonly uptimeSeconds: number | null;
+  /** The disks of the Target, without network disks. */
+  readonly disks: readonly { path: string; type: string | null; sizeBytes: number | null; freeBytes: number | null }[];
+  /** For example { network: "eth0", address: "192.168.1.20/24" }. */
+  readonly addresses: readonly { network: string; address: string }[];
+}
+
+export interface AlrProcess {
+  readonly id: number;
+  readonly parent: number;
+  readonly user: string | null;
+  readonly memoryBytes: number | null;
+  readonly cpuSeconds: number | null;
+  readonly name: string;
+  /** The command line. A long one is cut. */
+  readonly command: string | null;
+}
+
+export interface AlrService {
+  /** On Linux without ".service". */
+  readonly name: string;
+  /** "finished": it did its work and ended (Linux). "failed" is only on Linux, and "paused" only on Windows. */
+  readonly state: "running" | "finished" | "stopped" | "starting" | "stopping" | "paused" | "failed" | "unknown";
+  /** "automatic": it starts with the system. "disabled": it cannot start. */
+  readonly start: "automatic" | "manual" | "disabled" | null;
+  /** The number of its process. */
+  readonly process: number | null;
+  readonly title: string | null;
+}
+
+/** Each function waits for the new state and returns it. A start of a service that runs is not an error. */
+export interface AlrServiceControl {
+  readonly name: string;
+  start(): Promise<AlrService>;
+  /** On Windows, it fails if another running service needs this one. */
+  stop(): Promise<AlrService>;
+  restart(): Promise<AlrService>;
+}
+
+export interface AlrSystem {
+  /** The system, processor, memory, disks and network addresses of the Target. */
+  info(): Promise<AlrSystemInfo>;
+  /** All processes: (await ps()).filter((one) => one.name === "node"). */
+  ps(): Promise<AlrProcess[]>;
+  /** Stops one process with its number, and waits for its end. The processes that it started continue. */
+  kill(id: number): Promise<void>;
+  services(): Promise<AlrService[]>;
+  /** One service: await service("nginx").restart(). */
+  service(name: string): AlrServiceControl;
+}
+
+export interface AlrTarget extends AlrFiles, AlrSystem {
   readonly name: string;
   $: AlrShell;
   /** Runs a program with no shell. Each argument goes to the program with no change. */
@@ -228,4 +290,9 @@ declare global {
   const push: AlrTarget["push"];
   const pull: AlrTarget["pull"];
   const copyTo: AlrTarget["copyTo"];
+  const info: AlrTarget["info"];
+  const ps: AlrTarget["ps"];
+  const kill: AlrTarget["kill"];
+  const services: AlrTarget["services"];
+  const service: AlrTarget["service"];
 }
