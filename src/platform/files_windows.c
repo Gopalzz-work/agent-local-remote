@@ -3,6 +3,7 @@
 #include <stdio.h>
 #include <string.h>
 
+#include "platform/copy.h"
 #include "platform/platform.h"
 #include "platform/windows_common.h"
 
@@ -18,6 +19,12 @@ bool alr_path_absolute(const char *path)
 {
     const bool share = path[0] == '\\' && path[1] == '\\';
     return share || (path[0] != '\0' && path[1] == ':' && (path[2] == '\\' || path[2] == '/'));
+}
+
+bool alr_files_installed(char *path, size_t size)
+{
+    alr_windows_share_with_system();
+    return alr_copy_source("state", path, size);
 }
 
 bool alr_folder_create(const char *path)

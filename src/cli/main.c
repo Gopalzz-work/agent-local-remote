@@ -19,6 +19,7 @@ static const struct command commands[] = {
     {"edit", alr_command_edit, true,
      "alr edit <target> <path> --version <version> (--old <text> | --old-file <file>)\n"
      "                (--new <text> | --new-file <file>) [--all]"},
+    {"kit", alr_command_kit, false, "alr kit <folder>"},
     {"name", alr_command_name, true, "alr name <target> <name>"},
     {"ping", alr_command_ping, true, "alr ping <target> [--bytes <number>]"},
     {"read", alr_command_read, true, "alr read <target> <path> [--lines <first>-<last>]"},
