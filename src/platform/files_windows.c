@@ -64,7 +64,7 @@ enum alr_file_status alr_file_read(const char *path, uint8_t *data, size_t size,
     if (size > MAXDWORD || !alr_windows_wide(path, wide, ALR_MAX_PATH_BYTES)) {
         return ALR_FILE_FAILED;
     }
-    const HANDLE file = CreateFileW(wide, GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
+    HANDLE file = CreateFileW(wide, GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
                                     NULL, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, NULL);
     if (file == INVALID_HANDLE_VALUE) {
         const DWORD error = GetLastError();
@@ -82,7 +82,7 @@ static bool write_new(const wchar_t *path, const uint8_t *data, size_t size)
     if (!alr_windows_private(&attributes)) {
         return false;
     }
-    const HANDLE file =
+    HANDLE file =
         CreateFileW(path, GENERIC_WRITE, 0, &attributes, CREATE_NEW, FILE_ATTRIBUTE_NORMAL, NULL);
     (void)LocalFree(attributes.lpSecurityDescriptor); /* It fails only for a wrong pointer. */
     if (file == INVALID_HANDLE_VALUE) {

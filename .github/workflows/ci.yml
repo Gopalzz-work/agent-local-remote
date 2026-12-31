@@ -31,6 +31,9 @@ jobs:
     runs-on: ${{ matrix.os }}
     # The first OpenSSL build on Windows is slow, because nmake uses one processor.
     timeout-minutes: 45
+    env:
+      # The runner permits sudo with no password. The tests use it to be another user.
+      ALR_SUDO_TESTS: ${{ startsWith(matrix.os, 'ubuntu') && '1' || '' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -43,6 +46,23 @@ jobs:
           path: build/deps/openssl-*
           key: openssl-${{ matrix.os }}-${{ matrix.preset }}-${{ hashFiles('cmake/AlrOpenSSL.cmake', 'cmake/build_openssl.cmake') }}
 
+      # Only the tests use Bun.
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: 1.5.0
+
+      # The tests prove with it that another account cannot use the Broker.
+      - name: Make a second Windows account
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $password = "aA1!" + [guid]::NewGuid().ToString("N").Substring(0, 10)
+          Write-Output "::add-mask::$password"
+          net user alr-other $password /add
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          "ALR_OTHER_USER=alr-other" >> $env:GITHUB_ENV
+          "ALR_OTHER_PASSWORD=$password" >> $env:GITHUB_ENV
+
       - name: Build and test with musl
         if: matrix.preset == 'linux-musl'
         env:
@@ -54,6 +74,8 @@ jobs:
           # The runner has glibc, so this proves that the programs do not need musl.
           build/linux-musl/bin/alr-target --version
           build/linux-musl/bin/tls_check controller_and_target
+          cd tests
+          ALR_BIN=../build/linux-musl/bin bun test --timeout 60000
 
       - name: Build and test
         if: matrix.preset != 'windows-tidy' && matrix.preset != 'linux-musl'

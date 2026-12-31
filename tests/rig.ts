@@ -26,9 +26,21 @@ async function key(name: string, args: string[], env: Record<string, string>) {
   return result.out;
 }
 
+/** Windows can keep a file of a process for a short time after its end. */
+async function removeFolder(path: string) {
+  for (let tries = 20; ; tries--) {
+    try {
+      return rmSync(path, { recursive: true });
+    } catch (error) {
+      if (tries === 0) throw error;
+      await Bun.sleep(100);
+    }
+  }
+}
+
 /** One Controller and one Target on this PC, with test keys. */
 export class Rig {
-  readonly root = mkdtempSync(join(tmpdir(), "alr-test-"));
+  readonly root = mkdtempSync(join(tmpdir(), "alr \u03a9-"));
   readonly controller = join(this.root, "controller");
   readonly target = join(this.root, "target");
   readonly env: Record<string, string> = { ALR_STATE_DIR: this.controller };
@@ -65,6 +77,13 @@ export class Rig {
     return run("alr", args, this.env);
   }
 
+  /** Starts alr and does not wait. */
+  start(...args: string[]) {
+    return Bun.spawn([program("alr"), ...args], {
+      env: { ...process.env, ...this.env }, stdin: "ignore", stdout: "ignore", stderr: "ignore",
+    });
+  }
+
   async startTarget() {
     this.#process = Bun.spawn(
       [program("alr-target"), "run", "--state", this.target, "--port", String(this.port)],
@@ -91,7 +110,7 @@ export class Rig {
     await this.stopTarget();
     const log = join(this.controller, "broker-error.log");
     const errors = existsSync(log) ? readFileSync(log, "utf8") : "";
-    rmSync(this.root, { recursive: true, maxRetries: 20, retryDelay: 100 });
+    await removeFolder(this.root);
     if (stopped.code !== 0 || errors) throw new Error(`Broker: ${JSON.stringify(stopped)} ${errors}`);
   }
 }
@@ -107,14 +126,16 @@ export class Gate {
     const gate = this;
     type Side = { other?: Bun.Socket<Side>; queue: Uint8Array[]; early: Uint8Array[] };
     const forward = (socket: Bun.Socket<Side>, bytes: Uint8Array) => {
-      const send = () => {
+      whenOpen(() => {
         const other = socket.data.other;
         if (!other) return void socket.data.early.push(bytes);
         other.data.queue.push(bytes);
         flush(other);
-      };
-      if (gate.#blocked) gate.#waiting.push(send);
-      else send();
+      });
+    };
+    const whenOpen = (action: () => void) => {
+      if (gate.#blocked) gate.#waiting.push(action);
+      else action();
     };
     const flush = (socket: Bun.Socket<Side>) => {
       const queue = socket.data.queue;
@@ -130,7 +151,7 @@ export class Gate {
     const events = {
       data: (socket: Bun.Socket<Side>, bytes: Buffer) => forward(socket, new Uint8Array(bytes)),
       drain: flush,
-      close: (socket: Bun.Socket<Side>) => void socket.data.other?.end(),
+      close: (socket: Bun.Socket<Side>) => whenOpen(() => void socket.data.other?.end()),
       error: () => {},
     };
     this.#listener = Bun.listen<Side>({

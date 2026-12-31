@@ -24,21 +24,21 @@ struct alr_link;
 /* Use the functions below, not the members. */
 struct alr_stream {
     struct alr_link *link; /* NULL: this entry is free. */
+    size_t start;
+    size_t used;
     uint32_t id;
-    bool taken;        /* The program has it. */
-    bool abandoned;    /* The program does not want it. It waits for the result. */
-    bool end_received;
-    bool cancel_due;
-    bool canceled;
-    bool has_result;
     uint32_t send_credit;    /* Bytes that this side can still send. */
     uint32_t receive_credit; /* Bytes that the other side can still send. */
     uint32_t returned;       /* Bytes that were read, but the other side does not know it. */
     uint32_t part_left;      /* Unread bytes of the first part in <data>. */
-    uint8_t part_channel;
-    size_t start;
-    size_t used;
     struct alr_result result;
+    bool taken;     /* The program has it. */
+    bool abandoned; /* The program does not want it. It waits for the result. */
+    bool end_received;
+    bool cancel_due;
+    bool canceled;
+    bool has_result;
+    uint8_t part_channel;
     uint8_t data[ALR_STREAM_WINDOW_BYTES];
 };
 

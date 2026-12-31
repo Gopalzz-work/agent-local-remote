@@ -12,6 +12,7 @@
 #include <time.h>
 #include <unistd.h>
 
+#include "common/bytes.h"
 #include "common/limits.h"
 #include "platform/files.h"
 
@@ -47,7 +48,7 @@ bool alr_platform_environment(const char *name, char *value, size_t size)
         return false;
     }
     if (length > 0) {
-        memcpy(value, text, length);
+        alr_copy(value, text, length);
     }
     value[length] = '\0';
     return true;

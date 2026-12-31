@@ -5,6 +5,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "common/bytes.h"
 #include "platform/windows_common.h"
 
 #include <bcrypt.h>
@@ -165,10 +166,20 @@ static bool pump(DWORD timeout_ms)
     return true;
 }
 
+/* Windows accepts a socket as a file handle, but C has two types for them. */
+static HANDLE handle_of(SOCKET socket)
+{
+    const union {
+        SOCKET socket;
+        HANDLE handle;
+    } same = {.socket = socket};
+    return same.handle;
+}
+
 static void close_stream(struct alr_io *io)
 {
     if (io->socket != INVALID_SOCKET) {
-        (void)CancelIoEx((HANDLE)io->socket, NULL); /* It fails if no transfer runs. */
+        (void)CancelIoEx(handle_of(io->socket), NULL); /* It fails if no transfer runs. */
         (void)closesocket(io->socket);              /* The caller used alr_io_flush for the last bytes. */
     }
     if (io->pipe != INVALID_HANDLE_VALUE) {
@@ -232,7 +243,7 @@ static bool open_socket(struct alr_io *io, int family)
     io->socket =
         WSASocketW(family, SOCK_STREAM, IPPROTO_TCP, NULL, 0, WSA_FLAG_OVERLAPPED | WSA_FLAG_NO_HANDLE_INHERIT);
     return io->socket != INVALID_SOCKET && set_option(io->socket, IPPROTO_TCP, TCP_NODELAY) &&
-           CreateIoCompletionPort((HANDLE)io->socket, completions, 0, 0) != NULL;
+           CreateIoCompletionPort(handle_of(io->socket), completions, 0, 0) != NULL;
 }
 
 /* New connections of a listener. */
@@ -505,7 +516,7 @@ enum alr_io_status alr_io_read(struct alr_io *io, uint8_t *data, size_t size, si
         }
         io->check_user = false;
         *done = ready < size ? ready : size;
-        memcpy(data, io->in_data + io->in_start, *done);
+        alr_copy(data, io->in_data + io->in_start, *done);
         io->in_start += *done;
         return ALR_IO_OK;
     }
@@ -525,7 +536,7 @@ enum alr_io_status alr_io_write(struct alr_io *io, const uint8_t *data, size_t s
         return status == ALR_IO_OK ? ALR_IO_WAIT : status;
     }
     const DWORD part = size < ALR_IO_BUFFER_BYTES ? (DWORD)size : ALR_IO_BUFFER_BYTES;
-    memcpy(io->out_data, data, part);
+    alr_copy(io->out_data, data, part);
     io->out.overlapped = (OVERLAPPED){0};
     BOOL started = FALSE;
     DWORD error = 0;

@@ -3,6 +3,7 @@
 #include <assert.h>
 #include <string.h>
 
+#include "common/bytes.h"
 #include "common/program.h"
 
 bool alr_address_parse(const char *text, size_t size, struct alr_address *address)
@@ -12,7 +13,7 @@ bool alr_address_parse(const char *text, size_t size, struct alr_address *addres
     if (size == 0 || size >= sizeof copy || memchr(text, '\0', size) != NULL) {
         return false;
     }
-    memcpy(copy, text, size);
+    alr_copy(copy, text, size);
     copy[size] = '\0';
 
     char *host = copy;
@@ -34,7 +35,7 @@ bool alr_address_parse(const char *text, size_t size, struct alr_address *addres
     if (port != NULL && !alr_parse_number(port, 1, UINT16_MAX, &number)) {
         return false;
     }
-    memcpy(address->host, host, strlen(host) + 1);
+    alr_copy(address->host, host, strlen(host) + 1);
     address->port = (uint16_t)number;
     return host[0] != '\0';
 }

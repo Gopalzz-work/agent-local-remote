@@ -52,12 +52,9 @@ static bool state_folder(char *folder, size_t size)
     return alr_io_start();
 }
 
-bool alr_client_open(void)
+/* Only one CLI at a time calls this function. */
+static bool start_broker(const char *folder)
 {
-    char folder[ALR_MAX_PATH_BYTES];
-    if (!state_folder(folder, sizeof folder)) {
-        return false;
-    }
     const uint64_t start = alr_platform_now_ms();
     uint64_t next_start = start;
     uint64_t now = start;
@@ -75,9 +72,32 @@ bool alr_client_open(void)
         alr_platform_sleep_ms(CONNECT_POLL_MS);
         now = alr_platform_now_ms();
     }
-    (void)alr_program_error("The Broker did not start. See " ALR_BROKER_ERROR_FILE
-                            " in the state folder."); /* The caller gives the exit code. */
     return false;
+}
+
+bool alr_client_open(void)
+{
+    char folder[ALR_MAX_PATH_BYTES];
+    char path[ALR_MAX_PATH_BYTES];
+    struct alr_lock lock;
+    if (!state_folder(folder, sizeof folder)) {
+        return false;
+    }
+    if (connect_once(folder)) {
+        return true;
+    }
+    if (!alr_folder_create(folder) || !alr_path_join(folder, ALR_BROKER_START_FILE, path, sizeof path) ||
+        !alr_file_lock(path, ALR_BROKER_START_MS, &lock)) {
+        (void)alr_program_error("The state folder cannot be used."); /* The caller gives the exit code. */
+        return false;
+    }
+    const bool connected = start_broker(folder);
+    alr_file_unlock(&lock);
+    if (!connected) {
+        (void)alr_program_error("The Broker did not start. See " ALR_BROKER_ERROR_FILE
+                                " in the state folder."); /* The caller gives the exit code. */
+    }
+    return connected;
 }
 
 /* True if no Broker runs. */
@@ -132,9 +152,9 @@ struct alr_stream *alr_client_request(uint16_t operation, const char *target, co
     }
     alr_put_u16(content, operation);
     content[2] = (uint8_t)length;
-    memcpy(content + OPEN_FIXED_BYTES, target, length);
+    alr_copy(content + OPEN_FIXED_BYTES, target, length);
     if (size > 0) {
-        memcpy(content + OPEN_FIXED_BYTES + length, arguments, size);
+        alr_copy(content + OPEN_FIXED_BYTES + length, arguments, size);
     }
     return alr_stream_open(&broker.link, content, OPEN_FIXED_BYTES + length + size);
 }

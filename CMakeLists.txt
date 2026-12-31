@@ -7,6 +7,8 @@ option(ALR_CLANG_TIDY "Run clang-tidy on each C file. A finding fails the build.
 option(ALR_SANITIZE "Use the address and undefined-behaviour sanitizers (Linux)." OFF)
 option(ALR_STATIC "Link the programs with no shared library. It needs a musl system, for example Alpine." OFF)
 
+option(ALR_BUN_TESTS "Run the tests that need Bun. Only the tests use Bun, not the build." ON)
+
 if(NOT WIN32 AND NOT CMAKE_SYSTEM_NAME STREQUAL "Linux")
   message(FATAL_ERROR "Only Windows and Linux are supported.")
 endif()

@@ -63,7 +63,7 @@ static uint8_t *put_packet(struct alr_link *link, const struct alr_packet *packe
         return NULL;
     }
     if (ALR_LINK_OUT_BYTES - link->out_end < total) {
-        memmove(link->out, link->out + link->out_start, link->out_end - link->out_start);
+        alr_move(link->out, link->out + link->out_start, link->out_end - link->out_start);
         link->out_end -= link->out_start;
         link->out_start = 0;
     }
@@ -96,7 +96,7 @@ static bool put_result(struct alr_link *link, uint32_t stream, const struct alr_
     }
     alr_put_u32(content, result->status);
     alr_put_u32(content + 4, result->code);
-    memcpy(content + RESULT_FIXED_BYTES, result->text, length);
+    alr_copy(content + RESULT_FIXED_BYTES, result->text, length);
     return true;
 }
 
@@ -109,9 +109,9 @@ void alr_link_hello(struct alr_link *link, bool admit)
     if (content == NULL) {
         return; /* Not possible, because the output is empty. */
     }
-    memset(content, 0, HELLO_FIXED_BYTES);
+    alr_put_u32(content, 0);
     content[0] = admit ? 1 : 0;
-    memcpy(content + HELLO_FIXED_BYTES, ALR_VERSION, length);
+    alr_copy(content + HELLO_FIXED_BYTES, ALR_VERSION, length);
 }
 
 void alr_link_ping(struct alr_link *link)
@@ -174,8 +174,8 @@ static void ring_put(struct alr_stream *stream, const uint8_t *data, size_t size
     const size_t end = (stream->start + stream->used) % ALR_STREAM_WINDOW_BYTES;
     const size_t tail = ALR_STREAM_WINDOW_BYTES - end;
     const size_t first = size < tail ? size : tail;
-    memcpy(stream->data + end, data, first);
-    memcpy(stream->data, data + first, size - first);
+    alr_copy(stream->data + end, data, first);
+    alr_copy(stream->data, data + first, size - first);
     stream->used += size;
 }
 
@@ -186,7 +186,7 @@ static void ring_skip(struct alr_stream *stream, size_t size)
     stream->used -= size;
 }
 
-static uint8_t ring_byte(const struct alr_stream *stream, size_t offset)
+static uint32_t ring_byte(const struct alr_stream *stream, size_t offset)
 {
     return stream->data[(stream->start + offset) % ALR_STREAM_WINDOW_BYTES];
 }
@@ -197,9 +197,9 @@ static void next_part(struct alr_stream *stream)
     if (stream->part_left > 0 || stream->used == 0) {
         return;
     }
-    stream->part_channel = ring_byte(stream, 0);
-    stream->part_left = ((uint32_t)ring_byte(stream, 1) << 16) | ((uint32_t)ring_byte(stream, 2) << 8) |
-                        ring_byte(stream, 3);
+    stream->part_channel = (uint8_t)ring_byte(stream, 0);
+    stream->part_left =
+        (ring_byte(stream, 1) << 16U) | (ring_byte(stream, 2) << 8U) | ring_byte(stream, 3);
     ring_skip(stream, PART_HEADER_BYTES);
 }
 
@@ -213,8 +213,9 @@ static const char *store(struct alr_stream *stream, uint8_t channel, const uint8
     if (stream->abandoned) {
         return NULL;
     }
-    const uint8_t header[PART_HEADER_BYTES] = {channel, (uint8_t)(size >> 16), (uint8_t)((size >> 8) & 0xFFU),
-                                               (uint8_t)(size & 0xFFU)};
+    uint8_t header[PART_HEADER_BYTES];
+    alr_put_u32(header, size); /* The size needs less than 24 bits, so the first byte is free. */
+    header[0] = channel;
     ring_put(stream, header, sizeof header);
     ring_put(stream, data, size);
     next_part(stream);
@@ -308,7 +309,7 @@ struct alr_stream *alr_stream_open(struct alr_link *link, const uint8_t *content
         stream->link = NULL;
         return NULL;
     }
-    memcpy(space, content, size);
+    alr_copy(space, content, size);
     link->last_id = packet.stream;
     stream->taken = true;
     stream->send_credit -= COST(size);
@@ -382,7 +383,7 @@ size_t alr_stream_send(struct alr_stream *stream, uint8_t channel, const uint8_t
     if (space == NULL) {
         return 0;
     }
-    memcpy(space, data, part);
+    alr_copy(space, data, part);
     stream->send_credit -= COST(part);
     return part;
 }
@@ -468,7 +469,7 @@ static const char *on_result(struct alr_link *link, const struct alr_packet *pac
     stream->cancel_due = false;
     stream->result.status = alr_get_u32(content);
     stream->result.code = alr_get_u32(content + 4);
-    memcpy(stream->result.text, content + RESULT_FIXED_BYTES, length);
+    alr_copy(stream->result.text, content + RESULT_FIXED_BYTES, length);
     stream->result.text[length] = '\0';
     if (stream->abandoned) {
         stream->link = NULL;
@@ -551,6 +552,6 @@ void alr_link_received(struct alr_link *link, size_t size)
         }
         start += total;
     }
-    memmove(link->in, link->in + start, link->in_used - start);
+    alr_move(link->in, link->in + start, link->in_used - start);
     link->in_used -= start;
 }

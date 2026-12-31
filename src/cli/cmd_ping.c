@@ -19,7 +19,7 @@ struct echo {
 /* The pattern does not repeat at the block size, so it finds a block at a wrong place. */
 static uint8_t pattern(uint32_t position)
 {
-    return (uint8_t)((position ^ (position >> 8) ^ (position >> 16)) & 0xFFU);
+    return (uint8_t)((position ^ (position >> 8U) ^ (position >> 16U)) & 0xFFU);
 }
 
 static bool send_data(struct alr_stream *stream, struct echo *echo)

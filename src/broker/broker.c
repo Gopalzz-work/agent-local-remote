@@ -13,6 +13,8 @@
 #include "platform/files.h"
 #include "platform/io.h"
 
+enum { LOCK_TRY_MS = 50 };
+
 static struct alr_local clients[ALR_MAX_LOCAL_CLIENTS];
 static struct alr_stream streams[ALR_MAX_RELAYS];
 static bool stopping;
@@ -133,21 +135,43 @@ static int run_with_lock(const char *folder, uint32_t idle_seconds)
     return removed ? EXIT_SUCCESS : alr_program_error("The Broker cannot delete its endpoint file.");
 }
 
+/* Returns false if another Broker runs. A Broker that stops has no endpoint file, but still the lock. */
+static bool take_lock(const char *folder, struct alr_lock *lock)
+{
+    char path[ALR_MAX_PATH_BYTES];
+    char endpoint_path[ALR_MAX_PATH_BYTES];
+    uint8_t endpoint[ALR_MAX_PATH_BYTES];
+    size_t size = 0;
+    if (!alr_path_join(folder, ALR_BROKER_LOCK_FILE, path, sizeof path) ||
+        !alr_path_join(folder, ALR_ENDPOINT_FILE, endpoint_path, sizeof endpoint_path)) {
+        return false;
+    }
+    const uint64_t end = alr_platform_now_ms() + ALR_BROKER_LOCK_MS;
+    while (alr_platform_now_ms() < end) {
+        if (alr_file_lock(path, LOCK_TRY_MS, lock)) {
+            return true;
+        }
+        if (alr_file_read(endpoint_path, endpoint, sizeof endpoint, &size) == ALR_FILE_OK) {
+            return false;
+        }
+    }
+    return false;
+}
+
 int alr_broker_run(const char *folder, uint32_t idle_seconds)
 {
     assert(folder != NULL && idle_seconds > 0);
     char path[ALR_MAX_PATH_BYTES];
     struct alr_lock lock;
-    if (!alr_folder_create(folder) || !alr_path_join(folder, ALR_BROKER_LOCK_FILE, path, sizeof path)) {
+    if (!alr_folder_create(folder)) {
         return alr_program_error("The state folder cannot be used.");
     }
-    if (!alr_file_lock(path, ALR_BROKER_LOCK_MS, &lock)) {
-        return EXIT_SUCCESS; /* Another Broker runs. */
+    if (!take_lock(folder, &lock)) {
+        return EXIT_SUCCESS;
     }
-    int code = EXIT_FAILURE;
-    if (alr_path_join(folder, ALR_BROKER_ERROR_FILE, path, sizeof path) && alr_platform_errors_to_file(path)) {
-        code = run_with_lock(folder, idle_seconds);
+    if (!alr_path_join(folder, ALR_BROKER_ERROR_FILE, path, sizeof path) || !alr_platform_errors_to_file(path)) {
+        return EXIT_FAILURE;
     }
-    alr_file_unlock(&lock);
-    return code;
+    /* The end of the process gives the lock back. So a free lock means that the Broker left nothing. */
+    return run_with_lock(folder, idle_seconds);
 }

@@ -14,8 +14,9 @@ static void write_hex(const uint8_t id[ALR_TLS_KEY_ID_BYTES], char hex[HEX_CHARS
 {
     static const char digits[] = "0123456789abcdef";
     for (size_t i = 0; i < ALR_TLS_KEY_ID_BYTES; i++) {
-        hex[2 * i] = digits[id[i] >> 4];
-        hex[(2 * i) + 1] = digits[id[i] & 0x0FU];
+        const uint32_t byte = id[i];
+        hex[2 * i] = digits[byte >> 4U];
+        hex[(2 * i) + 1] = digits[byte & 0x0FU];
     }
     hex[HEX_CHARS] = '\0';
 }

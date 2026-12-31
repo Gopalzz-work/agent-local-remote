@@ -89,14 +89,15 @@ static void finish_lost(struct relay *relay)
     const struct alr_target *target = relay->target;
     char text[ALR_MAX_RESULT_TEXT_BYTES];
     const char *reason = target->secure.reason == NULL ? "The connection was lost." : target->secure.reason;
-    const char *format = strchr(target->address.host, ':') == NULL ? "%s:%u: %s" : "[%s]:%u: %s";
+    const bool brackets = strchr(target->address.host, ':') != NULL; /* An IPv6 address. */
     enum alr_status status = relay->remote == NULL ? ALR_STATUS_NO_CONNECTION : ALR_STATUS_CONNECTION_LOST;
     if (target->secure.refused) {
         status = ALR_STATUS_ACCESS_REFUSED;
         reason = "The Target does not know the key of this Controller.";
     }
-    (void)snprintf(text, sizeof text, format, target->address.host, (unsigned int)target->address.port,
-                   reason); /* A text that is too long is cut. */
+    /* A text that is too long is cut. */
+    (void)snprintf(text, sizeof text, "%s%s%s:%u: %s", brackets ? "[" : "", target->address.host,
+                   brackets ? "]" : "", (unsigned int)target->address.port, reason);
     relay->remote = NULL; /* It ended with the connection. */
     finish(relay, status, text);
 }
@@ -110,8 +111,8 @@ static bool open_remote(struct relay *relay)
         return false;
     }
     const size_t skip = OPEN_FIXED_BYTES + (size_t)open.data[OPERATION_BYTES];
-    memcpy(content, open.data, OPERATION_BYTES);
-    memcpy(content + OPERATION_BYTES, open.data + skip, open.size - skip);
+    alr_copy(content, open.data, OPERATION_BYTES);
+    alr_copy(content + OPERATION_BYTES, open.data + skip, open.size - skip);
     relay->remote =
         alr_stream_open(&relay->target->secure.link, content, OPERATION_BYTES + (open.size - skip));
     if (relay->remote == NULL) {

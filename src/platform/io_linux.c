@@ -14,6 +14,7 @@
 #include <sys/un.h>
 #include <unistd.h>
 
+#include "common/bytes.h"
 #include "common/limits.h"
 #include "platform/files.h"
 
@@ -91,15 +92,16 @@ static bool set_option(int descriptor, int level, int option)
 
 static uint16_t port_of(int descriptor)
 {
-    struct sockaddr_storage address = {0};
+    union {
+        struct sockaddr any;
+        struct sockaddr_in ip4;
+        struct sockaddr_in6 ip6;
+    } address = {.ip6 = {.sin6_family = AF_UNSPEC}};
     socklen_t size = sizeof address;
-    if (getsockname(descriptor, (struct sockaddr *)&address, &size) != 0) {
+    if (getsockname(descriptor, &address.any, &size) != 0) {
         return 0;
     }
-    if (address.ss_family == AF_INET6) {
-        return ntohs(((const struct sockaddr_in6 *)(const void *)&address)->sin6_port);
-    }
-    return ntohs(((const struct sockaddr_in *)(const void *)&address)->sin_port);
+    return ntohs(address.any.sa_family == AF_INET6 ? address.ip6.sin6_port : address.ip4.sin_port);
 }
 
 struct alr_io *alr_io_listen_tcp(const char *address, uint16_t port, uint16_t *actual)
@@ -149,7 +151,7 @@ static bool local_address(const char *path, struct sockaddr_un *address)
     if (length == 0 || length >= sizeof address->sun_path) {
         return false;
     }
-    memcpy(address->sun_path, path, length + 1);
+    alr_copy(address->sun_path, path, length + 1);
     return true;
 }
 
@@ -228,7 +230,7 @@ enum alr_io_status alr_io_connected(struct alr_io *io)
     }
     struct pollfd state = {.fd = io->descriptor, .events = POLLOUT};
     if (poll(&state, 1, 0) != 1) {
-        io->wants |= POLLOUT;
+        io->wants = (short)(io->wants | POLLOUT);
         return ALR_IO_WAIT;
     }
     socklen_t size = sizeof io->error;
@@ -246,7 +248,7 @@ static enum alr_io_status status_of(struct alr_io *io, ssize_t result, short eve
         return ALR_IO_OK;
     }
     if (result < 0 && (errno == EAGAIN || errno == EWOULDBLOCK || errno == EINTR)) {
-        io->wants |= event;
+        io->wants = (short)(io->wants | event);
         return ALR_IO_WAIT;
     }
     /* A read of 0 bytes is the end. Bytes for the other side are still possible after it. */

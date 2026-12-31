@@ -29,6 +29,18 @@ foreach(case IN ITEMS
   alr_test(tls.${case} "-DCOMMAND=$<TARGET_FILE:tls_check>\;${case}" -DEXIT=0)
 endforeach()
 
+# These tests use the programs as an agent does: through the Broker and TLS to a Target Tool on this PC.
+if(ALR_BUN_TESTS)
+  find_program(ALR_BUN NAMES bun REQUIRED)
+  foreach(file IN ITEMS ping broker other_user)
+    add_test(NAME bun.${file}
+      COMMAND "${CMAKE_COMMAND}" -E env "ALR_BIN=$<TARGET_FILE_DIR:alr>"
+        "${ALR_BUN}" test --timeout 60000 "./${file}.test.ts"
+      WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}")
+    set_tests_properties(bun.${file} PROPERTIES TIMEOUT 600)
+  endforeach()
+endif()
+
 # tls_check has the same link settings as the programs, and it always contains OpenSSL.
 if(MSVC)
   find_program(ALR_DUMPBIN NAMES dumpbin HINTS "${compiler_dir}" REQUIRED)
@@ -42,7 +54,7 @@ else()
     set(forbidden "NEEDED[^\n]*(ssl|crypto)")
   endif()
 endif()
-foreach(program IN ITEMS alr-broker alr-target tls_check)
+foreach(program IN ITEMS alr alr-broker alr-target tls_check)
   add_test(NAME ${program}.dependencies
     COMMAND "${CMAKE_COMMAND}" "-DPROGRAM=$<TARGET_FILE:${program}>" ${list_libraries}
       "-DFORBIDDEN=${forbidden}" -P "${CMAKE_CURRENT_SOURCE_DIR}/dependencies.cmake")

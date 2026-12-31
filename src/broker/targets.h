@@ -10,11 +10,11 @@
 #include "link/secure.h"
 
 struct alr_target {
-    bool used;
-    struct alr_address address;
     struct alr_secure secure;
     /* The requests that use this entry. It stays until all of them read the error. */
     uint32_t users;
+    struct alr_address address;
+    bool used;
 };
 
 /* <folder> stays in use. */

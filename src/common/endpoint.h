@@ -8,6 +8,8 @@
 #define ALR_ENDPOINT_FILE "broker.endpoint"
 /* The Broker holds this lock until it ends. So only one Broker runs for each state folder. */
 #define ALR_BROKER_LOCK_FILE "broker.lock"
+/* The CLI holds this lock while it starts a Broker, so that commands that start together start one. */
+#define ALR_BROKER_START_FILE "broker-start.lock"
 /* The error messages of the last Broker. */
 #define ALR_BROKER_ERROR_FILE "broker-error.log"
 

@@ -20,10 +20,10 @@
 /* The largest content of one packet. Large data moves in blocks of this size. */
 #define ALR_BLOCK_BYTES 16384U
 /* Bytes that one side can send on one stream before the other side reads them. */
-#define ALR_STREAM_WINDOW_BYTES (128U * 1024U)
+#define ALR_STREAM_WINDOW_BYTES 131072U
 /* Packets that wait for the network on one connection. A new data packet needs ALR_LINK_SPARE_BYTES
  * of free space after it, so that data never blocks the small packets. */
-#define ALR_LINK_OUT_BYTES (96U * 1024U)
+#define ALR_LINK_OUT_BYTES 98304U
 #define ALR_LINK_SPARE_BYTES 4096U
 /* Commands, and other work at the same time. */
 #define ALR_MAX_STREAMS_PER_LINK 32U

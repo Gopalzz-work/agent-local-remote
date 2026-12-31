@@ -15,7 +15,7 @@
 #include "platform/files.h"
 
 /* A user SID as text has less than 190 characters. */
-enum { SDDL_CHARS = 256, TOKEN_USER_BYTES = sizeof(TOKEN_USER) + SECURITY_MAX_SID_SIZE };
+enum { COMMAND_CHARS = 2 * ALR_MAX_PATH_BYTES, SDDL_CHARS = 256, TOKEN_USER_BYTES = sizeof(TOKEN_USER) + SECURITY_MAX_SID_SIZE };
 
 union token_user {
     TOKEN_USER user;
@@ -95,7 +95,7 @@ static bool read_arguments(struct alr_arguments *arguments)
             used += strlen(text + used) + 1;
         }
     }
-    (void)LocalFree(wide); /* It fails only for a wrong pointer. */
+    (void)LocalFree((void *)wide); /* It fails only for a wrong pointer. */
     arguments->count = count;
     arguments->values = values;
     return complete;
@@ -144,7 +144,7 @@ bool alr_platform_start_background(const char *program, const char *argument)
     wchar_t path[ALR_MAX_PATH_BYTES];
     wchar_t wide_program[ALR_MAX_ADDRESS_BYTES];
     wchar_t wide_argument[ALR_MAX_ADDRESS_BYTES];
-    wchar_t command[ALR_MAX_PATH_BYTES * 2];
+    wchar_t command[COMMAND_CHARS];
     wchar_t folder[ALR_MAX_PATH_BYTES];
     const DWORD length = GetModuleFileNameW(NULL, path, ALR_MAX_PATH_BYTES);
     if (length == 0 || length >= ALR_MAX_PATH_BYTES ||
@@ -158,7 +158,7 @@ bool alr_platform_start_background(const char *program, const char *argument)
     }
     const size_t space = ALR_MAX_PATH_BYTES - (size_t)(name + 1 - path);
     if (swprintf(name + 1, space, L"%ls.exe", wide_program) < 0 ||
-        swprintf(command, ALR_MAX_PATH_BYTES * 2, L"\"%ls\" %ls", path, wide_argument) < 0) {
+        swprintf(command, COMMAND_CHARS, L"\"%ls\" %ls", path, wide_argument) < 0) {
         return false;
     }
     /* The current folder would stay in use, so that nobody could delete it. */

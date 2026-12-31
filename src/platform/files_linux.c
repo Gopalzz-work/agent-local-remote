@@ -8,6 +8,7 @@
 #include <sys/stat.h>
 #include <unistd.h>
 
+#include "common/bytes.h"
 #include "common/limits.h"
 #include "platform/platform.h"
 
@@ -31,7 +32,7 @@ bool alr_folder_create(const char *path)
     if (length == 0 || length >= sizeof part) {
         return false;
     }
-    memcpy(part, path, length + 1);
+    alr_copy(part, path, length + 1);
     for (size_t i = 1; i <= length; i++) {
         if (path[i] != '/' && path[i] != '\0') {
             continue;
