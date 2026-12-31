@@ -50,8 +50,11 @@ static int log_in(const char *target, bool different)
     case ALR_WINDOW_TIMEOUT:
         return alr_program_error("Nobody typed the Tools Password in the window in time.");
     default:
-        return alr_program_error("No window can open here. The person must run this command in a terminal: "
-                                 "alr-broker login <target>");
+        return alr_program_error(different ? "A different PC has this address now, and no window can open here. If it is "
+                                             "correct, the person must run this command in a terminal: "
+                                             "alr-broker login-different <address>"
+                                           : "No window can open here. The person must run this command in a terminal: "
+                                             "alr-broker login <target>");
     }
 }
 
