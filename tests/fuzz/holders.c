@@ -89,7 +89,10 @@ static void read_packets(struct alr_io *io, const uint8_t *data, size_t size)
 {
     struct holder *holder = find(io);
     size_t at = 0;
-    fuzz_require(holder != NULL, "This connection has no holder.");
+    if (holder == NULL) {
+        fuzz_require(false, "This connection has no holder.");
+        return;
+    }
     while (at < size) {
         if (holder->skip > 0) {
             const size_t part = holder->skip < size - at ? holder->skip : size - at;
@@ -122,7 +125,10 @@ static struct alr_io *connect_holder(void)
     }
     struct holder *holder = find(io); /* Of an old connection in the same place. */
     holder = holder == NULL ? find(NULL) : holder;
-    fuzz_require(holder != NULL, "There are too many holders.");
+    if (holder == NULL) {
+        fuzz_require(false, "There are too many holders.");
+        return NULL;
+    }
     *holder = (struct holder){.io = io};
     io->reads = read_packets;
     fuzz_hello(io);
