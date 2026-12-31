@@ -23,7 +23,10 @@ enum alr_io_status {
 
 struct alr_io;
 
+/* Two sizes: up to ALR_MAX_IO streams, or up to ALR_SMALL_IO for a program with only a few of them. After
+ * alr_io_stop, a program can start it again. It then has the size of its first start. */
 bool alr_io_start(void);
+bool alr_io_start_small(void);
 void alr_io_stop(void);
 
 /* Changes a numeric IPv4 or IPv6 address to its standard form. An IPv4 address in IPv6 form gets the IPv4

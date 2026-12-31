@@ -21,6 +21,8 @@ struct alr_visit {
     struct alr_walk walk;
 };
 
+/* Gets the memory at the start. False: there is none. */
+bool alr_visit_open(void);
 /* NULL: all are in use, or this Controller has too many. Try again in the next turn. */
 struct alr_visit *alr_visit_get(const struct alr_request *request);
 /* NULL is correct too. It also stops the walk. */

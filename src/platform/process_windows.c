@@ -658,6 +658,13 @@ struct alr_io *alr_process_detach(const char *const *arguments)
     return io;
 }
 
+bool alr_process_report(const char *text)
+{
+    const DWORD size = (DWORD)strlen(text);
+    DWORD written = 0;
+    return WriteFile(GetStdHandle(STD_OUTPUT_HANDLE), text, size, &written, NULL) && written == size;
+}
+
 /* The launcher. */
 
 /* Returns the handle of the report and the command line of the command. NULL: this is not a launcher. */

@@ -81,10 +81,11 @@ void alr_process_close(struct alr_process *process)
     process->used = false;
 }
 
-struct alr_io *alr_process_detach(const char *const *arguments)
+/* holders.c has alr_process_detach. */
+bool alr_process_report(const char *text)
 {
-    (void)arguments;
-    return NULL;
+    (void)text;
+    return false;
 }
 
 bool alr_program_file_start(void)

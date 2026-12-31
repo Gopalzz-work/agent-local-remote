@@ -51,6 +51,15 @@ target_link_libraries(false_target PRIVATE alr_secure)
 add_executable(folder_check folder_check.c)
 target_link_libraries(folder_check PRIVATE alr_platform)
 
+# jobs.test.ts loads this library into the Target Tool. A static program cannot load one.
+if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND NOT ALR_STATIC)
+  add_library(slow_start MODULE slow_start.c)
+  target_compile_definitions(slow_start PRIVATE _GNU_SOURCE)
+  # Not alr_options: each command loads it too, and with the sanitizers that is not possible.
+  target_compile_options(slow_start PRIVATE -Wall -Wextra -Werror)
+  set_target_properties(slow_start PROPERTIES PREFIX "" LIBRARY_OUTPUT_DIRECTORY "$<TARGET_FILE_DIR:alr>")
+endif()
+
 # update.test.ts uses these programs. They have the same objects as the normal ones, but another version:
 #   next    a newer version that supports this version of the Controller
 #   strict  a newer version that does not support it
@@ -85,7 +94,7 @@ endforeach()
 # These tests use the programs as an agent does: through the Broker and TLS to a Target Tool on this PC.
 if(ALR_BUN_TESTS)
   find_program(ALR_BUN NAMES bun REQUIRED)
-  foreach(file IN ITEMS ping run jobs files folders folder_race copy compression output broker other_user login slow_connections names access account
+  foreach(file IN ITEMS ping run long_commands jobs files folders folder_race copy compression output broker other_user login slow_connections names access account
       kit script update setup_windows setup_ssh install_linux system services)
     add_test(NAME bun.${file}
       COMMAND "${CMAKE_COMMAND}" -E env "ALR_BIN=$<TARGET_FILE_DIR:alr>"
@@ -115,6 +124,18 @@ foreach(program IN ITEMS alr alr-broker alr-target tls_check)
     COMMAND "${CMAKE_COMMAND}" "-DPROGRAM=$<TARGET_FILE:${program}>" ${list_libraries}
       "-DFORBIDDEN=${forbidden}" -P "${CMAKE_CURRENT_SOURCE_DIR}/dependencies.cmake")
 endforeach()
+
+if(MSVC)
+  set(list_sections "-DTOOL=${ALR_DUMPBIN}" "-DARGUMENTS=/nologo /headers")
+else()
+  set(list_sections "-DTOOL=${CMAKE_READELF}" "-DARGUMENTS=-W -S")
+endif()
+# The sanitizers add memory to each array.
+if(NOT ALR_SANITIZE)
+  add_test(NAME alr-target.memory
+    COMMAND "${CMAKE_COMMAND}" "-DPROGRAM=$<TARGET_FILE:alr-target>" ${list_sections} -DLIMIT=6000000
+      -P "${CMAKE_CURRENT_SOURCE_DIR}/static_memory.cmake")
+endif()
 
 # The build runs the same script on the repo. See cmake/AlrSourceScan.cmake.
 function(alr_scan_test fixture)

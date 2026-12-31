@@ -1,3 +1,4 @@
+#include "platform/memory.h"
 #include "target/server.h"
 
 #include <assert.h>
@@ -12,9 +13,11 @@
 #include "platform/io.h"
 #include "platform/program_file.h"
 #include "platform/service.h"
+#include "target/commands.h"
 #include "target/controllers.h"
 #include "target/jobs.h"
 #include "target/logins.h"
+#include "target/operations.h"
 #include "target/requests.h"
 #include "target/update_run.h"
 
@@ -35,13 +38,21 @@ struct server {
     struct alr_io *listener;
     struct alr_tls_context tls;
     uint64_t last_number;
-    uint64_t update_at; /* Not 0: all connections end at this time, for a new version. */
-    uint64_t refuse_until; /* 0: normal work. */
-    struct controller controllers[PLACES];
+    uint64_t update_at;             /* Not 0: all connections end at this time, for a new version. */
+    uint64_t refuse_until;          /* 0: normal work. */
+    struct controller *controllers; /* PLACES entries. */
 };
 
 static struct server server;
-static struct alr_stream streams[ALR_MAX_REQUESTS];
+static struct alr_stream *streams; /* ALR_MAX_REQUESTS entries. */
+
+static bool get_memory(void)
+{
+    server.controllers = alr_start_memory(PLACES, sizeof *server.controllers);
+    streams = alr_start_memory(ALR_MAX_REQUESTS, sizeof *streams);
+    return server.controllers != NULL && streams != NULL && alr_commands_open() &&
+           alr_operations_open();
+}
 
 static void close_controller(size_t place)
 {
@@ -276,8 +287,12 @@ static void serve(void)
                 moved = step_controller(i, now) || moved;
             }
         }
+        moved = alr_commands_step() || moved;
         moved = alr_jobs_step() || moved;
         moved = alr_requests_step() || moved;
+        if (!moved && server.update_at == 0) {
+            alr_commands_prepare();
+        }
         alr_io_wait(moved ? 0 : server.update_at != 0 ? CLOSE_WAIT_MS : ALR_LOOP_MS);
     }
 }
@@ -303,6 +318,9 @@ int alr_server_run(const struct alr_server_options *options)
     struct alr_tls_identity identity;
     server.folder = options->folder;
     server.parent = options->parent;
+    if (!get_memory()) {
+        return alr_program_error("The Target Tool gets no memory.");
+    }
     if (!alr_program_file_start()) {
         (void)fprintf(stderr, "error: The path of the program is not known, so no update is possible.\n");
     }

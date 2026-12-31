@@ -1,3 +1,4 @@
+#include "platform/memory.h"
 #include "target/visit.h"
 
 #include <assert.h>
@@ -10,7 +11,13 @@ _Static_assert(ALR_MAX_RECORD_BYTES >= ALR_MAX_FILE_PATH_BYTES + ALR_MAX_FOUND_L
                                            ALR_FOUND_SIZE_BYTES,
                "the largest record must fit");
 
-static struct alr_visit visits[ALR_MAX_FOLDER_REQUESTS];
+static struct alr_visit *visits; /* ALR_MAX_FOLDER_REQUESTS entries. */
+
+bool alr_visit_open(void)
+{
+    visits = alr_start_memory(ALR_MAX_FOLDER_REQUESTS, sizeof *visits);
+    return visits != NULL;
+}
 
 struct alr_visit *alr_visit_get(const struct alr_request *request)
 {

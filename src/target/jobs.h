@@ -15,6 +15,8 @@
 
 enum alr_job_phase {
     ALR_PHASE_FREE,
+    /* The place for a normal command that becomes a Job at this moment. */
+    ALR_PHASE_RESERVED,
     /* The holder starts the command. */
     ALR_PHASE_STARTS,
     /* The start was not possible. See <error>. The entry is deleted when it has no users. */
@@ -56,6 +58,15 @@ bool alr_jobs_step(void);
 /* Starts a Job. <request> is the content of ALR_HOLDER_START after the operation. The caller gets one
  * use of the job. NULL: there is no space, and <error> tells why. */
 struct alr_job *alr_job_start(const uint8_t *request, size_t size, const char **error);
+/* A normal command has a folder and a number too, so that it can become a Job. */
+bool alr_job_new_folder(uint32_t *number, char *path, size_t size);
+/* NULL: ALR_MAX_JOBS_PER_TARGET Jobs run. Then use one of the next two functions. */
+struct alr_job *alr_job_reserve(uint32_t number);
+void alr_job_release(struct alr_job *job);
+/* The holder saved the command as a Job, and it has no connection now. <end> is the end of its output. False:
+ * it did not save it, and the place is still reserved. */
+bool alr_job_adopt(struct alr_job *job, uint64_t end);
+
 /* NULL if there is no such Job. */
 struct alr_job *alr_job_find(uint32_t number);
 /* The Job with the next larger number. NULL after the last one. */

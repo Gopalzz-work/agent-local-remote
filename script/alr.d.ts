@@ -43,6 +43,11 @@ export interface AlrCommand extends Promise<AlrShellOutput> {
   root(): this;
   /** The standard input. Without it, the input is empty. */
   stdin(data: AlrData): this;
+  /**
+   * A command that runs longer is not stopped. It becomes a Job, and "await" throws a LongCommandError. The default
+   * is 120 seconds. For work that is always long, use job().
+   */
+  limit(seconds: number): this;
   /** Do not print the output. */
   quiet(): this;
   /** Do not throw an error for an exit code other than 0. */
@@ -57,6 +62,21 @@ export interface AlrCommand extends Promise<AlrShellOutput> {
   blob(): Promise<Blob>;
   /** Starts the command as a Job. It continues after the end of the Script. */
   job(): Promise<AlrJob>;
+}
+
+/**
+ * The command still runs, as a Job. Do not start it again. To continue:
+ *   try { await $`make`; } catch (error) {
+ *     if (!error.job) throw error;
+ *     const rest = await error.job.read({ from: error.position, follow: true });
+ *   }
+ */
+export interface AlrLongCommandError extends Error {
+  readonly job: AlrJob;
+  /** The place in the output of the Job after stdout and stderr of this error. */
+  readonly position: number;
+  readonly stdout: Buffer;
+  readonly stderr: Buffer;
 }
 
 export interface AlrShell {

@@ -8,6 +8,15 @@
 #include "target/pattern.h"
 #include "target/version.h"
 
+/* The memory of an operation. alr_operations_open calls each of them at the start. False: there is no memory. */
+bool alr_copy_open(void);
+bool alr_edit_open(void);
+bool alr_find_open(void);
+bool alr_read_open(void);
+bool alr_search_open(void);
+bool alr_system_open(void);
+bool alr_write_open(void);
+
 /* op_ping.c */
 bool alr_ping_start(struct alr_request *request, const uint8_t *arguments, size_t size);
 bool alr_ping_step(struct alr_request *request);

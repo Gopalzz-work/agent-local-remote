@@ -66,6 +66,10 @@ void alr_process_close(struct alr_process *process);
  * not start. The list of the arguments ends with NULL. */
 struct alr_io *alr_process_detach(const char *const *arguments);
 
+/* For the new process of alr_process_detach: writes a text to its standard output. False: the process that started it
+ * does not read any more. */
+bool alr_process_report(const char *text);
+
 /* alr-target calls it first. alr_process_start uses this program a second time. On Windows it is a small
  * process between the Target Tool and the command. On Linux it takes the place of the login shell, and then
  * the command takes its place. True: this is that process, it ended its work, and main must return <code>. */

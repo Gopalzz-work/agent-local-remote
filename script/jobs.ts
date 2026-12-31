@@ -14,7 +14,7 @@ const MAX_WAIT_SECONDS = 4_000_000;
 
 type JobRecord = AlrJobInfo & { position: number };
 
-function readRecord(data: Uint8Array): JobRecord {
+export function readRecord(data: Uint8Array): JobRecord {
   const bytes = Buffer.from(data);
   const fields = new Map<number, Buffer>();
   for (let at = 0; at + 3 <= bytes.length;) {

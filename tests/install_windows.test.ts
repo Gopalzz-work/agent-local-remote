@@ -104,6 +104,20 @@ step("a Controller connects, and commands run as the person with administrator r
   expect(await alr("run", address, "[Console]::Error.Write('e'); [Console]::In.ReadToEnd(); exit 7")).toMatchObject({ code: 7, err: "e" });
 });
 
+step("a long command becomes a Job, and it continues as the person after a restart of the service", async () => {
+  const long = await alr("run", address, "--limit", "1", "'one'; Start-Sleep 10; [Security.Principal.WindowsIdentity]::GetCurrent().Name");
+  expect(long.code).toBe(255);
+  const [, number, position] = /It is now Job (\d+)\. .* --from (\d+) --follow\r?\n$/.exec(long.err)!;
+  await command("Restart-Service alr");
+  let result = await alr("job", "read", address, number!, "--from", position!, "--follow");
+  for (let i = 0; i < 60 && result.code !== 0; i++) {
+    await Bun.sleep(500);
+    result = await alr("job", "read", address, number!, "--from", position!, "--follow");
+  }
+  expect(result).toMatchObject({ code: 0, err: "" });
+  expect((long.out + result.out).trim()).toBe("one\r\n" + await command("[Security.Principal.WindowsIdentity]::GetCurrent().Name"));
+});
+
 step("processes and services use the rights of the service, not of the person", async () => {
   const fields = (out: string, name: string, field: string) => {
     const [head, ...lines] = out.trimEnd().split("\n").map((line) => line.split("\t"));
@@ -128,7 +142,8 @@ step("processes and services use the rights of the service, not of the person", 
 });
 
 step("a second setup changes the port and keeps the access list", async () => {
-  await command("Stop-Service alr; Remove-NetFirewallRule -Name alr-target; Set-Content \"$env:ProgramFiles\\alr\\alr-target.exe\" 'damaged'");
+  // The process that waits for the next command ends a moment after the service.
+  await command("Stop-Service alr; while (Get-Process alr-target -ErrorAction Ignore) { Start-Sleep -Milliseconds 100 }; Remove-NetFirewallRule -Name alr-target; Set-Content \"$env:ProgramFiles\\alr\\alr-target.exe\" 'damaged'");
   expect(await setup("", "-Port", "47999")).toMatchObject({ code: 0, err: "" });
   const place = `${address}:47999`;
   expect(await alr("run", place, "'works'")).toMatchObject({ code: 0, out: "works\r\n" });

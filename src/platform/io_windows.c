@@ -6,6 +6,7 @@
 #include <string.h>
 
 #include "common/bytes.h"
+#include "platform/memory.h"
 #include "platform/windows_common.h"
 
 #include <bcrypt.h>
@@ -58,29 +59,45 @@ struct backlog {
 
 /* One listener for each program. */
 static struct backlog backlogs[2];
-static struct alr_io streams[ALR_MAX_IO];
+static struct alr_io *streams;
+static size_t stream_count;
 static HANDLE completions;
 /* pump() handled a transfer outside alr_io_wait. */
 static bool news;
 
-bool alr_io_start(void)
+static bool start(size_t count)
 {
     WSADATA data;
-    if (WSAStartup(MAKEWORD(2, 2), &data) != 0) {
+    /* Some programs start this module a second time. The memory of the first start sets the number of streams. */
+    if (streams == NULL) {
+        streams = alr_start_memory(count, sizeof *streams);
+        stream_count = count;
+    }
+    if (streams == NULL || WSAStartup(MAKEWORD(2, 2), &data) != 0) {
         return false;
     }
     completions = CreateIoCompletionPort(INVALID_HANDLE_VALUE, NULL, 0, 1);
     return completions != NULL;
 }
 
+bool alr_io_start(void)
+{
+    return start(ALR_MAX_IO);
+}
+
+bool alr_io_start_small(void)
+{
+    return start(ALR_SMALL_IO);
+}
+
 void alr_io_stop(void)
 {
-    for (size_t i = 0; i < ALR_MAX_IO; i++) {
+    for (size_t i = 0; i < stream_count; i++) {
         if (streams[i].kind == SOCKET_LISTENER || streams[i].kind == PIPE_LISTENER) {
             alr_io_close(&streams[i]);
         }
     }
-    for (size_t i = 0; i < ALR_MAX_IO; i++) {
+    for (size_t i = 0; i < stream_count; i++) {
         if (streams[i].kind != FREE) {
             alr_io_close(&streams[i]);
         }
@@ -92,7 +109,7 @@ void alr_io_stop(void)
 
 static struct alr_io *stream_new(enum kind kind)
 {
-    for (size_t i = 0; i < ALR_MAX_IO; i++) {
+    for (size_t i = 0; i < stream_count; i++) {
         struct alr_io *io = &streams[i];
         if (io->kind == FREE) {
             io->kind = kind;
@@ -749,7 +766,7 @@ void alr_io_wait(uint32_t timeout_ms)
     DWORD timeout = news ? 0 : timeout_ms;
     news = false;
     /* The limit lets the event loop check its time limits when many transfers complete. */
-    for (size_t i = 0; i < ALR_MAX_IO && pump(timeout); i++) {
+    for (size_t i = 0; i < stream_count && pump(timeout); i++) {
         timeout = 0;
     }
 }

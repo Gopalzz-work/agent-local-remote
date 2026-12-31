@@ -75,6 +75,20 @@ test("each value of a command arrives with no change", async () => {
   expect(await value("done(await exec(bun, [file, 'first', ...nasty]).json())", { ...constants, nasty })).toEqual(["first", ...nasty]);
 }, 180_000);
 
+test("a command that runs longer than its limit becomes a Job, and the error has the Job", async () => {
+  const result = await value(`
+    try { await exec(bun, ["-e", "console.log('one'); await Bun.sleep(6000); console.log('two'); process.exit(3)"]).limit(1).quiet(); }
+    catch (error) {
+      const rest = await error.job.read({ from: error.position, follow: true });
+      const info = (await jobs()).find((one) => one.number === error.job.number);
+      done([error.name, error.status, error.message, error.stdout.toString() + rest.stdout, rest.exitCode, info.controller !== "", info.own]);
+    }`, { bun });
+  expect(result).toEqual(["LongCommandError", 13, expect.stringMatching(/^The command still runs after 1 s\. It is now Job \d+\.$/), "one\ntwo\n", 3, true, true]);
+  const wrong = await script("await $`exit 0`.limit(0)");
+  expect(wrong.code).toBe(1);
+  expect(wrong.err).toContain("The limit is a number of seconds from 1 to 4000000.");
+});
+
 test("a value in quotes stays in them", async () => {
   folder();
   const constants = { bun, file: echo(), nasty: nasty.filter((one) => !one.includes('"') || !windows) };

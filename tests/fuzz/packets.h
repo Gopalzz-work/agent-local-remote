@@ -6,9 +6,12 @@
 #include <stddef.h>
 #include <stdint.h>
 
+#include "link/packet.h"
 #include "network.h"
 #include "world.h"
 
+/* A packet with <packet.size> bytes of content. */
+void fuzz_give_packet(struct alr_io *io, struct alr_packet packet, const uint8_t *content);
 /* The first byte of a connection (see network.h), and the correct HELLO if it asks for it. */
 void fuzz_start(struct alr_io *io, const uint8_t *data, size_t size);
 /* The correct HELLO. */

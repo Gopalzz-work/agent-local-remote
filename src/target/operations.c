@@ -4,6 +4,7 @@
 #include <stdio.h>
 
 #include "target/operations_list.h"
+#include "target/visit.h"
 
 static const struct alr_operation operations[] = {
     {ALR_OPERATION_PING, alr_ping_start, alr_ping_step, NULL},
@@ -37,6 +38,18 @@ static const struct alr_operation operations[] = {
     {ALR_OPERATION_SERVICE, alr_system_start, alr_system_step, alr_system_stop},
     {ALR_OPERATION_UPDATE, alr_update_start, alr_update_step, alr_update_stop},
 };
+
+bool alr_operations_open(void)
+{
+    static bool (*const opens[])(void) = {alr_copy_open,   alr_edit_open,  alr_find_open, alr_read_open,
+                                          alr_search_open, alr_system_open, alr_visit_open,
+                                          alr_write_open};
+    bool good = true;
+    for (size_t i = 0; i < sizeof opens / sizeof opens[0]; i++) {
+        good = opens[i]() && good;
+    }
+    return good;
+}
 
 const struct alr_operation *alr_operation_find(uint16_t id)
 {

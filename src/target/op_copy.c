@@ -4,6 +4,7 @@
 
 #include "common/copy.h"
 #include "copy/copy.h"
+#include "platform/memory.h"
 #include "target/operations_list.h"
 
 /* Copies a file or a folder. See common/copy.h. The code of a good result of PUT is the number of files. */
@@ -16,7 +17,13 @@ struct copy {
     struct alr_receiver receiver;
 };
 
-static struct copy copies[ALR_MAX_COPIES];
+static struct copy *copies; /* ALR_MAX_COPIES entries. */
+
+bool alr_copy_open(void)
+{
+    copies = alr_start_memory(ALR_MAX_COPIES, sizeof *copies);
+    return copies != NULL;
+}
 
 static struct copy *find(const struct alr_request *request)
 {

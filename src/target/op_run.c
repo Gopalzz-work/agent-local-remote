@@ -1,37 +1,33 @@
 #include <assert.h>
+#include <stdio.h>
 #include <string.h>
 
 #include "common/bytes.h"
+#include "common/fields.h"
+#include "common/job.h"
 #include "common/run.h"
 #include "platform/platform.h"
-#include "platform/process.h"
+#include "target/commands.h"
 #include "target/operations_list.h"
 #include "target/run_options.h"
+#include "target/server.h"
 
 /* Runs a command. The packets are in common/run.h. */
 
-enum { OUTPUTS = 2 };
+enum { RECORD_BYTES = 64, MS_IN_SECOND = 1000, NAME_AT = ALR_TLS_KEY_ID_BYTES + 1 };
 
-struct output {
-    size_t size; /* Bytes in <data> that wait for the network. */
-    bool ended;
-    bool empty; /* The last read found nothing. */
-    uint8_t data[ALR_BLOCK_BYTES];
-};
-
-struct command {
+struct run {
     const struct alr_link *link; /* NULL: this entry is free. */
-    struct alr_process *process;
+    struct alr_command *command;
+    bool runs;
     bool input_ended;
-    bool ended;
-    bool complete;
-    uint32_t code;
-    uint64_t end_time;
-    size_t late_bytes; /* Output that was read after the end of the command. */
-    struct output outputs[OUTPUTS];
+    bool kept; /* The Target Tool asked for the change to a Job. */
+    uint32_t limit_seconds;
+    uint64_t change_time;
+    uint64_t input_time; /* The last time that input came. */
 };
 
-static struct command commands[ALR_MAX_REQUESTS];
+static struct run commands[ALR_MAX_REQUESTS];
 
 static bool limit_reached(const struct alr_link *link)
 {
@@ -42,9 +38,26 @@ static bool limit_reached(const struct alr_link *link)
     return count >= ALR_MAX_COMMANDS_PER_CONTROLLER;
 }
 
+/* The request for the holder: the Controller, then the fields. Returns 0 if it is too long. */
+static size_t build_request(const struct alr_link *link, const char *name, const uint8_t *fields, size_t size,
+                            uint8_t request[ALR_BLOCK_BYTES])
+{
+    const size_t length = name == NULL ? 0 : strlen(name);
+    if (length >= ALR_MAX_ADDRESS_BYTES || size > ALR_BLOCK_BYTES - NAME_AT - length ||
+        !alr_server_controller(link, request)) {
+        return 0;
+    }
+    request[NAME_AT - 1] = (uint8_t)length;
+    alr_copy(request + NAME_AT, name == NULL ? "" : name, length);
+    alr_copy(request + NAME_AT + length, fields, size);
+    return NAME_AT + length + size;
+}
+
 bool alr_run_start(struct alr_request *request, const uint8_t *arguments, size_t size)
 {
     static struct alr_run_options options;
+    static uint8_t content[ALR_BLOCK_BYTES];
+    const char *error = "";
     if (!alr_run_options_read(&options, arguments, size)) {
         return false;
     }
@@ -55,118 +68,118 @@ bool alr_run_start(struct alr_request *request, const uint8_t *arguments, size_t
                            "16 commands of this Controller run on the Target. Wait until one ends.");
         return false;
     }
-    struct alr_process *process = alr_process_start(&options.process);
-    if (process == NULL) {
-        alr_request_finish(request, ALR_STATUS_TOO_MANY, 0, "Too many commands run on the Target.");
+    const size_t length = build_request(request->stream->link, options.controller, arguments, size, content);
+    if (length == 0) {
+        alr_request_finish(request, ALR_STATUS_FAILED, 0, "The command is too long.");
         return false;
     }
-    struct command *command = &commands[request->slot];
-    assert(command->link == NULL);
-    command->link = request->stream->link;
-    command->process = process;
-    command->input_ended = false;
-    command->ended = false;
-    command->complete = false;
-    command->code = 0;
-    command->late_bytes = 0;
-    for (size_t i = 0; i < OUTPUTS; i++) {
-        command->outputs[i].size = 0;
-        command->outputs[i].ended = false;
-        command->outputs[i].empty = false;
+    struct alr_command *command = alr_command_start(content, length, &error);
+    if (command == NULL) {
+        alr_request_finish(request, ALR_STATUS_TOO_MANY, 0, error);
+        return false;
     }
+    struct run *run = &commands[request->slot];
+    assert(run->link == NULL);
+    *run = (struct run){.link = request->stream->link,
+                        .command = command,
+                        .limit_seconds = options.limit_seconds == 0 ? ALR_COMMAND_TO_JOB_SECONDS : options.limit_seconds};
     return true;
 }
 
-static bool move_input(struct alr_stream *stream, struct command *command)
+static bool move_input(struct alr_stream *from, struct alr_stream *to, struct run *run, uint64_t now)
 {
     struct alr_chunk chunk;
-    struct alr_io *io = alr_process_io(command->process, ALR_PROCESS_STDIN);
-    if (alr_stream_peek(stream, &chunk)) {
-        size_t done = 0;
-        const enum alr_io_status status =
-            io == NULL ? ALR_IO_CLOSED : alr_io_write(io, chunk.data, chunk.size, &done);
-        /* The command does not want more input. This is not an error, but the data must go away. */
-        done = status == ALR_IO_CLOSED ? chunk.size : done;
-        alr_stream_consume(stream, done);
+    if (alr_stream_peek(from, &chunk)) {
+        const size_t done = alr_stream_send(to, 0, chunk.data, chunk.size);
+        alr_stream_consume(from, done);
+        run->input_time = now;
         return done > 0;
     }
-    if (command->input_ended || !alr_stream_ended(stream) ||
-        (io != NULL && alr_io_flush(io) == ALR_IO_WAIT)) {
+    if (!run->input_ended && alr_stream_ended(from)) {
+        run->input_ended = alr_stream_end(to);
+        return run->input_ended;
+    }
+    return false;
+}
+
+static bool move_output(struct alr_stream *from, struct alr_stream *to)
+{
+    struct alr_chunk chunk;
+    if (!alr_stream_peek(from, &chunk) || chunk.channel == 0) {
         return false;
     }
-    alr_process_close_io(command->process, ALR_PROCESS_STDIN);
-    command->input_ended = true;
+    const size_t done = alr_stream_send(to, chunk.channel, chunk.data, chunk.size);
+    alr_stream_consume(from, done);
+    return done > 0;
+}
+
+/* Tells the Controller that the command is a Job now. */
+static bool finish_as_job(struct alr_request *request, const struct run *run)
+{
+    uint8_t bytes[RECORD_BYTES];
+    char text[ALR_MAX_RESULT_TEXT_BYTES];
+    struct alr_fields record = {.data = bytes, .size = sizeof bytes};
+    const uint32_t number = alr_command_number(run->command);
+    alr_fields_put_number(&record, ALR_JOB_NUMBER, number);
+    alr_fields_put_number(&record, ALR_JOB_STATE, ALR_JOB_RUNS);
+    alr_fields_put_number(&record, ALR_JOB_POSITION, alr_command_position(run->command));
+    assert(!record.full);
+    if (alr_stream_send(request->stream, ALR_JOB_RECORD, record.data, record.used) == 0) {
+        return false;
+    }
+    /* It always fits. */
+    (void)snprintf(text, sizeof text, "The command still runs after %lu s. It is now Job %lu.%s",
+                   (unsigned long)run->limit_seconds, (unsigned long)number,
+                   run->input_ended ? "" : " Its input is still open.");
+    alr_request_finish(request, ALR_STATUS_BECAME_JOB, number, text);
     return true;
 }
 
-static bool move_output(struct alr_stream *stream, struct command *command, size_t index)
+/* Input that is on the way would be lost at the change, so the change waits for it. */
+static void change_to_job(struct run *run, uint64_t now)
 {
-    struct output *output = &command->outputs[index];
-    const bool out = index == 0;
-    if (output->size == 0 && !output->ended) {
-        struct alr_io *io = alr_process_io(command->process, out ? ALR_PROCESS_STDOUT : ALR_PROCESS_STDERR);
-        const enum alr_io_status status =
-            io == NULL ? ALR_IO_CLOSED : alr_io_read(io, output->data, sizeof output->data, &output->size);
-        output->ended = status == ALR_IO_CLOSED;
-        output->empty = status == ALR_IO_WAIT;
-        command->late_bytes += command->ended ? output->size : 0;
+    const bool quiet = run->input_ended || now >= run->input_time + ALR_INPUT_QUIET_MS;
+    if (!run->kept && now >= run->change_time && quiet) {
+        run->kept = alr_command_keep(run->command); /* Without a place, the next step tries it again. */
     }
-    if (output->size == 0 ||
-        alr_stream_send(stream, out ? ALR_RUN_STDOUT : ALR_RUN_STDERR, output->data, output->size) == 0) {
-        return false;
-    }
-    output->size = 0;
-    return true;
-}
-
-/* A program that the command started in the background can keep the output open. The command itself
- * ended, so do not wait for that program. */
-static bool output_complete(const struct command *command)
-{
-    const bool time_over = alr_platform_now_ms() >= command->end_time + ALR_COMMAND_GRACE_MS;
-    const bool enough = command->late_bytes >= ALR_COMMAND_GRACE_BYTES;
-    for (size_t i = 0; i < OUTPUTS; i++) {
-        const struct output *output = &command->outputs[i];
-        if (output->size > 0 || !(output->ended || enough || (time_over && output->empty))) {
-            return false;
-        }
-    }
-    return true;
 }
 
 bool alr_run_step(struct alr_request *request)
 {
-    struct command *command = &commands[request->slot];
-    if (!command->ended) {
-        /* Before the reads: they then find all output that the command wrote. */
-        const enum alr_process_state state = alr_process_state(command->process, &command->code);
-        if (state == ALR_PROCESS_FAILED) {
-            alr_request_finish(request, ALR_STATUS_FAILED, 0, alr_process_error(command->process));
-            return true;
-        }
-        command->ended = state == ALR_PROCESS_ENDED;
-        command->end_time = alr_platform_now_ms();
-    }
-    bool moved = move_input(request->stream, command);
-    for (size_t i = 0; i < OUTPUTS; i++) {
-        moved = move_output(request->stream, command, i) || moved;
-    }
-    if (command->ended && output_complete(command)) {
-        command->complete = true;
-        alr_request_finish(request, ALR_STATUS_OK, command->code, "");
+    struct run *run = &commands[request->slot];
+    const uint64_t now = alr_platform_now_ms();
+    switch (alr_command_phase(run->command)) {
+    case ALR_COMMAND_RUNS:
+        break;
+    case ALR_COMMAND_ENDED:
+        alr_request_finish(request, ALR_STATUS_OK, alr_command_code(run->command), "");
         return true;
+    case ALR_COMMAND_JOB:
+        return finish_as_job(request, run);
+    case ALR_COMMAND_FAILED:
+        alr_request_finish(request, ALR_STATUS_FAILED, 0, alr_command_error(run->command));
+        return true;
+    case ALR_COMMAND_STARTS:
+    case ALR_COMMAND_FREE:
+    default:
+        return false;
     }
+    if (!run->runs) {
+        run->runs = true;
+        run->change_time = now + ((uint64_t)run->limit_seconds * MS_IN_SECOND);
+        run->input_time = now;
+    }
+    struct alr_stream *stream = alr_command_stream(run->command);
+    bool moved = !alr_command_keeps(run->command) && move_input(request->stream, stream, run, now);
+    moved = move_output(stream, request->stream) || moved;
+    change_to_job(run, now);
     return moved;
 }
 
 void alr_run_stop(struct alr_request *request)
 {
-    struct command *command = &commands[request->slot];
-    assert(command->link != NULL);
-    if (!command->complete) {
-        alr_process_kill(command->process);
-    }
-    alr_process_close(command->process);
-    command->process = NULL;
-    command->link = NULL;
+    struct run *run = &commands[request->slot];
+    assert(run->link != NULL);
+    alr_command_leave(run->command);
+    *run = (struct run){.link = NULL};
 }

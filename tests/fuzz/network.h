@@ -15,7 +15,7 @@ enum fuzz_side {
     FUZZ_LISTENER,
     FUZZ_INCOMING, /* The other side made this connection. */
     FUZZ_OUTGOING, /* The program made it. */
-    FUZZ_PIPE      /* A standard stream of a process. */
+    FUZZ_PIPE      /* From another process on the same PC. */
 };
 
 enum { FUZZ_INPUT_BYTES = 131072, FUZZ_REPLY_BYTES = 32768 };
@@ -28,6 +28,8 @@ struct alr_io {
     bool started;   /* For the fuzz test: the first bytes were sent. */
     enum fuzz_side side;
     uint32_t stream; /* For the fuzz test: the number of the last stream. */
+    /* The program wrote these bytes. NULL: nothing reads them. */
+    void (*reads)(struct alr_io *io, const uint8_t *data, size_t size);
     size_t start;
     size_t end;
     size_t reply_size; /* The first bytes that the program wrote since fuzz_forget_replies. */
@@ -40,6 +42,8 @@ void fuzz_network_closes(bool closes);
 
 /* A new connection that waits for alr_io_accept, or a stream with FUZZ_PIPE. NULL: too many. */
 struct alr_io *fuzz_connect(enum fuzz_side side);
+/* Makes the connection for alr_io_connect_local. NULL: there is no other process. */
+extern struct alr_io *(*fuzz_connect_local)(void);
 /* One of the connections of this kind. NULL: there is none. */
 struct alr_io *fuzz_connection(enum fuzz_side side, uint8_t number);
 /* Bytes from the other side. Bytes that do not fit are lost. */

@@ -41,6 +41,11 @@ bool alr_io_start(void)
     return true;
 }
 
+bool alr_io_start_small(void)
+{
+    return true; /* A stream needs very little memory here. */
+}
+
 void alr_io_stop(void)
 {
     for (size_t i = 0; i < ALR_MAX_IO; i++) {
