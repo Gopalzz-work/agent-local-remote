@@ -144,6 +144,19 @@ only("root is an option for one command and needs no sudo", async () => {
   expect(await alr("run", address, "id -u")).toMatchObject({ out: (await good("id", "-u", PERSON)) });
 });
 
+only("a long command becomes a Job, and it continues as the person after a restart of the service", async () => {
+  const long = await alr("run", address, "--limit", "1", "echo one; sleep 6; id -un");
+  expect(long).toMatchObject({ code: 255, out: "one\n" });
+  const [, number, position] = /It is now Job (\d+)\. .* --from (\d+) --follow\n$/.exec(long.err)!;
+  await good("systemctl", "restart", "alr-target");
+  let result = await alr("job", "read", address, number!, "--from", position!, "--follow");
+  for (let i = 0; i < 60 && result.code !== 0; i++) {
+    await Bun.sleep(500);
+    result = await alr("job", "read", address, number!, "--from", position!, "--follow");
+  }
+  expect(result).toEqual({ code: 0, out: `${PERSON}\n`, err: "" });
+});
+
 only("only root can change the program, the settings and the service", async () => {
   for (const path of ["/opt/alr", "/opt/alr/bin", PROGRAM, UNIT, STATE]) {
     expect((await good("stat", "-c", "%U:%G", path)).trim()).toBe("root:root");
