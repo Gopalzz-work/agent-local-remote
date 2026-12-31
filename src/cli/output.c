@@ -92,7 +92,9 @@ static bool create_file(size_t index)
     }
     /* Windows does not permit a colon in a file name. */
     for (size_t i = 0; time[i] != '\0'; i++) {
-        time[i] = time[i] == ':' ? '-' : time[i];
+        if (time[i] == ':') {
+            time[i] = '-';
+        }
     }
     const int length =
         snprintf(name, sizeof name, "%s-%" PRIu32 "-%s.txt", time, alr_record_process(), channel_names[index]);

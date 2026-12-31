@@ -67,7 +67,7 @@ for (const known of [false, true]) {
       const result = await rig.alr("run", target, ...marker(wrong));
       expect(result.code).toBe(255);
       expect(result.out).toBe("");
-      expect(result.err).toBe(`error: ${rig.address}: A different PC answers at the address of the Target pc1. The operation did not start. If pc1 has a new address, use that address. If the different PC is correct, use alr connect ${rig.address}.\n`);
+      expect(result.err).toBe(`error: ${rig.address}: A different PC answers at the address of the Target pc1. The operation did not start. If pc1 has a new address, use that address. If the different PC is correct, use alr connect with this address.\n`);
     }
     // A new Broker knows it too.
     await rig.alr("stop");
@@ -143,6 +143,11 @@ test("each command accepts a name", async () => {
   await rig.alr("stop");
   expect((await rig.alr("ping", "pc1")).out).toMatch(/^pc1 answered in \d+ ms\n$/);
   expect((await rig.alr("run", "pc1", "echo hello")).out.trim()).toBe("hello");
+  const path = join(rig.root, "text.txt");
+  const written = /version (\w+)/.exec((await rig.alrInput("one\n", "write", "pc1", path)).out)?.[1];
+  expect((await rig.alr("read", "pc1", path)).out).toBe("one\n");
+  expect((await rig.alr("edit", "pc1", path, "--version", written!, "--old", "one", "--new", "two")).code).toBe(0);
+  expect(readFileSync(path, "utf8")).toBe("two\n");
   expect(await rig.alr("connect", "pc1")).toEqual({ code: 0, out: "This Controller already has access to pc1.\n", err: "" });
 });
 

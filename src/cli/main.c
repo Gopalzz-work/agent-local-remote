@@ -16,13 +16,18 @@ struct command {
 
 static const struct command commands[] = {
     {"connect", alr_command_connect, true, "alr connect <target>"},
+    {"edit", alr_command_edit, true,
+     "alr edit <target> <path> --version <version> (--old <text> | --old-file <file>)\n"
+     "                (--new <text> | --new-file <file>) [--all]"},
     {"name", alr_command_name, true, "alr name <target> <name>"},
     {"ping", alr_command_ping, true, "alr ping <target> [--bytes <number>]"},
+    {"read", alr_command_read, true, "alr read <target> <path> [--lines <first>-<last>]"},
     {"run", alr_command_run, true,
      "alr run <target> [<options>] <command>\n"
      "       alr run <target> [<options>] --exec <program> [<argument>...]"},
     {"stop", alr_command_stop, false, "alr stop"},
     {"targets", alr_command_targets, false, "alr targets"},
+    {"write", alr_command_write, true, "alr write <target> <path>   (the content comes from standard input)"},
 };
 
 enum { COMMANDS = sizeof commands / sizeof commands[0] };

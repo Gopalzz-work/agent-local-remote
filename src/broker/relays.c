@@ -95,8 +95,9 @@ static void finish_different(struct relay *relay, const char *address)
     /* A text that is too long is cut. */
     (void)snprintf(text, sizeof text,
                    "%s: A different PC answers at the address of the Target %s. The operation did not start. "
-                   "If %s has a new address, use that address. If the different PC is correct, use alr connect %s.",
-                   address, name, name, address);
+                   "If %s has a new address, use that address. If the different PC is correct, use alr connect with "
+                   "this address.",
+                   address, name, name);
     finish(relay, ALR_STATUS_DIFFERENT_TARGET, text);
 }
 
