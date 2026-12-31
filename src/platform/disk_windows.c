@@ -6,16 +6,16 @@
 #include <wchar.h>
 
 #include "common/bytes.h"
+#include "platform/disk_windows.h"
 #include "platform/files.h"
 #include "platform/platform.h"
-#include "platform/windows_common.h"
 
 enum { PATH_CHARS = ALR_MAX_FILE_PATH_BYTES, PREFIX_CHARS = 8, SECURITY_BYTES = 65536, NAME_TRIES = 8 };
 
 /* The attributes that a new version of a file keeps. */
 #define KEPT_ATTRIBUTES (FILE_ATTRIBUTE_HIDDEN | FILE_ATTRIBUTE_SYSTEM | FILE_ATTRIBUTE_ARCHIVE | FILE_ATTRIBUTE_NOT_CONTENT_INDEXED)
 
-static enum alr_disk_status reason(DWORD error)
+enum alr_disk_status alr_windows_disk_reason(DWORD error)
 {
     switch (error) {
     case ERROR_FILE_NOT_FOUND:
@@ -46,8 +46,7 @@ static enum alr_disk_status reason(DWORD error)
     }
 }
 
-/* Makes a full path with the prefix that permits more than 260 characters. */
-static enum alr_disk_status wide_path(const char *path, wchar_t *result)
+enum alr_disk_status alr_windows_disk_path(const char *path, wchar_t result[ALR_WIDE_PATH_CHARS])
 {
     wchar_t text[PATH_CHARS];
     if (path[0] == '\0' || !alr_windows_wide(path, text, PATH_CHARS)) {
@@ -105,7 +104,7 @@ static enum alr_disk_status open_wide(const wchar_t *path, DWORD access, HANDLE 
         const DWORD error = GetLastError();
         const DWORD kind = GetFileAttributesW(path);
         const bool folder = kind != INVALID_FILE_ATTRIBUTES && (kind & FILE_ATTRIBUTE_DIRECTORY) != 0;
-        return folder ? ALR_DISK_FOLDER : reason(error);
+        return folder ? ALR_DISK_FOLDER : alr_windows_disk_reason(error);
     }
     if (GetFileType(*file) != FILE_TYPE_DISK) {
         (void)CloseHandle(*file); /* Nothing was written, so no data can be lost. */
@@ -114,25 +113,30 @@ static enum alr_disk_status open_wide(const wchar_t *path, DWORD access, HANDLE 
     return ALR_DISK_OK;
 }
 
+enum alr_disk_status alr_windows_disk_take(HANDLE handle, struct alr_disk_file *file)
+{
+    enum alr_disk_status status = ALR_DISK_OK;
+    *file = (struct alr_disk_file){.handle = handle, .descriptor = -1, .open = true};
+    if (!stamp_of(handle, &file->stamp)) {
+        status = alr_windows_disk_reason(GetLastError());
+        alr_disk_close(file);
+    }
+    return status;
+}
+
 enum alr_disk_status alr_disk_open(const char *path, struct alr_disk_file *file)
 {
-    wchar_t wide[PATH_CHARS + PREFIX_CHARS];
+    wchar_t wide[ALR_WIDE_PATH_CHARS];
     HANDLE handle = NULL;
     *file = (struct alr_disk_file){.descriptor = -1};
-    enum alr_disk_status status = wide_path(path, wide);
+    enum alr_disk_status status = alr_windows_disk_path(path, wide);
     if (status == ALR_DISK_OK) {
         status = open_wide(wide, GENERIC_READ, &handle);
     }
     if (status != ALR_DISK_OK) {
         return status;
     }
-    file->handle = handle;
-    file->open = true;
-    if (!stamp_of(handle, &file->stamp)) {
-        status = reason(GetLastError());
-        alr_disk_close(file);
-    }
-    return status;
+    return alr_windows_disk_take(handle, file);
 }
 
 enum alr_disk_status alr_disk_open_input(struct alr_disk_file *file)
@@ -155,7 +159,7 @@ enum alr_disk_status alr_disk_read(struct alr_disk_file *file, uint8_t *data, si
     if (!ReadFile(file->handle, data, size < MAXDWORD ? (DWORD)size : MAXDWORD, &part, NULL)) {
         const DWORD error = GetLastError();
         /* The program that wrote to the pipe ended. */
-        return error == ERROR_BROKEN_PIPE || error == ERROR_HANDLE_EOF ? ALR_DISK_OK : reason(error);
+        return error == ERROR_BROKEN_PIPE || error == ERROR_HANDLE_EOF ? ALR_DISK_OK : alr_windows_disk_reason(error);
     }
     *done = part;
     return ALR_DISK_OK;
@@ -193,7 +197,7 @@ static enum alr_disk_status create_folders(wchar_t *path)
     if (kind != INVALID_FILE_ATTRIBUTES) {
         return (kind & FILE_ATTRIBUTE_DIRECTORY) != 0 ? ALR_DISK_OK : ALR_DISK_MISSING;
     }
-    return reason(error);
+    return alr_windows_disk_reason(error);
 }
 
 /* Makes the temporary file. Its name is short, because the name of the old file can have the full length. */
@@ -226,7 +230,7 @@ static enum alr_disk_status create_temporary(struct alr_disk_replace *replace, D
         const DWORD error = GetLastError();
         replace->temporary[0] = '\0';
         if (error != ERROR_FILE_EXISTS) {
-            return reason(error);
+            return alr_windows_disk_reason(error);
         }
     }
     return ALR_DISK_FAILED;
@@ -276,13 +280,13 @@ static bool real_path(HANDLE file, const wchar_t *path, char *result)
 
 enum alr_disk_status alr_disk_replace_start(const char *path, struct alr_disk_replace *replace)
 {
-    wchar_t wide[PATH_CHARS + PREFIX_CHARS];
+    wchar_t wide[ALR_WIDE_PATH_CHARS];
     HANDLE old = NULL;
     replace->open = false;
     replace->exists = false;
     replace->expected = false;
     replace->temporary[0] = '\0';
-    enum alr_disk_status status = wide_path(path, wide);
+    enum alr_disk_status status = alr_windows_disk_path(path, wide);
     if (status != ALR_DISK_OK) {
         return status;
     }
@@ -304,7 +308,7 @@ enum alr_disk_status alr_disk_replace_start(const char *path, struct alr_disk_re
     BY_HANDLE_FILE_INFORMATION data;
     replace->exists = true;
     if (!GetFileInformationByHandle(old, &data)) {
-        status = reason(GetLastError());
+        status = alr_windows_disk_reason(GetLastError());
     } else if (!real_path(old, wide, replace->path)) {
         status = ALR_DISK_BAD_PATH;
     } else {
@@ -331,7 +335,7 @@ enum alr_disk_status alr_disk_replace_write(struct alr_disk_replace *replace, co
         const size_t left = size - done;
         DWORD part = 0;
         if (!WriteFile(replace->handle, data + done, left < MAXDWORD ? (DWORD)left : MAXDWORD, &part, NULL)) {
-            return reason(GetLastError());
+            return alr_windows_disk_reason(GetLastError());
         }
         done += part;
     }
@@ -366,14 +370,14 @@ enum alr_disk_status alr_disk_replace_commit(struct alr_disk_replace *replace)
         const bool closed = CloseHandle(replace->handle) != 0;
         replace->open = false;
         if (!saved || !closed) {
-            return reason(saved ? GetLastError() : error);
+            return alr_windows_disk_reason(saved ? GetLastError() : error);
         }
     }
     if (replace->expected && !is_expected(replace, path)) {
         return ALR_DISK_CHANGED;
     }
     if (!MoveFileExW(temporary, path, MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH)) {
-        const enum alr_disk_status status = reason(GetLastError());
+        const enum alr_disk_status status = alr_windows_disk_reason(GetLastError());
         /* The old file can be written, so another program that has it open gives this error too. */
         return status == ALR_DISK_DENIED && replace->exists ? ALR_DISK_BUSY : status;
     }

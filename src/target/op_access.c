@@ -45,13 +45,6 @@ bool alr_introduce_start(struct alr_request *request, const uint8_t *arguments, 
     return true;
 }
 
-/* For the operations that do everything in their start. */
-bool alr_access_step(struct alr_request *request)
-{
-    (void)request;
-    return false;
-}
-
 bool alr_controllers_op_start(struct alr_request *request, const uint8_t *arguments, size_t size)
 {
     (void)arguments;
