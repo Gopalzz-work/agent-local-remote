@@ -57,6 +57,11 @@ void alr_records_remove_old(const char *folder, uint32_t seconds)
     if (list == NULL) {
         return; /* Nothing was saved yet. */
     }
+    const int descriptor = dirfd(list);
+    if (descriptor < 0) {
+        (void)closedir(list); /* It was only for reading. */
+        return;
+    }
     const time_t now = time(NULL);
     const int descriptor = dirfd(list);
     /* The programs have one thread. */
