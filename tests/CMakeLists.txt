@@ -48,13 +48,15 @@ target_link_libraries(folder_check PRIVATE alr_platform)
 # These tests use the programs as an agent does: through the Broker and TLS to a Target Tool on this PC.
 if(ALR_BUN_TESTS)
   find_program(ALR_BUN NAMES bun REQUIRED)
-  foreach(file IN ITEMS ping run long_commands jobs files folders folder_race output broker other_user login account kit setup_windows install_linux)
+  foreach(file IN ITEMS ping run long_commands jobs files folders folder_race copy output broker other_user login account kit setup_windows install_linux)
     add_test(NAME bun.${file}
       COMMAND "${CMAKE_COMMAND}" -E env "ALR_BIN=$<TARGET_FILE_DIR:alr>"
         "${ALR_BUN}" test --timeout 60000 "./${file}.test.ts"
       WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}")
     set_tests_properties(bun.${file} PROPERTIES TIMEOUT 600)
   endforeach()
+  # With ALR_LARGE_TESTS=1 it copies a file of more than 4 GB.
+  set_tests_properties(bun.copy PROPERTIES TIMEOUT 1800)
 endif()
 
 # tls_check has the same link settings as the programs, and it always contains OpenSSL.
@@ -75,6 +77,18 @@ foreach(program IN ITEMS alr alr-broker alr-target tls_check)
     COMMAND "${CMAKE_COMMAND}" "-DPROGRAM=$<TARGET_FILE:${program}>" ${list_libraries}
       "-DFORBIDDEN=${forbidden}" -P "${CMAKE_CURRENT_SOURCE_DIR}/dependencies.cmake")
 endforeach()
+
+if(MSVC)
+  set(list_sections "-DTOOL=${ALR_DUMPBIN}" "-DARGUMENTS=/nologo /headers")
+else()
+  set(list_sections "-DTOOL=${CMAKE_READELF}" "-DARGUMENTS=-W -S")
+endif()
+# The sanitizers add memory to each array.
+if(NOT ALR_SANITIZE)
+  add_test(NAME alr-target.memory
+    COMMAND "${CMAKE_COMMAND}" "-DPROGRAM=$<TARGET_FILE:alr-target>" ${list_sections} -DLIMIT=6000000
+      -P "${CMAKE_CURRENT_SOURCE_DIR}/static_memory.cmake")
+endif()
 
 # The build runs the same script on the repo. See cmake/AlrSourceScan.cmake.
 function(alr_scan_test fixture)

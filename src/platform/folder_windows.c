@@ -154,6 +154,12 @@ enum alr_disk_status alr_folder_open_above(const char *path, struct alr_folder *
     return found;
 }
 
+uint32_t alr_folder_mode(const struct alr_folder *folder)
+{
+    (void)folder;
+    return ALR_DISK_MODE_DEFAULT;
+}
+
 void alr_folder_close(struct alr_folder *folder)
 {
     if (folder->open) {

@@ -38,11 +38,19 @@ enum alr_disk_status {
     ALR_DISK_EXISTS,
     ALR_DISK_OTHER_DISK,
     ALR_DISK_INSIDE,
+    /* The next three are for a name that comes from another PC. See platform/new_entry.h. */
+    ALR_DISK_NAME,
+    ALR_DISK_LINK,
+    ALR_DISK_OTHER_CASE,
     ALR_DISK_FAILED
 };
 
 /* One sentence for a person or an agent. */
 const char *alr_disk_text(enum alr_disk_status status);
+
+/* The permissions of a new file or folder: Linux permission bits (0 to 0777), or one of these values. */
+#define ALR_DISK_MODE_DEFAULT UINT32_MAX        /* The permissions of the old file, or the normal ones. */
+#define ALR_DISK_MODE_EXECUTE (UINT32_MAX - 1U) /* The same, and each reader can also execute the file. */
 
 /* If two values for one path are different, the file changed between them. */
 struct alr_disk_stamp {
@@ -56,6 +64,7 @@ struct alr_disk_stamp {
 struct alr_disk_file {
     void *handle;
     int descriptor;
+    uint32_t mode; /* Linux: its permission bits. Windows: ALR_DISK_MODE_DEFAULT. */
     bool open;
     struct alr_disk_stamp stamp;
 };
@@ -74,9 +83,13 @@ void alr_disk_close(struct alr_disk_file *file);
 struct alr_disk_replace {
     void *handle;
     int descriptor;
-    uint32_t mode; /* Linux: the permissions of the old file. */
+    uint32_t mode; /* Linux: the permissions of the new file. */
     bool open;
     bool exists;   /* There is an old file. */
+    bool set_mode; /* <mode> is valid. */
+    /* The caller can set it before the commit: the commit does not wait for the disk. This is much faster for
+     * many small files, but after a power failure the file can be empty. */
+    bool no_wait;
     bool expected; /* <stamp> is valid. */
     struct alr_disk_stamp stamp;
     char path[ALR_MAX_FILE_PATH_BYTES]; /* Without links. */
@@ -86,6 +99,11 @@ struct alr_disk_replace {
 /* The new file gets the permissions of the old one. A link stays, and its file is replaced. Missing
  * folders are made. Call alr_disk_replace_stop after each result, also after an error. */
 enum alr_disk_status alr_disk_replace_start(const char *path, struct alr_disk_replace *replace);
+/* The same, but the new file gets <mode>. With permission bits, a read-only old file is replaced too. Windows
+ * ignores <mode>. */
+enum alr_disk_status alr_disk_replace_start_mode(const char *path, uint32_t mode, struct alr_disk_replace *replace);
+/* Puts the data on the disk now. Without it, the commit of a large file stops the process for a long time. */
+enum alr_disk_status alr_disk_replace_save(struct alr_disk_replace *replace);
 /* The commit fails if the file is not the same one as at the time of <stamp>. */
 void alr_disk_replace_expect(struct alr_disk_replace *replace, const struct alr_disk_stamp *stamp);
 /* Takes all bytes or fails. */

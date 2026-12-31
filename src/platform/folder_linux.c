@@ -138,6 +138,14 @@ enum alr_disk_status alr_folder_open_above(const char *path, struct alr_folder *
     return found;
 }
 
+uint32_t alr_folder_mode(const struct alr_folder *folder)
+{
+    enum { PERMISSION_BITS = 0777 };
+    struct stat data;
+    return fstat(folder->descriptor, &data) == 0 ? (uint32_t)data.st_mode & (uint32_t)PERMISSION_BITS
+                                                 : ALR_DISK_MODE_DEFAULT;
+}
+
 void alr_folder_close(struct alr_folder *folder)
 {
     if (folder->open) {

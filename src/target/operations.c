@@ -16,6 +16,8 @@ static const struct alr_operation operations[] = {
     {ALR_OPERATION_SEARCH, alr_search_start, alr_search_step, alr_search_stop},
     {ALR_OPERATION_MOVE, alr_move_start, NULL, NULL}, /* It finishes at the start. */
     {ALR_OPERATION_DELETE, alr_delete_start, alr_delete_step, alr_delete_stop},
+    {ALR_OPERATION_PUT, alr_put_start, alr_put_step, alr_copy_stop},
+    {ALR_OPERATION_GET, alr_get_start, alr_get_step, alr_copy_stop},
     {ALR_OPERATION_RUN, alr_run_start, alr_run_step, alr_run_stop},
     {ALR_OPERATION_JOB_START, alr_job_start_start, alr_job_start_step, alr_job_op_stop},
     {ALR_OPERATION_JOB_LIST, alr_job_list_start, alr_job_list_step, alr_job_op_stop},
@@ -27,7 +29,7 @@ static const struct alr_operation operations[] = {
 
 bool alr_operations_open(void)
 {
-    static bool (*const opens[])(void) = {alr_edit_open,   alr_find_open,  alr_read_open,
+    static bool (*const opens[])(void) = {alr_copy_open,   alr_edit_open,  alr_find_open, alr_read_open,
                                           alr_search_open, alr_visit_open, alr_write_open};
     bool good = true;
     for (size_t i = 0; i < sizeof opens / sizeof opens[0]; i++) {

@@ -9,6 +9,7 @@
 #include "target/version.h"
 
 /* The memory of an operation. alr_operations_open calls each of them at the start. False: there is no memory. */
+bool alr_copy_open(void);
 bool alr_edit_open(void);
 bool alr_find_open(void);
 bool alr_read_open(void);
@@ -42,6 +43,13 @@ void alr_job_op_stop(struct alr_request *request);
 bool alr_read_start(struct alr_request *request, const uint8_t *arguments, size_t size);
 bool alr_read_step(struct alr_request *request);
 void alr_read_stop(struct alr_request *request);
+
+/* op_copy.c */
+bool alr_put_start(struct alr_request *request, const uint8_t *arguments, size_t size);
+bool alr_put_step(struct alr_request *request);
+bool alr_get_start(struct alr_request *request, const uint8_t *arguments, size_t size);
+bool alr_get_step(struct alr_request *request);
+void alr_copy_stop(struct alr_request *request);
 
 /* op_edit.c */
 bool alr_edit_start(struct alr_request *request, const uint8_t *arguments, size_t size);
