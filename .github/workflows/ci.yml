@@ -1,0 +1,46 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: ${{ matrix.preset }} (${{ matrix.os }})
+    # A pull request from this repo already has a run for its push.
+    if: github.event_name == 'push' || github.event.pull_request.head.repo.fork
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # clang-tidy 20 or later is necessary, and ubuntu-24.04 has only 18.
+          - { os: ubuntu-26.04, preset: linux-gcc }
+          - { os: ubuntu-26.04, preset: linux-clang }
+          - { os: ubuntu-26.04, preset: linux-tidy }
+          - { os: ubuntu-26.04, preset: linux-sanitize }
+          - { os: ubuntu-26.04-arm, preset: linux-gcc }
+          - { os: ubuntu-26.04-arm, preset: linux-clang }
+          - { os: windows-2025, preset: windows-msvc }
+          - { os: windows-2025, preset: windows-tidy }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Build and test
+        if: matrix.preset != 'windows-tidy'
+        run: cmake --workflow --preset ${{ matrix.preset }}
+
+      # Ninja needs the Visual Studio environment.
+      - name: Build and test with clang-tidy on Windows
+        if: matrix.preset == 'windows-tidy'
+        shell: cmd
+        run: |
+          for /f "usebackq delims=" %%i in (`"%ProgramFiles(x86)%\Microsoft Visual Studio\Installer\vswhere.exe" -latest -property installationPath`) do set "VS=%%i"
+          call "%VS%\VC\Auxiliary\Build\vcvars64.bat" || exit /b 1
+          cmake --workflow --preset windows-tidy
