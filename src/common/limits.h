@@ -36,7 +36,15 @@
 #define ALR_COMMAND_TO_JOB_SECONDS 120U
 
 /* Files. A copy has no size limit. */
-#define ALR_MAX_EDIT_FILE_BYTES (UINT64_C(16) * 1024 * 1024)
+#define ALR_MAX_EDIT_FILE_BYTES 16777216U
+/* The old text and the new text of an edit together. */
+#define ALR_MAX_EDIT_TEXT_BYTES 131072U
+/* The path of a file on a Target. ALR_MAX_PATH_BYTES is for the state files. */
+#define ALR_MAX_FILE_PATH_BYTES 4096U
+/* The hexadecimal characters of a file version. */
+#define ALR_FILE_VERSION_CHARS 16U
+/* The time to put a new file in place while another program, for example a virus scanner, uses the old one. */
+#define ALR_REPLACE_MS 2000U
 
 /* Packets. A smaller packet is not compressed. */
 #define ALR_MIN_COMPRESS_BYTES 512U

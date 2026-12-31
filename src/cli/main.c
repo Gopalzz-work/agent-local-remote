@@ -16,6 +16,9 @@ struct command {
 
 static const struct command commands[] = {
     {"connect", alr_command_connect, true, "alr connect <target>"},
+    {"edit", alr_command_edit, true,
+     "alr edit <target> <path> --version <version> (--old <text> | --old-file <file>)\n"
+     "                (--new <text> | --new-file <file>) [--all]"},
     {"job start", alr_command_job_start, true,
      "alr job start <target> [<options>] <command>\n"
      "       alr job start <target> [<options>] --exec <program> [<argument>...]"},
@@ -25,10 +28,12 @@ static const struct command commands[] = {
     {"job send", alr_command_job_send, true, "alr job send <target> <job> [<line>] [--stdin] [--end]"},
     {"job stop", alr_command_job_stop, true, "alr job stop <target> <job>"},
     {"ping", alr_command_ping, true, "alr ping <target> [--bytes <number>]"},
+    {"read", alr_command_read, true, "alr read <target> <path> [--lines <first>-<last>]"},
     {"run", alr_command_run, true,
      "alr run <target> [<options>] <command>\n"
      "       alr run <target> [<options>] --exec <program> [<argument>...]"},
     {"stop", alr_command_stop, false, "alr stop"},
+    {"write", alr_command_write, true, "alr write <target> <path>   (the content comes from standard input)"},
 };
 
 enum { COMMANDS = sizeof commands / sizeof commands[0] };

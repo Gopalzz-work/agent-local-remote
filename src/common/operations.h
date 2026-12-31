@@ -12,7 +12,11 @@ enum alr_operation_id {
     ALR_OPERATION_PING = 1,
     /* See common/run.h. */
     ALR_OPERATION_RUN = 10,
-    /* See common/job.h. */
+    /* Files and folders: 16 to 19, and more numbers after the Jobs. */
+    ALR_OPERATION_READ = 16,
+    ALR_OPERATION_WRITE = 17,
+    ALR_OPERATION_EDIT = 18,
+    /* Jobs: 20 to 29. See common/job.h. */
     ALR_OPERATION_JOB_START = 20,
     ALR_OPERATION_JOB_LIST = 21,
     ALR_OPERATION_JOB_READ = 22,

@@ -57,11 +57,15 @@ void alr_records_remove_old(const char *folder, uint32_t seconds)
     if (list == NULL) {
         return; /* Nothing was saved yet. */
     }
-    const time_t now = time(NULL);
     const int descriptor = dirfd(list);
+    if (descriptor < 0) {
+        (void)closedir(list); /* It was only for reading. */
+        return;
+    }
+    const time_t now = time(NULL);
     /* The programs have one thread. */
     const struct dirent *entry = readdir(list); /* NOLINT(concurrency-mt-unsafe) */
-    while (descriptor >= 0 && entry != NULL) {
+    while (entry != NULL) {
         struct stat data;
         if (fstatat(descriptor, entry->d_name, &data, AT_SYMLINK_NOFOLLOW) == 0 && S_ISREG(data.st_mode) &&
             now - data.st_mtime > (time_t)seconds) {
