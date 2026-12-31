@@ -23,6 +23,8 @@ struct alr_process_options {
     const char *const *environment;
     /* NULL: the home folder. A relative path starts there too. */
     const char *folder;
+    /* Only on Linux: run as root, and not as the person who did the setup. */
+    bool root;
     /* The process runs in the account of this program, and not in the one of alr_account_select. Only for
      * a part of the Target Tool, never for a command of an agent. */
     bool own_account;
@@ -31,6 +33,8 @@ struct alr_process_options {
 enum alr_process_stream { ALR_PROCESS_STDIN, ALR_PROCESS_STDOUT, ALR_PROCESS_STDERR, ALR_PROCESS_STREAMS };
 
 enum alr_process_state {
+    /* The system did not tell yet if the start was possible. */
+    ALR_PROCESS_STARTS,
     ALR_PROCESS_RUNS,
     ALR_PROCESS_ENDED,
     /* It did not start. alr_process_error explains it. */
@@ -57,9 +61,9 @@ void alr_process_kill(struct alr_process *process);
 /* Frees everything. Processes that still run in the background continue. */
 void alr_process_close(struct alr_process *process);
 
-/* alr-target calls it first. On Windows, alr_process_start uses this program a second time as a small
- * process between the Target Tool and the command. True: this is that process, it ended its work, and
- * main must return <code>. */
-bool alr_process_launcher(int *code);
+/* alr-target calls it first. alr_process_start uses this program a second time. On Windows it is a small
+ * process between the Target Tool and the command. On Linux it takes the place of the login shell, and then
+ * the command takes its place. True: this is that process, it ended its work, and main must return <code>. */
+bool alr_process_launcher(int argc, char *const argv[], int *code);
 
 #endif

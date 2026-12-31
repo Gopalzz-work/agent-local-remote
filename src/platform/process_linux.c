@@ -15,26 +15,47 @@
 #include <unistd.h>
 
 #include "common/limits.h"
+#include "platform/account_linux.h"
 #include "platform/linux_common.h"
+#include "platform/platform.h"
 #include "platform/shell.h"
 
 enum { SIGNAL_CODE = 128, STAT_BYTES = 512, KILL_ROUNDS = 5, DECIMAL = 10, POWERSHELL_EXTRA_BYTES = 256 };
+
+/* The file descriptors of the launcher. They are larger than each one that the Target Tool uses, and a
+ * login file does not use them. */
+enum {
+    LAUNCH_STREAMS = 900,
+    LAUNCH_REPORT = LAUNCH_STREAMS + ALR_PROCESS_STREAMS,
+    LAUNCH_PROGRAM = LAUNCH_REPORT + 1
+};
+/* The arguments of the launcher: "launch", folder, shell, "command" or "program", the number of variables.
+ * Then each variable, then the command or the program with its arguments. */
+enum { LAUNCH_FIXED = 6, LAUNCH_SHELL_ARGUMENTS = 6, LAUNCH_MODE = 4, LAUNCH_COUNT = 5 };
+#define LAUNCH_PROGRAM_PATH "/proc/self/fd/904"
+_Static_assert(LAUNCH_PROGRAM == 904, "Change the path above too.");
+
+/* The time in which a program that cannot start reports this. */
+enum { START_MS = 300 };
 
 struct alr_process {
     bool used;
     /* The caller does not need it now, but the kernel still has its result. */
     bool closed;
-    pid_t pid; /* 0: it did not start. */
+    bool ready; /* The new process did everything before the start of the program. */
+    pid_t pid;  /* 0: it did not start. */
+    uint64_t ready_time;
+    struct alr_io *report; /* NULL: the new process closed it. */
     struct alr_io *streams[ALR_PROCESS_STREAMS];
     char error[ALR_MAX_RESULT_TEXT_BYTES];
 };
 
-/* What the new process could not do. It sends this through a pipe that a good start closes. */
+/* What the new process could not do. */
 enum step { STEP_PREPARE, STEP_FOLDER, STEP_PROGRAM };
-struct failure {
-    enum step step;
-    int error;
-};
+
+/* The new process sends READY through a pipe immediately before it starts the program. A good start closes
+ * the pipe. After a problem, it sends FAILED and the text for the person. */
+enum report { REPORT_READY = 'R', REPORT_FAILED = 'F' };
 
 /* Both ends of the pipes of a new process. */
 struct pipes {
@@ -90,25 +111,27 @@ static bool has_locale(size_t count)
     return false;
 }
 
-static bool build_environment(const char *const *added)
+/* <last>: a login shell does not change the variables after this. */
+static bool build_environment(const char *const *added, bool last)
 {
     size_t count = 0;
-    size_t last = 0;
-    while (added[last] != NULL) {
-        last++;
+    size_t size = 0;
+    while (added[size] != NULL) {
+        size++;
     }
-    for (size_t i = last; i > 0; i--) {
+    for (size_t i = size; i > 0; i--) {
         if (!add_variable(added[i - 1], &count)) {
             return false;
         }
     }
     for (size_t i = 0; environ[i] != NULL; i++) {
-        if (!add_variable(environ[i], &count)) {
+        const bool internal = strncmp(environ[i], ALR_ACCOUNT "=", sizeof ALR_ACCOUNT) == 0;
+        if (!internal && !add_variable(environ[i], &count)) {
             return false;
         }
     }
     /* A service possibly has no locale. Then many programs print only ASCII. */
-    if (!has_locale(count)) {
+    if (last && !has_locale(count)) {
         if (count >= ALR_MAX_ENVIRONMENT_VARIABLES) {
             return false;
         }
@@ -148,6 +171,9 @@ static bool open_pipes(struct pipes *pipes)
     }
     pipes->report = ends[0];
     pipes->other_report = ends[1];
+    if (fcntl(pipes->report, F_SETFL, O_NONBLOCK) != 0) {
+        return false;
+    }
     for (size_t i = 0; i < ALR_PROCESS_STREAMS; i++) {
         if (pipe2(ends, O_CLOEXEC) != 0) {
             return false;
@@ -165,11 +191,44 @@ static bool open_pipes(struct pipes *pipes)
 
 /* The new process, between fork and exec. */
 
-static _Noreturn void fail(int report, enum step step)
+static const char *reason_of(int error)
 {
-    const struct failure failure = {.step = step, .error = errno};
+    switch (error) {
+    case ENOENT:
+        return "It was not found";
+    case EACCES:
+        return "The permission is missing";
+    case ENOTDIR:
+        return "It is not a folder";
+    case ENOEXEC:
+        return "It is not a program for this system";
+    case E2BIG:
+        return "The arguments are too long";
+    default:
+        return "Linux refused it";
+    }
+}
+
+static _Noreturn void fail(int report, const struct alr_process_options *options, enum step step)
+{
+    const int error = errno;
+    const char *what = "The process";
+    const char *name = "";
+    if (step == STEP_FOLDER) {
+        what = "The working folder";
+        name = options->folder == NULL ? "/" : options->folder;
+    } else if (step == STEP_PROGRAM) {
+        what = "The program";
+        name = options->command == NULL ? options->arguments[0] : options->shell;
+        name = name == NULL ? "sh" : name;
+    }
+    char text[ALR_MAX_RESULT_TEXT_BYTES];
+    const int length = snprintf(text, sizeof text, "%c%s cannot be used: %s (error %d). %s", REPORT_FAILED, what,
+                                reason_of(error), error, name);
+    /* A text that is too long is cut. */
+    const size_t size = length < 0 ? 0 : (size_t)length;
     /* If this is not possible, the other side sees an end with no reason. */
-    (void)!write(report, &failure, sizeof failure);
+    (void)!write(report, text, size < sizeof text ? size : sizeof text - 1);
     _exit(EXIT_FAILURE);
 }
 
@@ -206,28 +265,161 @@ static void run_program(const struct alr_process_options *options)
     }
 }
 
-static _Noreturn void run_child(const struct alr_process_options *options, const struct pipes *pipes,
-                                pid_t parent)
+/* The last part of each start. The variables are ready. */
+static _Noreturn void run_last(const struct alr_process_options *options, int report)
 {
-    const int report = pipes->other_report;
-    /* The new session has no terminal, so no program can wait there for a password. The command also
-     * ends if the Target Tool ends without a warning. */
-    if (setsid() == -1 || prctl(PR_SET_PDEATHSIG, SIGKILL) != 0 || getppid() != parent ||
-        dup2(pipes->other[ALR_PROCESS_STDIN], STDIN_FILENO) == -1 ||
-        dup2(pipes->other[ALR_PROCESS_STDOUT], STDOUT_FILENO) == -1 ||
-        dup2(pipes->other[ALR_PROCESS_STDERR], STDERR_FILENO) == -1 || !restore_signals()) {
-        fail(report, STEP_PREPARE);
-    }
+    const char ready = REPORT_READY;
     environ = (char **)variables;
     const char *home = getenv("HOME"); /* NOLINT(concurrency-mt-unsafe): this process has one thread. */
     if ((home == NULL || chdir(home) != 0) && chdir("/") != 0) {
-        fail(report, STEP_FOLDER);
+        fail(report, options, STEP_FOLDER);
     }
     if (options->folder != NULL && chdir(options->folder) != 0) {
-        fail(report, STEP_FOLDER);
+        fail(report, options, STEP_FOLDER);
+    }
+    if (write(report, &ready, 1) != 1) {
+        _exit(EXIT_FAILURE); /* Nobody can read a report. */
     }
     run_program(options);
-    fail(report, STEP_PROGRAM);
+    fail(report, options, STEP_PROGRAM);
+}
+
+/* Commands of the person. A login shell loads the settings of the person, and then it becomes the launcher:
+ * this program again, in the same process. While the login files run, the streams of the command are not the
+ * standard streams. So a login file cannot read the input of the command or write into its output. */
+
+/* Returns false if there are too many arguments. */
+static bool launch_arguments(const struct alr_process_options *options, const struct alr_account *account,
+                             const char **list, size_t size)
+{
+    static char number[ALR_MAX_VERSION_BYTES];
+    size_t variable_count = 0;
+    size_t count = 0;
+    while (options->environment[variable_count] != NULL) {
+        variable_count++;
+    }
+    (void)snprintf(number, sizeof number, "%zu", variable_count); /* It always fits. */
+    const bool fish = strcmp(alr_account_script(account), "exec \"$@\"") != 0;
+    const char *const first[] = {account->shell, "-l", "-c", alr_account_script(account)};
+    const char *const fixed[] = {LAUNCH_PROGRAM_PATH, "launch", options->folder == NULL ? "" : options->folder,
+                                 options->shell == NULL ? "" : options->shell,
+                                 options->command == NULL ? "program" : "command", number};
+    for (size_t i = 0; i < sizeof first / sizeof first[0]; i++) {
+        list[count++] = first[i];
+    }
+    if (!fish) {
+        list[count++] = "alr"; /* $0 of the script. fish has no such argument. */
+    }
+    for (size_t i = 0; i < sizeof fixed / sizeof fixed[0]; i++) {
+        list[count++] = fixed[i];
+    }
+    for (size_t i = 0; i < variable_count && count < size - 2; i++) {
+        list[count++] = options->environment[i];
+    }
+    if (options->command != NULL) {
+        list[count++] = options->command;
+    }
+    for (size_t i = 0; options->command == NULL && options->arguments[i] != NULL && count < size - 1; i++) {
+        list[count++] = options->arguments[i];
+    }
+    list[count] = NULL;
+    return count < size - 2;
+}
+
+static _Noreturn void run_login(const struct alr_process_options *options, const struct alr_account *account,
+                                const struct pipes *pipes, pid_t parent)
+{
+    static const char *list[(2 * ALR_MAX_ARGUMENTS) + LAUNCH_FIXED + LAUNCH_SHELL_ARGUMENTS + 2];
+    const int report = pipes->other_report;
+    /* After the change of the user, /proc does not permit this. A path would give the wrong program after an
+     * update. */
+    const int program = open("/proc/self/exe", O_PATH | O_CLOEXEC);
+    const int null = open("/dev/null", O_RDWR | O_CLOEXEC);
+    if (program == -1 || null == -1 || dup2(program, LAUNCH_PROGRAM) == -1 ||
+        dup2(report, LAUNCH_REPORT) == -1 || !alr_account_become(account)) {
+        fail(report, options, STEP_PREPARE);
+    }
+    for (int i = 0; i < ALR_PROCESS_STREAMS; i++) {
+        if (dup2(pipes->other[i], LAUNCH_STREAMS + i) == -1 || dup2(null, i) == -1) {
+            fail(report, options, STEP_PREPARE);
+        }
+    }
+    /* The change of the user removed this setting. */
+    if (prctl(PR_SET_PDEATHSIG, SIGKILL) != 0 || getppid() != parent) {
+        fail(report, options, STEP_PREPARE);
+    }
+    if (!launch_arguments(options, account, list, sizeof list / sizeof list[0])) {
+        errno = E2BIG;
+        fail(report, options, STEP_PREPARE);
+    }
+    environ = (char **)variables;
+    /* A login file can start with the current folder. It must not be one of the service. */
+    if (chdir("/") == 0) {
+        (void)execv(list[0], (char *const *)list); /* It returns only after an error. */
+    }
+    fail(report, options, STEP_PREPARE);
+}
+
+bool alr_process_launcher(int argc, char *const argv[], int *code)
+{
+    *code = EXIT_FAILURE;
+    if (argc <= LAUNCH_FIXED || strcmp(argv[1], "launch") != 0) {
+        return false;
+    }
+    const char *const *values = (const char *const *)argv;
+    char *end = NULL;
+    const unsigned long count = strtoul(values[LAUNCH_COUNT], &end, DECIMAL);
+    if (*end != '\0' || count > ALR_MAX_ARGUMENTS || (unsigned long)argc <= LAUNCH_FIXED + count) {
+        return true;
+    }
+    static const char *added[ALR_MAX_ARGUMENTS + 1];
+    for (unsigned long i = 0; i < count; i++) {
+        added[i] = values[LAUNCH_FIXED + i];
+    }
+    const char *const *rest = values + LAUNCH_FIXED + count;
+    if (rest[0] == NULL) {
+        return true;
+    }
+    const bool shell = strcmp(values[LAUNCH_MODE], "command") == 0;
+    const struct alr_process_options options = {.command = shell ? rest[0] : NULL,
+                                                .shell = values[3][0] == '\0' ? NULL : values[3],
+                                                .arguments = rest,
+                                                .environment = added,
+                                                .folder = values[2][0] == '\0' ? NULL : values[2]};
+    for (int i = 0; i < ALR_PROCESS_STREAMS; i++) {
+        if (dup2(LAUNCH_STREAMS + i, i) == -1 || close(LAUNCH_STREAMS + i) != 0) {
+            return true; /* A person started it by hand. */
+        }
+    }
+    if (close(LAUNCH_PROGRAM) != 0 || fcntl(LAUNCH_REPORT, F_SETFD, FD_CLOEXEC) != 0) {
+        return true;
+    }
+    if (!build_environment(added, true)) {
+        errno = E2BIG;
+        fail(LAUNCH_REPORT, &options, STEP_PREPARE);
+    }
+    run_last(&options, LAUNCH_REPORT);
+}
+
+static _Noreturn void run_child(const struct alr_process_options *options, const struct alr_account *account,
+                                const struct pipes *pipes, pid_t parent)
+{
+    const int report = pipes->other_report;
+    /* The new session has no terminal, so no program can wait there for a password. */
+    if (setsid() == -1 || !restore_signals()) {
+        fail(report, options, STEP_PREPARE);
+    }
+    if (!account->own) {
+        run_login(options, account, pipes, parent);
+    }
+    /* The command also ends if the Target Tool ends without a warning. */
+    if (prctl(PR_SET_PDEATHSIG, SIGKILL) != 0 || getppid() != parent ||
+        dup2(pipes->other[ALR_PROCESS_STDIN], STDIN_FILENO) == -1 ||
+        dup2(pipes->other[ALR_PROCESS_STDOUT], STDOUT_FILENO) == -1 ||
+        dup2(pipes->other[ALR_PROCESS_STDERR], STDERR_FILENO) == -1) {
+        fail(report, options, STEP_PREPARE);
+    }
+    run_last(options, report);
 }
 
 /* This process again. */
@@ -260,53 +452,6 @@ void alr_linux_collect(void)
     }
 }
 
-static const char *reason_of(int error)
-{
-    switch (error) {
-    case ENOENT:
-        return "It was not found";
-    case EACCES:
-        return "The permission is missing";
-    case ENOTDIR:
-        return "It is not a folder";
-    case ENOEXEC:
-        return "It is not a program for this system";
-    case E2BIG:
-        return "The arguments are too long";
-    default:
-        return "Linux refused it";
-    }
-}
-
-static void explain(struct alr_process *process, const struct alr_process_options *options,
-                    const struct failure *failure)
-{
-    const char *what = "The process";
-    const char *name = "";
-    if (failure->step == STEP_FOLDER) {
-        what = "The working folder";
-        name = options->folder == NULL ? "/" : options->folder;
-    } else if (failure->step == STEP_PROGRAM) {
-        what = "The program";
-        name = options->command == NULL ? options->arguments[0] : options->shell;
-        name = name == NULL ? "sh" : name;
-    }
-    /* A text that is too long is cut. */
-    (void)snprintf(process->error, sizeof process->error, "%s cannot be used: %s (error %d). %s", what,
-                   reason_of(failure->error), failure->error, name);
-}
-
-/* Waits until the new process runs its program. This needs only a moment, because the process does
- * nothing else before that. */
-static bool read_report(int report, struct failure *failure)
-{
-    ssize_t size = read(report, failure, sizeof *failure);
-    while (size == -1 && errno == EINTR) {
-        size = read(report, failure, sizeof *failure);
-    }
-    return size == 0; /* The start of the program closed the pipe. */
-}
-
 static struct alr_process *new_process(void)
 {
     for (size_t i = 0; i < ALR_MAX_REQUESTS; i++) {
@@ -326,33 +471,20 @@ static bool take_streams(struct alr_process *process, struct pipes *pipes)
         pipes->own[i] = -1;
         complete = complete && process->streams[i] != NULL;
     }
-    return complete;
+    process->report = alr_linux_stream(pipes->report);
+    pipes->report = -1;
+    return complete && process->report != NULL;
 }
 
-static void start(struct alr_process *process, const struct alr_process_options *options,
-                  struct pipes *pipes)
+static void set_error(struct alr_process *process, const char *text)
 {
-    struct failure failure = {.step = STEP_PREPARE};
-    const pid_t parent = getpid();
-    const pid_t child = fork();
-    if (child == 0) {
-        run_child(options, pipes, parent);
-    }
-    failure.error = errno;
-    close_all(pipes->other, ALR_PROCESS_STREAMS);
-    close_all(&pipes->other_report, 1);
-    if (child != -1 && read_report(pipes->report, &failure)) {
-        process->pid = child;
-        return;
-    }
-    if (child != -1) {
-        (void)waitpid(child, NULL, 0); /* It ended after its report, and its result is not important. */
-    }
-    explain(process, options, &failure);
+    /* A text that is too long is cut. */
+    (void)snprintf(process->error, sizeof process->error, "%s", text);
 }
 
 struct alr_process *alr_process_start(const struct alr_process_options *options)
 {
+    static struct alr_account account;
     assert(options != NULL && options->environment != NULL);
     assert(options->command != NULL || (options->arguments != NULL && options->arguments[0] != NULL));
     alr_linux_collect();
@@ -360,14 +492,26 @@ struct alr_process *alr_process_start(const struct alr_process_options *options)
     if (process == NULL) {
         return NULL;
     }
-    struct pipes pipes;
-    const bool ready = open_pipes(&pipes) && prepare() && take_streams(process, &pipes);
-    if (!build_environment(options->environment)) {
-        (void)snprintf(process->error, sizeof process->error, "There are too many environment variables.");
-    } else if (!ready) {
-        (void)snprintf(process->error, sizeof process->error, "The Target has no more resources.");
+    struct pipes pipes = {{-1, -1, -1}, {-1, -1, -1}, -1, -1};
+    account.own = options->own_account;
+    const char *problem = account.own ? NULL : alr_account_find(options->root, &account);
+    if (problem != NULL) {
+        set_error(process, problem);
+    } else if (!build_environment(account.own ? options->environment : account.variables, account.own)) {
+        set_error(process, "There are too many environment variables.");
+    } else if (!open_pipes(&pipes) || !prepare() || !take_streams(process, &pipes)) {
+        set_error(process, "The Target has no more resources.");
     } else {
-        start(process, options, &pipes);
+        const pid_t parent = getpid();
+        const pid_t child = fork();
+        if (child == 0) {
+            run_child(options, &account, &pipes, parent);
+        }
+        if (child == -1) {
+            set_error(process, "The Target has no more resources.");
+        } else {
+            process->pid = child;
+        }
     }
     close_pipes(&pipes);
     return process;
@@ -388,6 +532,38 @@ void alr_process_close_io(struct alr_process *process, enum alr_process_stream s
     }
 }
 
+static void close_report(struct alr_process *process)
+{
+    if (process->report != NULL) {
+        alr_io_close(process->report);
+        process->report = NULL;
+    }
+}
+
+static void read_report(struct alr_process *process)
+{
+    /* Each write to the pipe arrives complete, because it is small. */
+    char text[ALR_MAX_RESULT_TEXT_BYTES + 1];
+    size_t size = 0;
+    if (process->report == NULL) {
+        return;
+    }
+    const enum alr_io_status status = alr_io_read(process->report, (uint8_t *)text, sizeof text - 1, &size);
+    if (status == ALR_IO_CLOSED) {
+        close_report(process);
+    }
+    text[size] = '\0';
+    const char *at = text;
+    if (*at == REPORT_READY) {
+        process->ready = true;
+        process->ready_time = alr_platform_now_ms();
+        at++;
+    }
+    if (*at == REPORT_FAILED) {
+        set_error(process, at + 1);
+    }
+}
+
 enum alr_process_state alr_process_state(struct alr_process *process, uint32_t *code)
 {
     assert(process != NULL && process->used && code != NULL);
@@ -396,12 +572,27 @@ enum alr_process_state alr_process_state(struct alr_process *process, uint32_t *
         return ALR_PROCESS_FAILED;
     }
     /* The kernel keeps the result until alr_process_close. So no new process gets the same number, and
-     * alr_process_kill never stops a wrong process. */
-    if (waitid(P_PID, (id_t)process->pid, &info, WEXITED | WNOHANG | WNOWAIT) != 0 || info.si_pid == 0) {
-        return ALR_PROCESS_RUNS;
+     * alr_process_kill never stops a wrong process. Look before the report, so that no report is lost. */
+    const bool ended =
+        waitid(P_PID, (id_t)process->pid, &info, WEXITED | WNOHANG | WNOWAIT) == 0 && info.si_pid != 0;
+    read_report(process);
+    if (ended && process->ready) {
+        read_report(process); /* The text after READY can come alone. */
     }
-    *code = (uint32_t)info.si_status + (info.si_code == CLD_EXITED ? 0U : (uint32_t)SIGNAL_CODE);
-    return ALR_PROCESS_ENDED;
+    if (process->error[0] != '\0') {
+        return ALR_PROCESS_FAILED;
+    }
+    if (ended && !process->ready) {
+        set_error(process, "The login files of the user account ended before the command started.");
+        return ALR_PROCESS_FAILED;
+    }
+    if (ended) {
+        *code = (uint32_t)info.si_status + (info.si_code == CLD_EXITED ? 0U : (uint32_t)SIGNAL_CODE);
+        return ALR_PROCESS_ENDED;
+    }
+    /* A program that a login file started in the background can keep the pipe open. */
+    const bool open = process->report != NULL && alr_platform_now_ms() < process->ready_time + START_MS;
+    return process->ready && !open ? ALR_PROCESS_RUNS : ALR_PROCESS_STARTS;
 }
 
 const char *alr_process_error(const struct alr_process *process)
@@ -518,13 +709,8 @@ void alr_process_close(struct alr_process *process)
     for (size_t i = 0; i < ALR_PROCESS_STREAMS; i++) {
         alr_process_close_io(process, (enum alr_process_stream)i);
     }
+    close_report(process);
     process->closed = true;
     process->used = process->pid != 0;
     alr_linux_collect();
-}
-
-bool alr_process_launcher(int *code)
-{
-    *code = 0; /* Linux needs no process between the Target Tool and the command. */
-    return false;
 }

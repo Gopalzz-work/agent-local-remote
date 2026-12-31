@@ -163,7 +163,7 @@ bool alr_system_step(struct alr_request *request)
     }
     bool moved = move_output(request->stream, query);
     moved = read_error(query) || moved;
-    if (state == ALR_PROCESS_RUNS || query->size > 0 || !query->output_ended || !query->error_ended) {
+    if (state != ALR_PROCESS_ENDED || query->size > 0 || !query->output_ended || !query->error_ended) {
         return moved;
     }
     query->complete = true;

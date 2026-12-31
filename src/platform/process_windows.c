@@ -462,7 +462,11 @@ struct alr_process *alr_process_start(const struct alr_process_options *options)
         return NULL;
     }
     *process = (struct alr_process){.used = true};
-    (void)start(process, options, handles); /* alr_process_state reports an error. */
+    if (options->root) {
+        (void)fail(process, "Windows has no root. --root is only for a Linux Target."); /* As below. */
+    } else {
+        (void)start(process, options, handles); /* alr_process_state reports an error. */
+    }
     for (size_t i = 0; i < HANDLES; i++) {
         if (handles[i] != INVALID_HANDLE_VALUE) {
             (void)CloseHandle(handles[i]); /* The new process has its own copy. */
@@ -591,8 +595,10 @@ static wchar_t *read_launch_line(wchar_t *line, HANDLE *report)
     return end + 1;
 }
 
-bool alr_process_launcher(int *code)
+bool alr_process_launcher(int argc, char *const argv[], int *code)
 {
+    (void)argc; /* Windows gives the full command line with no change. */
+    (void)argv;
     static const DWORD streams[] = {STD_INPUT_HANDLE, STD_OUTPUT_HANDLE, STD_ERROR_HANDLE};
     HANDLE report = NULL;
     wchar_t *line = read_launch_line(GetCommandLineW(), &report);

@@ -7,12 +7,14 @@
 #include "platform/files.h"
 #include "platform/process.h"
 #include "platform/service.h"
+#include "target/check.h"
 #include "target/server.h"
 #include "target/set_password.h"
 #include "target/system_helper.h"
 
 static const char usage[] = "alr-target run [--state <folder>] [--address <ip>] [--port <number>] [--account <account>]\n"
                             "       alr-target password [--state <folder>]\n"
+                            "       alr-target check [--state <folder>] [--port <number>]\n"
                             "       alr-target key [--state <folder>]\n"
                             "       alr-target --version\n"
                             "Without --state, it uses the state folder of the installed Target Tool.";
@@ -76,7 +78,7 @@ int main(int argc, char *argv[])
     struct alr_server_options options;
     const char *account = NULL;
     int code = 0;
-    if (alr_process_launcher(&code)) {
+    if (alr_process_launcher(argc, argv, &code)) {
         return code;
     }
     if (!alr_platform_start(argc, argv, &arguments)) {
@@ -103,6 +105,9 @@ int main(int argc, char *argv[])
     }
     if (strcmp(arguments.values[1], "password") == 0) {
         return alr_set_password(options.folder);
+    }
+    if (strcmp(arguments.values[1], "check") == 0) {
+        return alr_check(&options);
     }
     if (strcmp(arguments.values[1], "key") == 0) {
         return alr_identity_print(options.folder);
