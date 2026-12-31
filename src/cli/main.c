@@ -34,6 +34,12 @@ static const struct command commands[] = {
     {"move", alr_command_move, true, "alr move <target> <path> <new path> [--replace]"},
     {"name", alr_command_name, true, "alr name <target> <name>"},
     {"ping", alr_command_ping, true, "alr ping <target> [--bytes <number>]"},
+    {"pull", alr_command_pull, true, "alr pull <target> <path on the Target> <path on this PC>"},
+    {"push", alr_command_push, true,
+     "alr push <target> <path on this PC> <path on the Target> [--executable <pattern>]...\n"
+     "       push and pull copy one file or one folder. The last path is the full new path, not the\n"
+     "       folder above it. An existing folder keeps its other files. Links are not copied.\n"
+     "       --executable \"*.sh\" gives these files the execute permission on Linux"},
     {"read", alr_command_read, true, "alr read <target> <path> [--lines <first>-<last>]"},
     {"run", alr_command_run, true,
      "alr run <target> [<options>] <command>\n"

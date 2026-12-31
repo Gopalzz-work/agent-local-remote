@@ -10,6 +10,9 @@
 /* The meaning of errno. */
 enum alr_disk_status alr_linux_disk_reason(int error);
 
+/* Makes each folder above the file. */
+enum alr_disk_status alr_linux_create_folders(const char *path);
+
 /* Takes an open descriptor. It closes the descriptor if it is not a normal file. */
 enum alr_disk_status alr_linux_disk_take(int descriptor, struct alr_disk_file *file);
 

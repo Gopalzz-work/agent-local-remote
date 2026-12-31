@@ -149,6 +149,8 @@ test("each command accepts a name", async () => {
   expect((await rig.alr("edit", "pc1", path, "--version", written!, "--old", "one", "--new", "two")).code).toBe(0);
   expect(readFileSync(path, "utf8")).toBe("two\n");
   expect((await rig.alr("list", "pc1", rig.root)).out).toContain("text.txt");
+  expect((await rig.alr("pull", "pc1", path, join(rig.root, "copy.txt"))).code).toBe(0);
+  expect(readFileSync(join(rig.root, "copy.txt"), "utf8")).toBe("two\n");
   expect(await rig.alr("job", "list", "pc1")).toEqual({ code: 0, out: "", err: "note: The Target has no Jobs.\n" });
   expect(await rig.alr("connect", "pc1")).toEqual({ code: 0, out: "This Controller already has access to pc1.\n", err: "" });
 });
