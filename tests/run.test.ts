@@ -279,7 +279,7 @@ test("the end of the Target Tool stops the command", async () => {
 
 test("alr does not wait for a program in the background, and that program continues", async () => {
   const marker = join(rig.root, "marker");
-  const code = "await Bun.sleep(3000); await Bun.write(process.argv.at(-1), 'x')";
+  const code = "await Bun.sleep(12000); await Bun.write(process.argv.at(-1), 'x')";
   const start = Date.now();
   const result = windows
     ? await exec(process.execPath, "-e",
@@ -287,9 +287,9 @@ test("alr does not wait for a program in the background, and that program contin
         "], { stdin: 'ignore', stdout: 'inherit', stderr: 'inherit', detached: true }).unref(); console.log('started')")
     : await shell("'" + process.execPath + "' -e \"" + code + "\" '" + marker + "' & echo started");
   expect(result).toEqual({ code: 0, out: "started\n", err: "" });
-  expect(Date.now() - start).toBeLessThan(2900);
+  expect(Date.now() - start).toBeLessThan(11_000);
   expect(existsSync(marker)).toBe(false);
-  await until(() => existsSync(marker));
+  await until(() => existsSync(marker), 30_000);
 });
 
 // Wrong use

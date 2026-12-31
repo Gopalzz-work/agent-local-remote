@@ -13,6 +13,13 @@ int alr_command_connect(const struct alr_arguments *arguments);
 int alr_command_delete(const struct alr_arguments *arguments);
 int alr_command_edit(const struct alr_arguments *arguments);
 int alr_command_find(const struct alr_arguments *arguments);
+/* Each action of "alr job" is a command of its own. */
+int alr_command_job_start(const struct alr_arguments *arguments);
+int alr_command_job_list(const struct alr_arguments *arguments);
+int alr_command_job_read(const struct alr_arguments *arguments);
+int alr_command_job_wait(const struct alr_arguments *arguments);
+int alr_command_job_send(const struct alr_arguments *arguments);
+int alr_command_job_stop(const struct alr_arguments *arguments);
 int alr_command_kit(const struct alr_arguments *arguments);
 int alr_command_list(const struct alr_arguments *arguments);
 int alr_command_move(const struct alr_arguments *arguments);

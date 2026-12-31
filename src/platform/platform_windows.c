@@ -176,6 +176,13 @@ uint32_t alr_platform_process_id(void)
     return GetCurrentProcessId();
 }
 
+bool alr_platform_computer_name(char *name, size_t size)
+{
+    wchar_t wide[ALR_MAX_ADDRESS_BYTES];
+    DWORD length = ALR_MAX_ADDRESS_BYTES;
+    return GetComputerNameExW(ComputerNameDnsHostname, wide, &length) && alr_windows_narrow(wide, name, size);
+}
+
 bool alr_platform_user_folder(char *path, size_t size)
 {
     char base[ALR_MAX_PATH_BYTES];

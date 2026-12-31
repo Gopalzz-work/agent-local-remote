@@ -8,6 +8,7 @@
 #include "platform/process.h"
 #include "platform/service.h"
 #include "target/check.h"
+#include "target/holder.h"
 #include "target/server.h"
 #include "target/set_password.h"
 #include "target/system_helper.h"
@@ -89,6 +90,10 @@ int main(int argc, char *argv[])
     }
     if (arguments.count >= 2 && strcmp(arguments.values[1], ALR_HELPER_WORD) == 0) {
         return alr_system_helper(&arguments);
+    }
+    /* Only for the Target Tool itself. See target/holder.h. */
+    if (arguments.count == 3 && strcmp(arguments.values[1], "hold") == 0) {
+        return alr_holder_run(arguments.values[2]);
     }
     if (arguments.count < 2 || !read_options(&arguments, &options, &account)) {
         return alr_program_usage(usage);

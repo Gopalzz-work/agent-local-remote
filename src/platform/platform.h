@@ -26,6 +26,9 @@ bool alr_platform_environment(const char *name, char *value, size_t size);
 bool alr_platform_own_program(char *path, size_t size);
 uint32_t alr_platform_process_id(void);
 
+/* The name of this PC. Returns false if <name> is too small. */
+bool alr_platform_computer_name(char *name, size_t size);
+
 /* The default folder for the settings of this user account. */
 bool alr_platform_user_folder(char *path, size_t size);
 

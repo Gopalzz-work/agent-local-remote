@@ -1,9 +1,7 @@
-#include <string.h>
-
 #include "cli/client.h"
 #include "cli/commands.h"
 #include "cli/output.h"
-#include "common/bytes.h"
+#include "cli/run_arguments.h"
 #include "common/program.h"
 #include "common/run.h"
 #include "platform/io.h"
@@ -26,13 +24,6 @@ static const char usage[] =
     "returns 255 or a larger number, the last line on stderr starts with\n"
     "\"note: The command returned\". Options for all commands, such as --json, go before \"run\".";
 
-/* The options for the Target Tool, in the format of common/run.h. */
-struct fields {
-    size_t used;
-    bool full;
-    uint8_t data[ALR_BLOCK_BYTES];
-};
-
 /* The transfer between the remote command and this program. */
 struct transfer {
     struct alr_stream *stream;
@@ -42,77 +33,6 @@ struct transfer {
     size_t size; /* Input that waits for the network. */
     uint8_t data[ALR_BLOCK_BYTES];
 };
-
-static void put_field(struct fields *fields, enum alr_run_tag tag, const char *value)
-{
-    const size_t length = strlen(value);
-    if (length > UINT16_MAX || ALR_RUN_FIELD_BYTES + length > sizeof fields->data - fields->used) {
-        fields->full = true;
-        return;
-    }
-    uint8_t *at = fields->data + fields->used;
-    at[0] = (uint8_t)tag;
-    alr_put_u16(at + 1, (uint16_t)length);
-    alr_copy(at + ALR_RUN_FIELD_BYTES, value, length);
-    fields->used += ALR_RUN_FIELD_BYTES + length;
-}
-
-/* An option with a value. Returns false for an unknown name or a wrong value. */
-static bool put_option(struct fields *fields, const char *name, const char *value)
-{
-    const char *equals = strchr(value, '=');
-    if (value[0] == '\0') {
-        return false;
-    }
-    if (strcmp(name, "--shell") == 0) {
-        put_field(fields, ALR_RUN_SHELL, value);
-        return true;
-    }
-    if (strcmp(name, "--cwd") == 0) {
-        put_field(fields, ALR_RUN_FOLDER, value);
-        return true;
-    }
-    if (strcmp(name, "--env") == 0 && equals != NULL && equals != value) {
-        put_field(fields, ALR_RUN_ENVIRONMENT, value);
-        return true;
-    }
-    return false;
-}
-
-static bool read_arguments(const struct alr_arguments *arguments, struct fields *fields, bool *input)
-{
-    const char *const *values = arguments->values;
-    int i = 1;
-    bool shell = false;
-    while (i < arguments->count && strncmp(values[i], "--", 2) == 0 && strcmp(values[i], "--exec") != 0) {
-        if (strcmp(values[i], "--stdin") == 0) {
-            *input = true;
-            i++;
-            continue;
-        }
-        if (strcmp(values[i], "--root") == 0) {
-            put_field(fields, ALR_RUN_ROOT, "");
-            i++;
-            continue;
-        }
-        if (i + 1 >= arguments->count || !put_option(fields, values[i], values[i + 1])) {
-            return false;
-        }
-        shell = shell || strcmp(values[i], "--shell") == 0;
-        i += 2;
-    }
-    if (arguments->count < 2 || values[0][0] == '\0' || i >= arguments->count) {
-        return false;
-    }
-    if (strcmp(values[i], "--exec") != 0) {
-        put_field(fields, ALR_RUN_COMMAND, values[i]);
-        return i + 1 == arguments->count;
-    }
-    for (int j = i + 1; j < arguments->count; j++) {
-        put_field(fields, ALR_RUN_ARGUMENT, values[j]);
-    }
-    return !shell && i + 1 < arguments->count && values[i + 1][0] != '\0';
-}
 
 static bool send_input(struct transfer *transfer)
 {
@@ -149,7 +69,7 @@ static bool print_output(struct transfer *transfer)
     return true;
 }
 
-static int run(const char *target, const struct fields *fields, bool input)
+static int run(const char *target, const struct alr_run_fields *fields, bool input)
 {
     static struct transfer transfer;
     if (input) {
@@ -179,9 +99,9 @@ static int run(const char *target, const struct fields *fields, bool input)
 
 int alr_command_run(const struct alr_arguments *arguments)
 {
-    static struct fields fields;
+    static struct alr_run_fields fields;
     bool input = false;
-    if (!read_arguments(arguments, &fields, &input)) {
+    if (!alr_run_arguments(arguments, &fields, &input)) {
         return alr_program_usage(usage);
     }
     if (fields.full) {
