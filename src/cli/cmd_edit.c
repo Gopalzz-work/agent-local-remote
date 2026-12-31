@@ -5,11 +5,12 @@
 
 #include "cli/client.h"
 #include "cli/commands.h"
+#include "cli/output.h"
 #include "common/bytes.h"
 #include "common/program.h"
 #include "platform/disk.h"
 
-enum { FIXED_BYTES = 2, FLAG_ALL = 1, OLD_CHANNEL = 1, NEW_CHANNEL = 2 };
+enum { FIXED_BYTES = 2, FLAG_ALL = 1, OLD_CHANNEL = 1, NEW_CHANNEL = 2, ANSWER_BYTES = 128, ERROR_BYTES = 512 };
 
 /* A text from an argument or from a file on this PC. */
 struct source {
@@ -93,9 +94,10 @@ static int load(struct source *source, uint8_t *memory, size_t space)
     }
     alr_disk_close(&file);
     if (status != ALR_DISK_OK) {
-        /* The exit code reports the error, also when stderr is closed. */
-        (void)fprintf(stderr, "%s on this PC:\n", source->file);
-        return alr_program_error(alr_disk_text(status));
+        char text[ERROR_BYTES];
+        /* A path that is too long is cut. */
+        (void)snprintf(text, sizeof text, "%s This is a file on this PC: %s", alr_disk_text(status), source->file);
+        return alr_program_error(text);
     }
     return EXIT_SUCCESS;
 }
@@ -157,8 +159,12 @@ static int edit_file(const char *target, const char *path, const struct options 
     if (result->status != ALR_STATUS_OK) {
         return alr_client_report(result);
     }
-    const int printed = printf("replaced %" PRIu32 ", version %s\n", result->code, result->text);
-    return printed > 0 && fflush(stdout) == 0 ? EXIT_SUCCESS : ALR_EXIT_ERROR;
+    char text[ANSWER_BYTES];
+    (void)snprintf(text, sizeof text, "replaced %" PRIu32 ", version %.*s\n", result->code,
+                   (int)ALR_FILE_VERSION_CHARS, result->text);
+    alr_output_data_number("replacements", result->code);
+    alr_output_data_text("version", result->text);
+    return alr_output_text(text);
 }
 
 int alr_command_edit(const struct alr_arguments *arguments)

@@ -27,7 +27,7 @@ function put(name: string, content: string | Uint8Array) {
 /** The temporary files of the Target Tool. */
 const rest = (path = folder) => readdirSync(path).filter((name) => name.startsWith(".alr-"));
 const windows = process.platform === "win32";
-const read = (path: string, ...more: string[]) => rig.alr("read", rig.address, path, ...more);
+const read = (path: string, ...more: string[]) => rig.alr("--full", "read", rig.address, path, ...more);
 
 test("read prints the file, its version and its number of lines", async () => {
   // The version is the start of the SHA-256 of "abc\n".
@@ -353,4 +353,25 @@ test("wrong arguments of the file commands print the usage", async () => {
     expect(result.code).toBe(ERROR);
     expect(result.err).toStartWith(`usage: alr ${args[0]} <target>`);
   }
+});
+
+test("--json gives the version and the numbers as data", async () => {
+  const path = put("json \u03a9.txt", "one\ntwo\n");
+  const json = (result: { out: string }) => JSON.parse(result.out);
+  const first = json(await rig.alr("--json", "read", rig.address, path, "--lines", "2"));
+  const now = await version(path);
+  expect(first).toMatchObject({ exitCode: 0, error: null, data: { version: now, lines: 2 }, stdout: "two\n" });
+  const second = json(await rig.alr(
+    "--json", "edit", rig.address, path, "--version", now, "--old", "one", "--new", "1"));
+  expect(second).toMatchObject({ exitCode: 0, error: null, data: { version: await version(path), replacements: 1 } });
+  const third = json(await rig.alrInput("abc\n", "--json", "write", rig.address, path));
+  expect(third).toMatchObject({ exitCode: 0, error: null, data: { version: "edeaaff3f1774ad2", bytes: 4 } });
+  const failed = json(await rig.alr("--json", "edit", rig.address, path, "--version", now, "--old", "a", "--new", "b"));
+  expect(failed).toMatchObject({ exitCode: 255, error: "The file changed after it was read. Read it again.", data: {} });
+});
+
+test("a text file of an edit that is missing gives a clear error", async () => {
+  const missing = join(folder, "no text.txt");
+  expect(await edit(join(folder, "x"), "--version", "0".repeat(16), "--old-file", missing, "--new", "")).toEqual({
+    code: ERROR, out: "", err: `error: The file or its folder does not exist. This is a file on this PC: ${missing}\n` });
 });

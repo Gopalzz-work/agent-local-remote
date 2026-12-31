@@ -1,14 +1,14 @@
 #include <inttypes.h>
 #include <stdio.h>
-#include <stdlib.h>
 #include <string.h>
 
 #include "cli/client.h"
 #include "cli/commands.h"
+#include "cli/output.h"
 #include "common/bytes.h"
 #include "common/program.h"
 
-enum { RANGE_BYTES = 8 };
+enum { RANGE_BYTES = 8, NOTE_BYTES = 128 };
 
 struct range {
     uint32_t first;
@@ -43,9 +43,24 @@ static bool print_data(struct alr_stream *stream, bool *written)
     if (!alr_stream_peek(stream, &chunk)) {
         return false;
     }
-    *written = *written && fwrite(chunk.data, 1, chunk.size, stdout) == chunk.size;
+    *written = alr_output_write(ALR_OUTPUT_STDOUT, chunk.data, chunk.size);
     alr_stream_consume(stream, chunk.size);
     return true;
+}
+
+/* stdout has only the text of the file, so the version goes to stderr. */
+static int print_version(const struct alr_result *result)
+{
+    char note[NOTE_BYTES];
+    if (result->text[0] == '\0') {
+        (void)snprintf(note, sizeof note, "no version: the file is larger than 16 MB, so alr cannot edit it\n");
+    } else {
+        (void)snprintf(note, sizeof note, "version %.*s, %" PRIu32 " lines\n", (int)ALR_FILE_VERSION_CHARS,
+                       result->text, result->code);
+        alr_output_data_text("version", result->text);
+        alr_output_data_number("lines", result->code);
+    }
+    return alr_output_write(ALR_OUTPUT_STDERR, (const uint8_t *)note, strlen(note)) ? 0 : ALR_EXIT_ERROR;
 }
 
 static int read_file(const char *target, const char *path, const struct range *range)
@@ -71,19 +86,10 @@ static int read_file(const char *target, const char *path, const struct range *r
         }
         result = alr_stream_result(stream);
     }
-    if (!written || fflush(stdout) != 0) {
+    if (!written) {
         return alr_program_error("The output cannot be written.");
     }
-    if (result->status != ALR_STATUS_OK) {
-        return alr_client_report(result);
-    }
-    /* stdout has only the text of the file. The exit code does not depend on these lines. */
-    if (result->text[0] == '\0') {
-        (void)fprintf(stderr, "no version: the file is larger than 16 MB, so alr cannot edit it\n");
-    } else {
-        (void)fprintf(stderr, "version %s, %" PRIu32 " lines\n", result->text, result->code);
-    }
-    return EXIT_SUCCESS;
+    return result->status == ALR_STATUS_OK ? print_version(result) : alr_client_report(result);
 }
 
 int alr_command_read(const struct alr_arguments *arguments)

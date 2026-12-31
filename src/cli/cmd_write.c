@@ -1,12 +1,14 @@
 #include <inttypes.h>
 #include <stdio.h>
-#include <stdlib.h>
 #include <string.h>
 
 #include "cli/client.h"
 #include "cli/commands.h"
+#include "cli/output.h"
 #include "common/program.h"
 #include "platform/disk.h"
+
+enum { ANSWER_BYTES = 128 };
 
 /* The content on its way to the Target. */
 struct content {
@@ -65,8 +67,12 @@ static int write_file(const char *target, const char *path)
     if (result->status != ALR_STATUS_OK) {
         return alr_client_report(result);
     }
-    const int printed = printf("wrote %" PRIu64 " bytes, version %s\n", content.bytes, result->text);
-    return printed > 0 && fflush(stdout) == 0 ? EXIT_SUCCESS : ALR_EXIT_ERROR;
+    char text[ANSWER_BYTES];
+    (void)snprintf(text, sizeof text, "wrote %" PRIu64 " bytes, version %.*s\n", content.bytes,
+                   (int)ALR_FILE_VERSION_CHARS, result->text);
+    alr_output_data_number("bytes", content.bytes);
+    alr_output_data_text("version", result->text);
+    return alr_output_text(text);
 }
 
 int alr_command_write(const struct alr_arguments *arguments)
