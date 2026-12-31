@@ -7,6 +7,9 @@
 
 static const struct alr_operation operations[] = {
     {ALR_OPERATION_PING, alr_ping_start, alr_ping_step, NULL},
+    {ALR_OPERATION_READ, alr_read_start, alr_read_step, alr_read_stop},
+    {ALR_OPERATION_WRITE, alr_write_start, alr_write_step, alr_write_stop},
+    {ALR_OPERATION_EDIT, alr_edit_start, alr_edit_step, alr_edit_stop},
     {ALR_OPERATION_RUN, alr_run_start, alr_run_step, alr_run_stop},
     {ALR_OPERATION_SYSTEM_INFO, alr_system_start, alr_system_step, alr_system_stop},
     {ALR_OPERATION_PROCESSES, alr_system_start, alr_system_step, alr_system_stop},

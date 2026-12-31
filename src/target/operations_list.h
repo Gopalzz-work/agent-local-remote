@@ -3,7 +3,9 @@
 
 /* The functions in the table of operations.c. */
 
+#include "platform/disk.h"
 #include "target/operations.h"
+#include "target/version.h"
 
 /* op_ping.c */
 bool alr_ping_start(struct alr_request *request, const uint8_t *arguments, size_t size);
@@ -13,6 +15,30 @@ bool alr_ping_step(struct alr_request *request);
 bool alr_run_start(struct alr_request *request, const uint8_t *arguments, size_t size);
 bool alr_run_step(struct alr_request *request);
 void alr_run_stop(struct alr_request *request);
+
+/* op_read.c */
+bool alr_read_start(struct alr_request *request, const uint8_t *arguments, size_t size);
+bool alr_read_step(struct alr_request *request);
+void alr_read_stop(struct alr_request *request);
+
+/* op_edit.c */
+bool alr_edit_start(struct alr_request *request, const uint8_t *arguments, size_t size);
+bool alr_edit_step(struct alr_request *request);
+void alr_edit_stop(struct alr_request *request);
+
+/* op_write.c */
+bool alr_write_start(struct alr_request *request, const uint8_t *arguments, size_t size);
+bool alr_write_step(struct alr_request *request);
+void alr_write_stop(struct alr_request *request);
+/* For each operation that makes a new version of a file: puts it in place and finishes the request. The
+ * text of the result is the version. After false, call it again in the next turn. <end> starts with 0. */
+bool alr_replace_finish(struct alr_request *request, struct alr_disk_replace *replace, struct alr_version *version,
+                        uint32_t code, uint64_t *end);
+
+/* op_read.c. For each operation that has a path: checks it and adds a null character. After false, the request is
+ * finished with an error. */
+bool alr_request_path(struct alr_request *request, const uint8_t *data, size_t size,
+                      char path[ALR_MAX_FILE_PATH_BYTES]);
 
 /* op_system.c, for all operations of common/system.h */
 bool alr_system_start(struct alr_request *request, const uint8_t *arguments, size_t size);

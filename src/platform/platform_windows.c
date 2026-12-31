@@ -28,7 +28,7 @@ bool alr_windows_wide(const char *text, wchar_t *wide, size_t count)
            MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, text, -1, wide, (int)count) > 0;
 }
 
-static bool narrow(const wchar_t *wide, char *text, size_t size)
+bool alr_windows_narrow(const wchar_t *wide, char *text, size_t size)
 {
     return size <= INT_MAX && WideCharToMultiByte(CP_UTF8, WC_ERR_INVALID_CHARS, wide, -1, text,
                                                   (int)size, NULL, NULL) > 0;
@@ -105,7 +105,7 @@ static bool read_arguments(struct alr_arguments *arguments)
     bool complete = count > 0 && count <= (int)ALR_MAX_ARGUMENTS;
     size_t used = 0;
     for (int i = 0; complete && i < count; i++) {
-        complete = used < sizeof text && narrow(wide[i], text + used, sizeof text - used);
+        complete = used < sizeof text && alr_windows_narrow(wide[i], text + used, sizeof text - used);
         if (complete) {
             values[i] = text + used;
             used += strlen(text + used) + 1;
@@ -145,14 +145,14 @@ bool alr_platform_environment(const char *name, char *value, size_t size)
         return false;
     }
     const DWORD length = GetEnvironmentVariableW(wide_name, wide_value, ALR_MAX_PATH_BYTES);
-    return length < ALR_MAX_PATH_BYTES && narrow(wide_value, value, size);
+    return length < ALR_MAX_PATH_BYTES && alr_windows_narrow(wide_value, value, size);
 }
 
 bool alr_platform_own_program(char *path, size_t size)
 {
     wchar_t wide[ALR_MAX_PATH_BYTES];
     const DWORD length = GetModuleFileNameW(NULL, wide, ALR_MAX_PATH_BYTES);
-    return length > 0 && length < ALR_MAX_PATH_BYTES && narrow(wide, path, size);
+    return length > 0 && length < ALR_MAX_PATH_BYTES && alr_windows_narrow(wide, path, size);
 }
 
 uint32_t alr_platform_process_id(void)

@@ -18,6 +18,8 @@ bool alr_windows_wide(const char *text, wchar_t *wide, size_t count);
 
 /* UTF-16 to UTF-8. A text that is too long is cut, and a wrong character is replaced. */
 void alr_windows_text(const wchar_t *wide, char *text, size_t size);
+/* UTF-16 to UTF-8. Returns false if the text is not correct UTF-16 or does not fit. */
+bool alr_windows_narrow(const wchar_t *wide, char *text, size_t size);
 
 /* Security attributes that give access to this user account only. The caller frees
  * lpSecurityDescriptor with LocalFree. */

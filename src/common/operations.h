@@ -12,6 +12,10 @@ enum alr_operation_id {
     ALR_OPERATION_PING = 1,
     /* See common/run.h. */
     ALR_OPERATION_RUN = 10,
+    /* Files. 16 to 31 are for the operations of files and folders. */
+    ALR_OPERATION_READ = 16,
+    ALR_OPERATION_WRITE = 17,
+    ALR_OPERATION_EDIT = 18,
     /* 60 to 69: see common/system.h. */
     ALR_OPERATION_SYSTEM_INFO = 60,
     ALR_OPERATION_PROCESSES = 61,
