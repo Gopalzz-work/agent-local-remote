@@ -18,6 +18,7 @@ int alr_command_job_read(const struct alr_arguments *arguments);
 int alr_command_job_wait(const struct alr_arguments *arguments);
 int alr_command_job_send(const struct alr_arguments *arguments);
 int alr_command_job_stop(const struct alr_arguments *arguments);
+int alr_command_kit(const struct alr_arguments *arguments);
 int alr_command_ping(const struct alr_arguments *arguments);
 int alr_command_read(const struct alr_arguments *arguments);
 int alr_command_run(const struct alr_arguments *arguments);

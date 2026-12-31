@@ -27,6 +27,7 @@ static const struct command commands[] = {
     {"job wait", alr_command_job_wait, true, "alr job wait <target> <job> [--limit <seconds>]"},
     {"job send", alr_command_job_send, true, "alr job send <target> <job> [<line>] [--stdin] [--end]"},
     {"job stop", alr_command_job_stop, true, "alr job stop <target> <job>"},
+    {"kit", alr_command_kit, false, "alr kit <folder>"},
     {"ping", alr_command_ping, true, "alr ping <target> [--bytes <number>]"},
     {"read", alr_command_read, true, "alr read <target> <path> [--lines <first>-<last>]"},
     {"run", alr_command_run, true,
