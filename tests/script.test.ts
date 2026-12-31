@@ -240,13 +240,13 @@ test("grep in one file, with a glob, and with its errors", async () => {
 
 test("list, move and rm", async () => {
   folder();
-  put("a.txt", "123");
-  put("sub/b.txt", "");
-  const result = await value("const before = (await list(work)).map((e) => [e.name, e.kind, e.size, e.modified.getFullYear()]);"
+  // The Target gives full seconds.
+  const seconds = (path: string) => Math.floor(statSync(path).mtimeMs / 1000) * 1000;
+  const times = [seconds(put("a.txt", "123")), seconds(dirname(put("sub/b.txt", "")))];
+  const result = await value("const before = (await list(work)).map((e) => [e.name, e.kind, e.size, e.modified.getTime()]);"
     + "await move(work + '/a.txt', work + '/c.txt'); const refused = await rm(work + '/sub').catch((e) => e.name);"
     + "done([before, refused, await rm(work + '/sub', { recursive: true }), await rm(work + '/c.txt')])", { work });
-  const year = statSync(work).mtime.getFullYear();
-  expect(result).toEqual([[["a.txt", "file", 3, year], ["sub", "folder", null, year]], "AlrError", 2, 1]);
+  expect(result).toEqual([[["a.txt", "file", 3, times[0]], ["sub", "folder", null, times[1]]], "AlrError", 2, 1]);
   expect(readdirSync(work)).toEqual([]);
 });
 
