@@ -137,12 +137,11 @@ static enum alr_window_status wait_for(pid_t child, uint32_t wait_ms, int *code)
     return ALR_WINDOW_ENDED;
 }
 
-enum alr_window_status alr_terminal_window(const char *program, const char *command, const char *argument,
-                                           uint32_t wait_ms, int *code)
+enum alr_window_status alr_terminal_window(const char *const *command, uint32_t wait_ms, int *code)
 {
     char path[ALR_MAX_PATH_BYTES];
     /* Linux has no terminal window that each system has. The Controller is a Windows PC in this version. */
-    if (!is_test() || !alr_program_path(program, path, sizeof path)) {
+    if (!is_test() || !alr_program_path(command[0], path, sizeof path)) {
         return ALR_WINDOW_NOT_STARTED;
     }
     const pid_t child = fork();
@@ -150,7 +149,8 @@ enum alr_window_status alr_terminal_window(const char *program, const char *comm
         return ALR_WINDOW_NOT_STARTED;
     }
     if (child == 0) {
-        (void)execl(path, path, command, argument, (char *)NULL); /* It returns only after an error. */
+        /* execv does not change the texts. POSIX declares the parameter without const for old programs. */
+        (void)execv(path, (char *const *)(void *)command);
         _exit(EXIT_FAILURE);
     }
     return wait_for(child, wait_ms, code);

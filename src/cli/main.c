@@ -6,6 +6,7 @@
 #include "cli/output.h"
 #include "common/limits.h"
 #include "common/program.h"
+#include "common/setup_options.h"
 
 struct command {
     const char *name;
@@ -25,6 +26,7 @@ static const struct command commands[] = {
     {"run", alr_command_run, true,
      "alr run <target> [<options>] <command>\n"
      "       alr run <target> [<options>] --exec <program> [<argument>...]"},
+    {"setup", alr_command_setup, true, ALR_SETUP_USAGE},
     {"stop", alr_command_stop, false, "alr stop"},
     {"write", alr_command_write, true, "alr write <target> <path>   (the content comes from standard input)"},
 };
