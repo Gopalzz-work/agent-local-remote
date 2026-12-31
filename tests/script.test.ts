@@ -291,6 +291,8 @@ test("a copy between Targets that fails leaves no file", async () => {
 
 test("a Script selects a Target by its name", async () => {
   folder();
+  // An address is known after the first request.
+  for (const address of [rig.address, other.address]) expect((await rig.alr("ping", address)).code).toBe(0);
   expect((await rig.alr("name", other.address, "Second-PC")).err).toBe("");
   const file = put("a.txt", "one\n");
   const source = "const two = target('second-pc'); await two.read(file); const n = await two.edit(file, 'one', 'two');"
