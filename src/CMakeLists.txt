@@ -55,7 +55,7 @@ target_link_libraries(alr_secure PUBLIC alr_link alr_tls)
 
 add_executable(alr
   cli/client.c cli/cmd_connect.c cli/cmd_copy.c cli/cmd_delete.c cli/cmd_edit.c cli/cmd_find.c cli/cmd_job.c cli/cmd_kit.c cli/cmd_ping.c cli/cmd_read.c
-  cli/cmd_run.c cli/cmd_stop.c cli/cmd_write.c cli/json.c cli/log.c cli/main.c cli/output.c
+  cli/cmd_run.c cli/cmd_script.c cli/cmd_stop.c cli/cmd_write.c cli/json.c cli/log.c cli/main.c cli/output.c
   cli/run_arguments.c)
 target_link_libraries(alr PRIVATE alr_copy)
 
@@ -69,6 +69,13 @@ add_executable(alr-target
   target/pattern.c target/replace.c target/requests.c target/server.c
   target/set_password.c target/text.c target/version.c target/visit.c)
 target_link_libraries(alr-target PRIVATE alr_copy alr_secure)
+
+# "alr script" uses this folder.
+file(GLOB script_files CONFIGURE_DEPENDS "${PROJECT_SOURCE_DIR}/script/*.ts")
+add_custom_target(alr-script ALL
+  COMMAND "${CMAKE_COMMAND}" -E make_directory "$<TARGET_FILE_DIR:alr>/script"
+  COMMAND "${CMAKE_COMMAND}" -E copy ${script_files} "$<TARGET_FILE_DIR:alr>/script"
+  DEPENDS ${script_files} VERBATIM)
 
 # "alr kit" copies this folder. A release adds the programs for the other systems.
 if(WIN32)

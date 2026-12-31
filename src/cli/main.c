@@ -6,6 +6,7 @@
 #include "cli/output.h"
 #include "common/limits.h"
 #include "common/program.h"
+#include "platform/process.h"
 
 struct command {
     const char *name; /* One or two words. */
@@ -43,6 +44,11 @@ static const struct command commands[] = {
     {"run", alr_command_run, true,
      "alr run <target> [<options>] <command>\n"
      "       alr run <target> [<options>] --exec <program> [<argument>...]"},
+    {"script", alr_command_script, true,
+     "alr script [<target>]   (a JavaScript program from standard input, for many steps. It needs Bun)\n"
+     "       Its functions work on the Target: $, exec, read, write, edit, glob, grep, list, move, rm, push,\n"
+     "       pull, copyTo, job and jobs. target(\"<target>\") gives them for another Target. The file\n"
+     "       script/alr.d.ts beside alr describes them. An error in the Script gives exit code 1"},
     {"search", alr_command_search, true,
      "alr search <target> <folder or file> <text> [--files <pattern>] [--ignore-case]"},
     {"stop", alr_command_stop, false, "alr stop"},
@@ -130,6 +136,10 @@ static int match(const char *name, const struct alr_arguments *arguments, int fi
 int main(int argc, char *argv[])
 {
     struct alr_arguments arguments;
+    int launched = 0;
+    if (alr_process_launcher(argc, argv, &launched)) { /* Only for "alr script". */
+        return launched;
+    }
     if (!alr_platform_start(argc, argv, &arguments)) {
         return alr_program_error("The program cannot read its arguments.");
     }

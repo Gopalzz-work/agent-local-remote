@@ -55,6 +55,38 @@ bool alr_platform_environment(const char *name, char *value, size_t size)
     return true;
 }
 
+bool alr_platform_current_folder(char *path, size_t size)
+{
+    return getcwd(path, size) != NULL;
+}
+
+static bool is_program(const char *folder, size_t length, char *path, size_t size)
+{
+    char copy[ALR_MAX_PATH_BYTES];
+    if (length == 0 || length >= sizeof copy || folder[0] != '/') {
+        return false; /* A relative folder depends on the current folder. */
+    }
+    alr_copy(copy, folder, length);
+    copy[length] = '\0';
+    return alr_path_join(copy, "bun", path, size) && access(path, X_OK) == 0;
+}
+
+bool alr_platform_find_bun(char *path, size_t size)
+{
+    char home[ALR_MAX_PATH_BYTES];
+    /* The programs have one thread and never change the environment. */
+    const char *folders = getenv("PATH"); /* NOLINT(concurrency-mt-unsafe) */
+    while (folders != NULL && folders[0] != '\0') {
+        const size_t length = strcspn(folders, ":");
+        if (is_program(folders, length, path, size)) {
+            return true;
+        }
+        folders += length + (folders[length] == ':' ? 1 : 0);
+    }
+    return alr_platform_environment("HOME", home, sizeof home - sizeof "/.bun/bin") && home[0] == '/' &&
+           strcat(home, "/.bun/bin") != NULL && is_program(home, strlen(home), path, size);
+}
+
 bool alr_platform_computer_name(char *name, size_t size)
 {
     /* A name that is too long can have no null character. */

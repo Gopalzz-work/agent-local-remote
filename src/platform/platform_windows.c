@@ -148,6 +148,31 @@ bool alr_platform_environment(const char *name, char *value, size_t size)
     return length < ALR_MAX_PATH_BYTES && alr_windows_narrow(wide_value, value, size);
 }
 
+bool alr_platform_current_folder(char *path, size_t size)
+{
+    wchar_t wide[ALR_MAX_PATH_BYTES];
+    const DWORD length = GetCurrentDirectoryW(ALR_MAX_PATH_BYTES, wide);
+    return length > 0 && length < ALR_MAX_PATH_BYTES && alr_windows_narrow(wide, path, size);
+}
+
+bool alr_platform_find_bun(char *path, size_t size)
+{
+    static wchar_t folders[ALR_MAX_COMMAND_LINE_CHARS];
+    wchar_t wide[ALR_MAX_PATH_BYTES];
+    char home[ALR_MAX_PATH_BYTES];
+    DWORD length = GetEnvironmentVariableW(L"PATH", folders, ALR_MAX_COMMAND_LINE_CHARS);
+    if (length > 0 && length < ALR_MAX_COMMAND_LINE_CHARS) {
+        /* With a list of folders, Windows searches only there. */
+        length = SearchPathW(folders, L"bun.exe", NULL, ALR_MAX_PATH_BYTES, wide, NULL);
+        if (length > 0 && length < ALR_MAX_PATH_BYTES) {
+            return alr_windows_narrow(wide, path, size);
+        }
+    }
+    return alr_platform_environment("USERPROFILE", home, sizeof home) && home[0] != '\0' &&
+           alr_path_join(home, ".bun\\bin\\bun.exe", path, size) && alr_windows_wide(path, wide, ALR_MAX_PATH_BYTES) &&
+           GetFileAttributesW(wide) != INVALID_FILE_ATTRIBUTES;
+}
+
 bool alr_platform_computer_name(char *name, size_t size)
 {
     wchar_t wide[ALR_MAX_ADDRESS_BYTES];
