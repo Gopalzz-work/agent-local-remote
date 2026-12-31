@@ -3,6 +3,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { run } from "./rig";
+import { controller, NEXT, OLD } from "./versions";
 
 // A real installation: a service, a firewall rule and files in "Program Files". Only a disposable PC can run
 // it, as administrator: ALR_INSTALL_TESTS=1. ALR_OTHER_USER and ALR_OTHER_PASSWORD name a second account that
@@ -133,4 +134,29 @@ step("commands run in the background for a person who is not logged in", async (
 step("the service works again after a restart", async () => {
   await command("Restart-Service alr");
   expect((await alr("ping", address)).code).toBe(0);
+});
+
+step("a newer Controller updates the service, a Job continues, and a version that does not start has no effect", async () => {
+  const version = () => command('& "$env:ProgramFiles\\alr\\alr-target.exe" --version');
+  const service = () => command("$s = Get-CimInstance Win32_Service -Filter \"Name='alr'\"; \"$($s.State) $($s.ProcessId)\"");
+  const newer = (kind: "next" | "broken") => {
+    const cli = controller(root, "next", kind);
+    return (...args: string[]) => run(cli, args, env);
+  };
+  const [broken, next] = [newer("broken"), newer("next")];
+  const job = (await alr("job", "start", address, "Start-Sleep 10; 'released'")).out.trim();
+  const before = await service();
+  expect(await broken("run", address, "'works'")).toMatchObject({ code: 0, out: "works\r\n" });
+  expect(await version()).toBe(`alr-target ${OLD}`);
+  await next("stop");
+  expect(await next("run", address, "'works'")).toMatchObject({ code: 0, out: "works\r\n" });
+  expect(await version()).toBe(`alr-target ${NEXT}`);
+  // The service manager saw no change.
+  expect(await service()).toBe(before);
+  expect(await next("job", "wait", address, job)).toMatchObject({ code: 0 });
+  expect((await next("job", "read", address, job)).out).toContain("released");
+  // The stop of the service ends both processes, so the port is free for the next start.
+  await command("Restart-Service alr");
+  expect(await alr("run", address, "'works'")).toMatchObject({ code: 0, out: "works\r\n" });
+  expect(await version()).toBe(`alr-target ${NEXT}`);
 });

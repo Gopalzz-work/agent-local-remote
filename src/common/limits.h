@@ -107,6 +107,17 @@
 #define ALR_GUEST_MS 5000U
 #define ALR_MAX_REQUESTS 128U
 
+/* Updates of the Target Tool */
+#define ALR_MAX_PROGRAM_BYTES 67108864U
+/* The new version must answer in this time after its start. A slow virus scanner can read it first. */
+#define ALR_UPDATE_START_MS 20000U
+/* From the last result of the old version until it ends. In this time, new requests get a clear error. */
+#define ALR_UPDATE_DRAIN_MS 500U
+/* The Broker tries to connect again in this time. It includes a new version that does not start, and the return
+ * to the old one. */
+#define ALR_UPDATE_RESTART_MS 60000U
+#define ALR_UPDATE_RETRY_MS 200U
+
 /* Names and state files. ALR_MAX_ADDRESS_BYTES includes a port. */
 #define ALR_MAX_PATH_BYTES 1024U
 #define ALR_MAX_ADDRESS_BYTES 128U

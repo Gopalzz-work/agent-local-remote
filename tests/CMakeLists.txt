@@ -45,10 +45,33 @@ target_link_libraries(false_target PRIVATE alr_secure)
 add_executable(folder_check folder_check.c)
 target_link_libraries(folder_check PRIVATE alr_platform)
 
+# update.test.ts uses these programs. They have the same objects as the normal ones, but another version:
+#   next    a newer version that supports this version of the Controller
+#   strict  a newer version that does not support it
+#   broken  the version of <next>, but it does not work
+foreach(kind IN ITEMS next strict)
+  foreach(program IN ITEMS alr alr-broker alr-target)
+    add_executable(${program}-${kind} $<TARGET_OBJECTS:${program}> other_version.c)
+    target_link_libraries(${program}-${kind} PRIVATE $<TARGET_PROPERTY:${program},LINK_LIBRARIES>)
+    set_target_properties(${program}-${kind} PROPERTIES OUTPUT_NAME ${program}
+      RUNTIME_OUTPUT_DIRECTORY "$<TARGET_FILE_DIR:alr>/versions/${kind}")
+  endforeach()
+endforeach()
+add_executable(alr-target-broken broken_target.c)
+target_link_libraries(alr-target-broken PRIVATE alr_platform)
+set_target_properties(alr-target-broken PROPERTIES OUTPUT_NAME alr-target
+  RUNTIME_OUTPUT_DIRECTORY "$<TARGET_FILE_DIR:alr>/versions/broken")
+foreach(program IN ITEMS alr-next alr-broker-next alr-target-next alr-target-broken)
+  target_compile_definitions(${program} PRIVATE ALR_TEST_VERSION="900.0.0" ALR_TEST_OLDEST_CONTROLLER="0.1.0")
+endforeach()
+foreach(program IN ITEMS alr-strict alr-broker-strict alr-target-strict)
+  target_compile_definitions(${program} PRIVATE ALR_TEST_VERSION="901.0.0" ALR_TEST_OLDEST_CONTROLLER="900.0.0")
+endforeach()
+
 # These tests use the programs as an agent does: through the Broker and TLS to a Target Tool on this PC.
 if(ALR_BUN_TESTS)
   find_program(ALR_BUN NAMES bun REQUIRED)
-  foreach(file IN ITEMS ping run jobs files folders folder_race output broker other_user login account kit setup_windows install_linux)
+  foreach(file IN ITEMS ping run jobs files folders folder_race output broker other_user login account kit update setup_windows install_linux)
     add_test(NAME bun.${file}
       COMMAND "${CMAKE_COMMAND}" -E env "ALR_BIN=$<TARGET_FILE_DIR:alr>"
         "${ALR_BUN}" test --timeout 60000 "./${file}.test.ts"

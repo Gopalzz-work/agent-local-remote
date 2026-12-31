@@ -24,6 +24,15 @@ void alr_broker_stop(void)
     stopping = true;
 }
 
+bool alr_broker_has_one_client(void)
+{
+    size_t found = 0;
+    for (size_t i = 0; i < ALR_MAX_LOCAL_CLIENTS; i++) {
+        found += clients[i].io != NULL ? 1U : 0U;
+    }
+    return found == 1;
+}
+
 static bool accept_clients(struct alr_io *listener)
 {
     bool accepted = false;

@@ -6,6 +6,7 @@
 #include "common/bytes.h"
 #include "common/endpoint.h"
 #include "common/program.h"
+#include "common/release.h"
 #include "link/local.h"
 #include "platform/files.h"
 #include "platform/io.h"
@@ -75,6 +76,28 @@ static bool start_broker(const char *folder)
     return false;
 }
 
+/* A Broker of an older version can still run after an update of alr. It ends if no other program uses it. If
+ * another one does, it stays, and this program uses it too. An older CLI never ends a newer Broker. */
+static bool keep_broker(void)
+{
+    if (!alr_release_newer(alr_release(), broker.link.version)) {
+        return true;
+    }
+    struct alr_stream *stream = alr_client_request(ALR_OPERATION_REPLACE_BROKER, "", NULL, 0);
+    if (stream == NULL) {
+        return true;
+    }
+    while (alr_stream_result(stream) == NULL && alr_client_turn(false)) {
+    }
+    const struct alr_result *result = alr_stream_result(stream);
+    if (result != NULL && result->status != ALR_STATUS_OK) {
+        alr_stream_release(stream);
+        return true;
+    }
+    alr_local_close(&broker);
+    return false;
+}
+
 bool alr_client_open(void)
 {
     char folder[ALR_MAX_PATH_BYTES];
@@ -83,7 +106,7 @@ bool alr_client_open(void)
     if (!state_folder(folder, sizeof folder)) {
         return false;
     }
-    if (connect_once(folder)) {
+    if (connect_once(folder) && keep_broker()) {
         return true;
     }
     if (!alr_folder_create(folder) || !alr_path_join(folder, ALR_BROKER_START_FILE, path, sizeof path) ||

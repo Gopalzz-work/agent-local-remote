@@ -148,6 +148,11 @@ bool alr_platform_environment(const char *name, char *value, size_t size)
     return length < ALR_MAX_PATH_BYTES && alr_windows_narrow(wide_value, value, size);
 }
 
+uint32_t alr_platform_process_id(void)
+{
+    return GetCurrentProcessId();
+}
+
 bool alr_platform_computer_name(char *name, size_t size)
 {
     wchar_t wide[ALR_MAX_ADDRESS_BYTES];

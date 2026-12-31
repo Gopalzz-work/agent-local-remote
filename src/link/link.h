@@ -50,6 +50,7 @@ struct alr_link {
     bool admitted;         /* The other side said that it knows this side. */
     bool pong_due;
     bool pong_received;
+    char version[ALR_MAX_VERSION_BYTES]; /* Of the other side, after its HELLO. "": it sent none. */
     uint32_t last_id;
     const char *error;     /* Not NULL: the connection cannot continue. */
     size_t in_used;
