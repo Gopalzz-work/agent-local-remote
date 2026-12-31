@@ -11,5 +11,6 @@
 int alr_command_ping(const struct alr_arguments *arguments);
 int alr_command_read(const struct alr_arguments *arguments);
 int alr_command_stop(const struct alr_arguments *arguments);
+int alr_command_write(const struct alr_arguments *arguments);
 
 #endif

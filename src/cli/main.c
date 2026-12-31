@@ -14,6 +14,7 @@ static const struct command commands[] = {
     {"ping", alr_command_ping, "alr ping <target> [--bytes <number>]"},
     {"read", alr_command_read, "alr read <target> <path> [--lines <first>-<last>]"},
     {"stop", alr_command_stop, "alr stop"},
+    {"write", alr_command_write, "alr write <target> <path>   (the content comes from standard input)"},
 };
 
 enum { COMMANDS = sizeof commands / sizeof commands[0] };
