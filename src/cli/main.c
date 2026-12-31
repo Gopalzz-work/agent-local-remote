@@ -38,6 +38,7 @@ static const struct command commands[] = {
     {"kit", alr_command_kit, false, "alr kit <folder>"},
     {"list", alr_command_list, true, "alr list <target> <folder>"},
     {"move", alr_command_move, true, "alr move <target> <path> <new path> [--replace]"},
+    {"name", alr_command_name, true, "alr name <target> <name>"},
     {"password", alr_command_password, true, "alr password <target>"},
     {"ping", alr_command_ping, true, "alr ping <target> [--bytes <number>]"},
     {"pull", alr_command_pull, true, "alr pull <target> <path on the Target> <path on this PC>"},
@@ -60,6 +61,7 @@ static const struct command commands[] = {
     {"kill", alr_command_kill, true, "alr kill <target> <process id>"},
     {"services", alr_command_services, true, "alr services <target>"},
     {"service", alr_command_service, true, "alr service <target> start|stop|restart <name>"},
+    {"targets", alr_command_targets, false, "alr targets"},
     {"write", alr_command_write, true, "alr write <target> <path>   (the content comes from standard input)"},
 };
 
@@ -73,6 +75,8 @@ static int print_usage(void)
         (void)fprintf(stderr, "       %s\n", commands[i].usage);
     }
     (void)fprintf(stderr,
+                  "\n<target> is an IP address with an optional port, or a name. \"alr targets\" shows the name,\n"
+                  "the newest address and the key of each known Target.\n"
                   "\nOnly when the person asks for it: \"alr controllers\" with --remove takes the access from another\n"
                   "Controller, \"alr password\" opens a window for a new Tools Password, and \"alr remove\" removes\n"
                   "the access of this Controller. The last Controller also removes the Target Tool.\n"

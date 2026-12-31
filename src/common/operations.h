@@ -74,6 +74,8 @@ enum alr_status {
     ALR_STATUS_ACCESS_REFUSED = 8,
     /* The Controller does not know the key of the Target. */
     ALR_STATUS_UNKNOWN_TARGET = 9,
+    /* The address belongs to another Target. */
+    ALR_STATUS_DIFFERENT_TARGET = 10,
     /* The Target Tool starts a new version now. The operation did not start, so it can be tried again. */
     ALR_STATUS_RESTARTS = 11,
     /* The Target Tool does not support the version of this Controller. */

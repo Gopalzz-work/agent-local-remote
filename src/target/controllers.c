@@ -68,12 +68,7 @@ static const char *or_mark(const char *value)
 
 static size_t write_line(const struct alr_controller_details *details, char *line)
 {
-    static const char digits[] = "0123456789abcdef";
-    for (size_t i = 0; i < ALR_TLS_KEY_ID_BYTES; i++) {
-        const uint32_t byte = details->id[i];
-        line[2 * i] = digits[byte >> 4U];
-        line[(2 * i) + 1] = digits[byte & 0x0FU];
-    }
+    alr_key_text(details->id, line);
     const int length = snprintf(line + HEX_CHARS, LINE_BYTES - HEX_CHARS, "\t%s\t%s\t%s\n", or_mark(details->added),
                                 or_mark(details->connected), or_mark(details->name));
     assert(length > 0 && (size_t)length < LINE_BYTES - HEX_CHARS); /* Each value has a limit. */

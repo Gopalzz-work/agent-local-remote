@@ -26,9 +26,10 @@ struct alr_io;
 bool alr_io_start(void);
 void alr_io_stop(void);
 
-/* A numeric IPv4 or IPv6 address. */
-bool alr_io_address_valid(const char *address);
-/* The bytes of such an address. */
+/* Changes a numeric IPv4 or IPv6 address to its standard form. An IPv4 address in IPv6 form gets the IPv4
+ * form. Returns false if it is not a numeric address. */
+bool alr_io_address_standard(char *address, size_t size);
+/* The bytes of a numeric address. */
 bool alr_io_address_read(const char *address, uint8_t bytes[ALR_IO_ADDRESS_BYTES]);
 
 /* These functions return NULL if the stream is not possible or if all ALR_MAX_IO streams are in use.

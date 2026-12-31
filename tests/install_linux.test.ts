@@ -337,7 +337,9 @@ only("the last Controller that removes itself also removes the Target Tool", asy
     const running = async () => (await command(["sh", "-c", "grep -lzxs '777[12]' /proc/[0-9]*/cmdline | wc -l"])).out.trim();
     while (await running() !== "2") await Bun.sleep(50);
 
-    const last = await alr("remove", address);
+    // The wait for the end must work with a name too, because the Controller forgets the name.
+    expect((await alr("name", address, "installed")).code).toBe(0);
+    const last = await alr("remove", "installed");
     expect(last).toMatchObject({ code: 0, err: "" });
     expect(last.out).toContain("It was the last one, so the Target Tool removes itself.");
     // The service stops first, and the files are deleted a moment later.

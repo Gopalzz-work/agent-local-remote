@@ -7,6 +7,7 @@
 #include "cli/output.h"
 #include "common/access.h"
 #include "common/bytes.h"
+#include "common/known_targets.h"
 #include "common/program.h"
 #include "platform/terminal.h"
 
@@ -258,16 +259,36 @@ static bool wait_for_removal(const char *target)
     return false;
 }
 
+/* After the removal, the Controller does not know the name. So it needs the address for the wait. */
+static bool find_address(const char *target, char text[ALR_ADDRESS_TEXT_BYTES])
+{
+    char folder[ALR_MAX_PATH_BYTES];
+    struct alr_address address;
+    struct alr_known_target known;
+    if (!alr_state_folder(folder, sizeof folder)) {
+        return false;
+    }
+    const char *problem = alr_known_resolve(folder, target, strlen(target), &address, &known);
+    if (problem != NULL) {
+        (void)alr_program_error(problem); /* The caller gives the exit code. */
+        return false;
+    }
+    alr_address_text(&address, text);
+    return true;
+}
+
 static int remove_access(const char *target)
 {
     struct alr_result answer;
     char line[ANSWER_BYTES];
-    if (!alr_client_open() || !good_request(ALR_OPERATION_LEAVE, target, NULL, 0, &answer)) {
+    char address[ALR_ADDRESS_TEXT_BYTES];
+    if (!alr_client_open() || !find_address(target, address) ||
+        !good_request(ALR_OPERATION_LEAVE, target, NULL, 0, &answer)) {
         return ALR_EXIT_ERROR;
     }
     const char *text = "Other Controllers have access, so the Target Tool stays.";
     if (answer.code == ALR_LEFT_AND_REMOVES) {
-        if (!wait_for_removal(target)) {
+        if (!wait_for_removal(address)) {
             return alr_program_error("This Controller has no access now, but the Target Tool still answers. Remove it on "
                                      "the Target: run setup.ps1 -Remove or sh setup.sh --remove from the Setup Kit.");
         }

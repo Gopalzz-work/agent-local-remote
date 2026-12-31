@@ -214,7 +214,9 @@ step("the last Controller that removes itself also removes the Target Tool", asy
   for (let i = 0; i < 60 && (await command(job)) !== "1"; i++) await Bun.sleep(200);
   expect(await command(job)).toBe("1");
 
-  const last = await alr("remove", address);
+  // The wait for the end must work with a name too, because the Controller forgets the name.
+  expect((await alr("name", address, "installed")).code).toBe(0);
+  const last = await alr("remove", "installed");
   expect(last).toMatchObject({ code: 0, err: "" });
   expect(last.out).toContain("It was the last one, so the Target Tool removes itself.");
   // The service stops first, and the files are deleted a moment later.

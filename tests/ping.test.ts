@@ -157,7 +157,7 @@ test("ping works again after the Target Tool starts again", async () => {
 
 test("a wrong address gives a clear error", async () => {
   rig = await Rig.start();
-  for (const address of ["not-an-ip", "127.0.0.1:0", "127.0.0.1:70000", "[::1", "1.2.3.4.5"]) {
+  for (const address of ["not an ip", "127.0.0.1:0", "127.0.0.1:70000", "[::1", "1.2.3.4.5"]) {
     const result = await rig.alr("ping", address);
     expect(result.err).toBe("error: The Target is not a correct IP address.\n");
     expect(result.code).toBe(255);

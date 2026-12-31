@@ -234,6 +234,18 @@ test.if(windows || systemd)("the JSON object has the services and the error of a
   });
 });
 
+// Names
+
+test("the commands accept the name of a Target", async () => {
+  expect((await rig.alr("ping", rig.address)).code).toBe(0);
+  expect((await rig.alr("name", rig.address, "test-pc")).code).toBe(0);
+  expect((await json("info", "test-pc")).data.system).toBe(windows ? "windows" : "linux");
+  const child = await startChild();
+  expect(await json("kill", "test-pc", String(child.pid))).toMatchObject({ exitCode: 0, data: { process: child.pid } });
+  await child.exited;
+  expect((await rig.alr("ps", "other-pc")).code).toBe(255);
+});
+
 // Packets
 
 test("wrong arguments in a packet are refused", async () => {

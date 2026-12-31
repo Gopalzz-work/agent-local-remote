@@ -25,6 +25,7 @@ int alr_command_job_stop(const struct alr_arguments *arguments);
 int alr_command_kit(const struct alr_arguments *arguments);
 int alr_command_list(const struct alr_arguments *arguments);
 int alr_command_move(const struct alr_arguments *arguments);
+int alr_command_name(const struct alr_arguments *arguments);
 int alr_command_password(const struct alr_arguments *arguments);
 int alr_command_ping(const struct alr_arguments *arguments);
 int alr_command_pull(const struct alr_arguments *arguments);
@@ -35,6 +36,7 @@ int alr_command_run(const struct alr_arguments *arguments);
 int alr_command_search(const struct alr_arguments *arguments);
 int alr_command_setup(const struct alr_arguments *arguments);
 int alr_command_stop(const struct alr_arguments *arguments);
+int alr_command_targets(const struct alr_arguments *arguments);
 int alr_command_write(const struct alr_arguments *arguments);
 
 /* cmd_system.c */
