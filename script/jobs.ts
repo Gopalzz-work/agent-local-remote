@@ -7,12 +7,13 @@ import { logged } from "./log";
 import type { AlrData, AlrJob, AlrJobInfo } from "./alr";
 
 const Operation = { start: 20, list: 21, read: 22, wait: 23, send: 24, stop: 25 } as const;
-const Tag = { number: 1, state: 2, code: 3, seconds: 4, command: 5, name: 6, id: 7, own: 8, position: 9 } as const;
+const Tag = { number: 1, state: 2, code: 3, seconds: 4, command: 5, name: 6, id: 7, own: 8, position: 9, notPossible: 11 } as const;
 const Channel = { record: 0, stdout: 1, stderr: 2, gap: 3 } as const;
 const states = ["unknown", "runs", "ended", "stopped", "lost"] as const;
 const MAX_WAIT_SECONDS = 4_000_000;
 
-type JobRecord = AlrJobInfo & { position: number };
+/** notPossible: 0, or why a command cannot become a Job now. */
+type JobRecord = AlrJobInfo & { position: number; notPossible: number };
 
 export function readRecord(data: Uint8Array): JobRecord {
   const bytes = Buffer.from(data);
@@ -31,11 +32,11 @@ export function readRecord(data: Uint8Array): JobRecord {
   return {
     number: number(Tag.number), state, exitCode: state === "ended" || state === "stopped" ? number(Tag.code) : null,
     seconds: number(Tag.seconds), command: text(Tag.command), controller: text(Tag.name), own: number(Tag.own) === 1,
-    position: number(Tag.position),
+    position: number(Tag.position), notPossible: number(Tag.notPossible),
   };
 }
 
-const infoOf = ({ position: _, ...info }: JobRecord): AlrJobInfo => info;
+const infoOf = ({ position: _, notPossible: __, ...info }: JobRecord): AlrJobInfo => info;
 
 export function makeJobs(target: string) {
   const run = (site: string, command: string, options: Omit<Request, "target">, code?: (code: number) => number) =>

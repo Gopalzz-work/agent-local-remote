@@ -12,6 +12,9 @@
  * POSITION of enum alr_job_tag (common/job.h). A read of the Job at this position gives all output that did not come
  * here.
  *
+ * If the command cannot become a Job now, a record on channel 0 has only the field NOT_POSSIBLE. It comes one time for
+ * each reason.
+ *
  * After ALR_STATUS_OK, the code of the result is the exit code of the command. A command that a Linux
  * signal stopped has 128 + the number of the signal. */
 

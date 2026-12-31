@@ -195,9 +195,28 @@ test("with 32 Jobs a command continues, and it becomes a Job when there is a pla
   expect(child.exitCode).toBeNull();
   await job("stop", numbers[0]!);
   const err = await new Response(child.stderr).text();
-  expect(err).toContain("It is now Job ");
+  expect(err).toStartWith("note: The command runs longer than its limit, but it cannot become a Job, because too many Jobs run on the Target. " +
+    "It stops if alr or the connection stops. It becomes a Job when another Job ends.\nerror: The command still runs after 1 s. It is now Job ");
   expect(await child.exited).toBe(255);
 }, 120_000);
+
+test("a command that gets input all the time does not become a Job, and alr says it one time", async () => {
+  const child = rig.open("run", rig.address, "--limit", "1", "--stdin", "--exec", ...helper, "copy");
+  const sends = setInterval(() => {
+    child.stdin.write("x");
+    void child.stdin.flush();
+  }, 500);
+  await Bun.sleep(9000);
+  expect(child.exitCode).toBeNull();
+  clearInterval(sends);
+  child.stdin.end();
+  const err = await new Response(child.stderr).text();
+  await child.exited;
+  expect(err).toStartWith("note: The command runs longer than its limit, but it cannot become a Job, because its input continues. " +
+    "It stops if alr or the connection stops. It becomes a Job when its input ends or stops for 5 s.\n");
+  // After the end of the input, the command ends, or it becomes a Job first.
+  expect(err.match(/note: The command runs longer/g)).toHaveLength(1);
+}, 60_000);
 
 test("the JSON output has the Job and the position", async () => {
   const result = JSON.parse((await rig.alr("--json", "run", rig.address, "--limit", "1", "--exec", ...helper, "tree", "0")).out);

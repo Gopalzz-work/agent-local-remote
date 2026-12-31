@@ -1,3 +1,4 @@
+#include <assert.h>
 #include <inttypes.h>
 #include <stdio.h>
 
@@ -29,13 +30,14 @@ static const char usage[] =
     "\n"
     "A command that runs longer than its limit is not stopped. It becomes a Job, and alr ends with an\n"
     "error that has the number of the Job and the command that reads the next output. See \"alr job\".\n"
+    "If it cannot become one now, because 32 Jobs run or its input continues, a note on stderr says it.\n"
     "\n"
     "The exit code is the exit code of the command. 255 is an error of alr. If the command itself\n"
     "returns 255 or a larger number, the last line on stderr starts with\n"
     "\"note: The command returned\". Options for all commands, such as --json, go before \"run\".";
 
 /* Space for the command that reads the next output. */
-enum { NEXT_BYTES = 128 };
+enum { NEXT_BYTES = 128, NOTE_BYTES = 320 };
 
 /* The transfer between the remote command and this program. */
 struct transfer {
@@ -43,6 +45,7 @@ struct transfer {
     struct alr_io *input; /* NULL: no more input. */
     bool end_sent;
     bool output_failed;
+    bool line_open; /* The last output did not end with a line end. */
     bool has_position;
     uint64_t position; /* In the output of the Job, if the command became one. */
     size_t size; /* Input that waits for the network. */
@@ -71,7 +74,28 @@ static bool send_input(struct transfer *transfer)
     return false;
 }
 
-/* The record comes only if the command became a Job. */
+static void print(struct transfer *transfer, enum alr_output_channel channel, const uint8_t *data, size_t size)
+{
+    transfer->output_failed = !alr_output_write(channel, data, size) || transfer->output_failed;
+    transfer->line_open = data[size - 1] != '\n';
+}
+
+/* The person or the agent must know that a lost connection stops the command. */
+static void print_refusal(struct transfer *transfer, uint64_t reason)
+{
+    char text[NOTE_BYTES];
+    const bool input = reason == ALR_JOB_HAS_INPUT;
+    const int length = snprintf(
+        text, sizeof text,
+        "%snote: The command runs longer than its limit, but it cannot become a Job, because %s. It stops if alr or the "
+        "connection stops. It becomes a Job when %s.\n",
+        transfer->line_open ? "\n" : "", input ? "its input continues" : "too many Jobs run on the Target",
+        input ? "its input ends or stops for 5 s" : "another Job ends");
+    assert(length > 0 && (size_t)length < sizeof text);
+    print(transfer, ALR_OUTPUT_STDERR, (const uint8_t *)text, (size_t)length);
+}
+
+/* The record comes if the command became a Job, or if it cannot become one. */
 static void read_record(struct transfer *transfer, const struct alr_chunk *chunk)
 {
     struct alr_field field;
@@ -80,6 +104,8 @@ static void read_record(struct transfer *transfer, const struct alr_chunk *chunk
         if (field.tag == ALR_JOB_POSITION) {
             transfer->position = alr_field_number(&field);
             transfer->has_position = true;
+        } else if (field.tag == ALR_JOB_NOT_POSSIBLE) {
+            print_refusal(transfer, alr_field_number(&field));
         }
     }
 }
@@ -97,7 +123,7 @@ static bool print_output(struct transfer *transfer)
     }
     const enum alr_output_channel channel =
         chunk.channel == ALR_RUN_STDERR ? ALR_OUTPUT_STDERR : ALR_OUTPUT_STDOUT;
-    transfer->output_failed = !alr_output_write(channel, chunk.data, chunk.size);
+    print(transfer, channel, chunk.data, chunk.size);
     alr_stream_consume(transfer->stream, chunk.size);
     return true;
 }

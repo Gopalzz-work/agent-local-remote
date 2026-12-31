@@ -89,6 +89,18 @@ test("a command that runs longer than its limit becomes a Job, and the error has
   expect(wrong.err).toContain("The limit is a number of seconds from 1 to 4000000.");
 });
 
+test("a Script says it if a command cannot become a Job", async () => {
+  const waits = windows ? ["findstr", ["x"]] : ["cat", []];
+  const result = await script(`
+    const all = [];
+    for (let i = 0; i < 4; i++) all.push(...await Promise.all(Array.from({ length: 8 }, () => exec(${JSON.stringify(waits[0])}, ${JSON.stringify(waits[1])}).job())));
+    try { console.log(await exec(${JSON.stringify(bun)}, ["-e", "await Bun.sleep(3000); console.log('end')"]).limit(1).text()); }
+    finally { await Promise.all(all.map((one) => one.stop())); }`);
+  expect(result).toMatchObject({ code: 0, out: "end\n\n" });
+  expect(result.err).toBe("note: The command runs longer than its limit, but it cannot become a Job, because too many Jobs run on the Target. " +
+    "It stops if alr or the connection stops. It becomes a Job when another Job ends.\n");
+}, 120_000);
+
 test("a value in quotes stays in them", async () => {
   folder();
   const constants = { bun, file: echo(), nasty: nasty.filter((one) => !one.includes('"') || !windows) };

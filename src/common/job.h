@@ -53,7 +53,17 @@ enum alr_job_tag {
     /* Only after READ: the position for the next READ. */
     ALR_JOB_POSITION = 9,
     /* 1: the Target could not save all output, for example because its disk was full. */
-    ALR_JOB_OUTPUT_FAILED = 10
+    ALR_JOB_OUTPUT_FAILED = 10,
+    /* Only in a record of RUN with no other field: enum alr_job_refusal. The command passed its limit, and it stays a
+     * normal command until the reason ends. */
+    ALR_JOB_NOT_POSSIBLE = 11
+};
+
+enum alr_job_refusal {
+    /* ALR_MAX_JOBS_PER_TARGET Jobs run. */
+    ALR_JOB_NO_PLACE = 1,
+    /* The Controller still sends input. */
+    ALR_JOB_HAS_INPUT = 2
 };
 
 #endif

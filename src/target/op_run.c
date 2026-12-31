@@ -22,6 +22,7 @@ struct run {
     bool runs;
     bool input_ended;
     bool kept; /* The Target Tool asked for the change to a Job. */
+    bool told[ALR_JOB_HAS_INPUT + 1]; /* The Controller knows this reason. See enum alr_job_refusal. */
     uint32_t limit_seconds;
     uint64_t change_time;
     uint64_t input_time; /* The last time that input came. */
@@ -135,12 +136,34 @@ static bool finish_as_job(struct alr_request *request, const struct run *run)
     return true;
 }
 
+/* Tells the Controller why the command does not become a Job. */
+static void tell(struct alr_stream *stream, struct run *run, enum alr_job_refusal reason)
+{
+    uint8_t bytes[RECORD_BYTES];
+    struct alr_fields record = {.data = bytes, .size = sizeof bytes};
+    if (!run->told[reason]) {
+        alr_fields_put_number(&record, ALR_JOB_NOT_POSSIBLE, (uint64_t)reason);
+        assert(!record.full);
+        /* Without space, the next step tries it again. */
+        run->told[reason] = alr_stream_send(stream, ALR_JOB_RECORD, record.data, record.used) > 0;
+    }
+}
+
 /* Input that is on the way would be lost at the change, so the change waits for it. */
-static void change_to_job(struct run *run, uint64_t now)
+static void change_to_job(struct alr_stream *stream, struct run *run, uint64_t now)
 {
     const bool quiet = run->input_ended || now >= run->input_time + ALR_INPUT_QUIET_MS;
-    if (!run->kept && now >= run->change_time && quiet) {
+    if (run->kept || now < run->change_time) {
+        return;
+    }
+    if (quiet) {
         run->kept = alr_command_keep(run->command); /* Without a place, the next step tries it again. */
+        if (!run->kept) {
+            tell(stream, run, ALR_JOB_NO_PLACE);
+        }
+    } else if (now >= run->change_time + ALR_INPUT_QUIET_MS) {
+        /* Usually the input ends before this, and a message has no use. */
+        tell(stream, run, ALR_JOB_HAS_INPUT);
     }
 }
 
@@ -172,7 +195,7 @@ bool alr_run_step(struct alr_request *request)
     struct alr_stream *stream = alr_command_stream(run->command);
     bool moved = !alr_command_keeps(run->command) && move_input(request->stream, stream, run, now);
     moved = move_output(stream, request->stream) || moved;
-    change_to_job(run, now);
+    change_to_job(request->stream, run, now);
     return moved;
 }
 

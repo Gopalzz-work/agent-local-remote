@@ -33,8 +33,16 @@ export type Host = {
   shell: () => Promise<ShellKind>;
   startJob: (fields: Uint8Array) => Promise<AlrJob>;
   job: (number: number) => AlrJob;
-  readRecord: (data: Uint8Array) => { number: number; position: number };
+  readRecord: (data: Uint8Array) => { number: number; position: number; notPossible: number };
 };
+
+/** The same text as in src/cli/cmd_run.c. The reasons are in src/common/job.h. */
+const HAS_INPUT = 2;
+const refusal = (reason: number) =>
+  "note: The command runs longer than its limit, but it cannot become a Job, because "
+  + (reason === HAS_INPUT ? "its input continues" : "too many Jobs run on the Target")
+  + ". It stops if alr or the connection stops. It becomes a Job when "
+  + (reason === HAS_INPUT ? "its input ends or stops for 5 s" : "another Job ends") + ".\n";
 
 /** The command did not end in its limit. It continues as a Job. */
 export class LongCommandError extends AlrError implements AlrLongCommandError {
@@ -199,7 +207,12 @@ export class Command implements AlrCommand {
         operation: RUN, target: this.#host.name, arguments: Buffer.concat(fields),
         ...(input === undefined ? {} : { input: chunksOf(input) }),
         onData: (channel, data) => {
-          if (channel === RECORD) return void (became = this.#host.readRecord(data));
+          if (channel === RECORD) {
+            const record = this.#host.readRecord(data);
+            if (record.notPossible > 0) process.stderr.write(refusal(record.notPossible));
+            else became = record;
+            return;
+          }
           const isError = channel === STDERR;
           parts[isError ? 1 : 0].push(Buffer.from(data));
           if (!this.#quiet) (isError ? process.stderr : process.stdout).write(data);

@@ -48,7 +48,8 @@ export interface AlrCommand extends Promise<AlrShellOutput> {
   stdin(data: AlrData): this;
   /**
    * A command that runs longer is not stopped. It becomes a Job, and "await" throws a LongCommandError. The default
-   * is 120 seconds. For work that is always long, use job().
+   * is 120 seconds. For work that is always long, use job(). If it cannot become a Job now, because 32 Jobs run or
+   * its input continues, a note on stderr says it, and the command continues until the Script ends.
    */
   limit(seconds: number): this;
   /** Do not print the output. */
