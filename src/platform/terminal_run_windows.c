@@ -112,12 +112,10 @@ static HANDLE start(const wchar_t *path, wchar_t *line, HANDLE streams[STREAMS],
     if (!InitializeProcThreadAttributeList(attributes, 1, 0, &size)) {
         return NULL;
     }
-    /* In a test, a question must fail and not wait in a console that nobody sees. */
-    const DWORD flags = CREATE_SUSPENDED | EXTENDED_STARTUPINFO_PRESENT | (is_test() ? DETACHED_PROCESS : 0U);
     bool started = UpdateProcThreadAttribute(attributes, 0, PROC_THREAD_ATTRIBUTE_HANDLE_LIST, (void *)streams,
                                              STREAMS * sizeof streams[0], NULL, NULL) &&
-                   CreateProcessW(path, line, NULL, NULL, TRUE, flags, NULL, NULL,
-                                  &info.StartupInfo, &process);
+                   CreateProcessW(path, line, NULL, NULL, TRUE, CREATE_SUSPENDED | EXTENDED_STARTUPINFO_PRESENT,
+                                  NULL, NULL, &info.StartupInfo, &process);
     DeleteProcThreadAttributeList(attributes);
     if (!started) {
         return NULL;

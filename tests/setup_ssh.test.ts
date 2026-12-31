@@ -147,15 +147,14 @@ test("a PC with no SSH server gives a clear message", async () => {
 
 const only = test.if(active);
 
-only("a login that fails gives a clear message, and a person must accept a new host key", async () => {
-  // No terminal can ask the person here, so ssh must stop.
-  const unknown = await agent("setup", `${PERSON}@${HOST}`, ...ssh());
-  expect(unknown.err).toContain("SSH cannot connect or log in to sam@127.0.0.1. The last message of ssh: Host key verification failed.");
-  expect(existsSync(knownHosts)).toBeFalse();
-  // Also a configuration that accepts each key cannot change this.
-  writeConfig(["StrictHostKeyChecking no"]);
-  expect((await agent("setup", `${PERSON}@${HOST}`, ...ssh())).err).toContain("Host key verification failed.");
-  expect(existsSync(knownHosts)).toBeFalse();
+only("a person must accept a new host key, also if the configuration accepts each key", async () => {
+  for (const setting of [[], ["StrictHostKeyChecking no"]]) {
+    writeConfig(setting);
+    const result = await person([`${PERSON}@${HOST}`, ...ssh()], [["(yes/no/[fingerprint])?", "no"]]);
+    expect(result).toMatchObject({ code: 255, unanswered: [] });
+    expect(result.screen).toContain("Host key verification failed.");
+    expect(existsSync(knownHosts)).toBeFalse();
+  }
   writeConfig([]);
 }, 300_000);
 
