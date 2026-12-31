@@ -355,7 +355,7 @@ static bool create(struct alr_process *process, wchar_t *line, wchar_t *environm
                    HANDLE *handles)
 {
     static _Alignas(16) BYTE memory[ATTRIBUTE_BYTES];
-    const LPPROC_THREAD_ATTRIBUTE_LIST list = (LPPROC_THREAD_ATTRIBUTE_LIST)(void *)memory;
+    LPPROC_THREAD_ATTRIBUTE_LIST list = (LPPROC_THREAD_ATTRIBUTE_LIST)(void *)memory;
     SIZE_T size = sizeof memory;
     STARTUPINFOEXW start = {.StartupInfo = {.cb = sizeof start,
                                             .dwFlags = STARTF_USESTDHANDLES,
@@ -369,9 +369,9 @@ static bool create(struct alr_process *process, wchar_t *line, wchar_t *environm
     }
     const DWORD flags = CREATE_NO_WINDOW | CREATE_UNICODE_ENVIRONMENT | EXTENDED_STARTUPINFO_PRESENT;
     const bool good =
-        UpdateProcThreadAttribute(list, 0, PROC_THREAD_ATTRIBUTE_HANDLE_LIST, handles,
+        UpdateProcThreadAttribute(list, 0, PROC_THREAD_ATTRIBUTE_HANDLE_LIST, (void *)handles,
                                   HANDLES * sizeof handles[0], NULL, NULL) != 0 &&
-        UpdateProcThreadAttribute(list, 0, PROC_THREAD_ATTRIBUTE_JOB_LIST, &process->job,
+        UpdateProcThreadAttribute(list, 0, PROC_THREAD_ATTRIBUTE_JOB_LIST, (void *)&process->job,
                                   sizeof process->job, NULL, NULL) != 0 &&
         CreateProcessW(NULL, line, NULL, NULL, TRUE, flags, environment, folder, &start.StartupInfo,
                        &created) != 0;

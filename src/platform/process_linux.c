@@ -177,7 +177,7 @@ static bool restore_signals(void)
 {
     sigset_t none;
     return signal(SIGPIPE, SIG_DFL) != SIG_ERR && signal(SIGCHLD, SIG_DFL) != SIG_ERR &&
-           sigemptyset(&none) == 0 && sigprocmask(SIG_SETMASK, &none, NULL) == 0;
+           sigemptyset(&none) == 0 && pthread_sigmask(SIG_SETMASK, &none, NULL) == 0;
 }
 
 static void run_shell(const char *shell, const char *command)
@@ -246,13 +246,12 @@ static bool prepare(void)
         /* A write to a command that ended must give an error, and must not stop this program. */
         ready = signal(SIGPIPE, SIG_IGN) != SIG_ERR && sigaction(SIGCHLD, &action, NULL) == 0 &&
                 sigemptyset(&child) == 0 && sigaddset(&child, SIGCHLD) == 0 &&
-                sigprocmask(SIG_BLOCK, &child, NULL) == 0;
+                pthread_sigmask(SIG_BLOCK, &child, NULL) == 0;
     }
     return ready;
 }
 
-/* Frees the processes that ended after alr_process_close. */
-static void collect(void)
+void alr_linux_collect(void)
 {
     for (size_t i = 0; i < ALR_MAX_REQUESTS; i++) {
         if (processes[i].used && processes[i].closed && waitpid(processes[i].pid, NULL, WNOHANG) != 0) {
@@ -356,7 +355,7 @@ struct alr_process *alr_process_start(const struct alr_process_options *options)
 {
     assert(options != NULL && options->environment != NULL);
     assert(options->command != NULL || (options->arguments != NULL && options->arguments[0] != NULL));
-    collect();
+    alr_linux_collect();
     struct alr_process *process = new_process();
     if (process == NULL) {
         return NULL;
@@ -521,11 +520,11 @@ void alr_process_close(struct alr_process *process)
     }
     process->closed = true;
     process->used = process->pid != 0;
-    collect();
+    alr_linux_collect();
 }
 
 bool alr_process_launcher(int *code)
 {
-    (void)code; /* Linux needs no process between the Target Tool and the command. */
+    *code = 0; /* Linux needs no process between the Target Tool and the command. */
     return false;
 }

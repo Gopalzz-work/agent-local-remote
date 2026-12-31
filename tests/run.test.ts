@@ -3,6 +3,7 @@ import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, realpathSync, symlinkSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
+import { Client, hello, open, result, Type } from "./broker_client";
 import { Gate, Rig } from "./rig";
 
 const windows = process.platform === "win32";
@@ -306,4 +307,25 @@ test("a command that is too long gives a clear error", async () => {
   expect(await shell("#" + "x".repeat(20_000))).toEqual({
     code: 255, out: "", err: "error: The command is too long. Send a long script with --stdin.\n",
   });
+});
+
+test("the Target Tool refuses fields that are wrong", async () => {
+  await rig.alr("ping", rig.address);
+  const field = (tag: number, text: string, size = text.length) => [tag, size >> 8, size & 0xff, ...new TextEncoder().encode(text)];
+  const wrong = [
+    [], [1], [1, 0], field(1, "echo", 5), field(1, "echo", 0xffff), field(99, "x"), [...field(1, "echo"), ...field(99, "x")],
+    field(1, "a\0b"), [...field(1, "echo"), ...field(1, "echo")], [...field(1, "echo"), ...field(2, "echo")],
+    [...field(2, "echo"), ...field(3, "sh")], field(3, "sh"), [...field(1, "echo"), ...field(5, "NAME")],
+    [...field(1, "echo"), ...field(5, "=x")], [...field(1, "echo"), ...field(4, "")],
+    Array.from({ length: 300 }, () => field(2, "x")).flat(),
+  ];
+  const client = await Client.connect(rig.endpoint);
+  client.send(hello());
+  for (const [index, bytes] of wrong.entries()) {
+    client.send(open(index + 1, 10, rig.address, new Uint8Array(bytes)));
+    const answer = await client.next((packet) => packet.type === Type.result);
+    expect(result(answer!)).toEqual({ status: 2, code: 0, text: "The arguments of the request are wrong." });
+  }
+  client.close();
+  expect((await shell("exit 3")).code).toBe(3);
 });

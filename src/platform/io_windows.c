@@ -420,18 +420,16 @@ struct alr_io *alr_windows_pipe(bool to_other, HANDLE *other)
         close_stream(io);
         return NULL;
     }
-    io->pipe = CreateNamedPipeW(wide,
-                                (to_other ? PIPE_ACCESS_OUTBOUND : PIPE_ACCESS_INBOUND) |
-                                    FILE_FLAG_OVERLAPPED | FILE_FLAG_FIRST_PIPE_INSTANCE,
+    const DWORD direction = to_other ? PIPE_ACCESS_OUTBOUND : PIPE_ACCESS_INBOUND;
+    io->pipe = CreateNamedPipeW(wide, direction | FILE_FLAG_OVERLAPPED | FILE_FLAG_FIRST_PIPE_INSTANCE,
                                 PIPE_TYPE_BYTE | PIPE_READMODE_BYTE | PIPE_WAIT | PIPE_REJECT_REMOTE_CLIENTS,
                                 1, ALR_IO_BUFFER_BYTES, ALR_IO_BUFFER_BYTES, 0, &attributes);
     (void)LocalFree(attributes.lpSecurityDescriptor); /* It fails only for a wrong pointer. */
     if (io->pipe != INVALID_HANDLE_VALUE) {
         /* The same rights as an end of CreatePipe. Some programs read or change the pipe mode. */
-        *other = CreateFileW(wide,
-                             to_other ? GENERIC_READ | FILE_WRITE_ATTRIBUTES
-                                      : GENERIC_WRITE | FILE_READ_ATTRIBUTES,
-                             0, &inherit, OPEN_EXISTING, 0, NULL);
+        const DWORD rights = to_other ? (DWORD)GENERIC_READ | (DWORD)FILE_WRITE_ATTRIBUTES
+                                      : (DWORD)GENERIC_WRITE | (DWORD)FILE_READ_ATTRIBUTES;
+        *other = CreateFileW(wide, rights, 0, &inherit, OPEN_EXISTING, 0, NULL);
     }
     if (*other == INVALID_HANDLE_VALUE || CreateIoCompletionPort(io->pipe, completions, 0, 0) == NULL) {
         if (*other != INVALID_HANDLE_VALUE) {
@@ -454,8 +452,8 @@ void alr_windows_wake(void)
 static DWORD WINAPI copy_stdin(void *parameter)
 {
     static uint8_t data[ALR_IO_BUFFER_BYTES];
-    const HANDLE to = parameter;
-    const HANDLE from = GetStdHandle(STD_INPUT_HANDLE);
+    HANDLE to = parameter;
+    HANDLE from = GetStdHandle(STD_INPUT_HANDLE);
     const bool pipe = GetFileType(from) == FILE_TYPE_PIPE;
     DWORD size = 0;
     DWORD written = 0;
@@ -471,7 +469,7 @@ static DWORD WINAPI copy_stdin(void *parameter)
 
 struct alr_io *alr_io_open_stdin(void)
 {
-    const HANDLE from = GetStdHandle(STD_INPUT_HANDLE);
+    HANDLE from = GetStdHandle(STD_INPUT_HANDLE);
     HANDLE to = INVALID_HANDLE_VALUE;
     if (from == NULL || from == INVALID_HANDLE_VALUE) {
         return NULL;
@@ -480,7 +478,7 @@ struct alr_io *alr_io_open_stdin(void)
     if (io == NULL) {
         return NULL;
     }
-    const HANDLE thread = CreateThread(NULL, 0, copy_stdin, to, 0, NULL);
+    HANDLE thread = CreateThread(NULL, 0, copy_stdin, to, 0, NULL);
     if (thread == NULL) {
         (void)CloseHandle(to); /* It was never in use. */
         close_stream(io);

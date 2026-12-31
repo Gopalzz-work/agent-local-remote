@@ -361,7 +361,9 @@ void alr_io_wait(uint32_t timeout_ms)
     /* process_linux.c blocks SIGCHLD at all other times. So the end of a process is never missed: it
      * waits for this call and ends it. */
     sigset_t mask;
-    const bool known = sigprocmask(SIG_SETMASK, NULL, &mask) == 0 && sigdelset(&mask, SIGCHLD) == 0;
+    const bool known = pthread_sigmask(SIG_SETMASK, NULL, &mask) == 0 && sigdelset(&mask, SIGCHLD) == 0;
     /* After an error the event loop tries each stream again, and that call reports the problem. */
-    (void)ppoll(polled, count, &limit, known ? &mask : NULL);
+    if (ppoll(polled, count, &limit, known ? &mask : NULL) == -1 && errno == EINTR) {
+        alr_linux_collect();
+    }
 }

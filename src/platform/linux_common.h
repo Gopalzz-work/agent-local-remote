@@ -11,4 +11,8 @@
  * are in use. A descriptor that can block must be for reading only. */
 struct alr_io *alr_linux_stream(int descriptor);
 
+/* process_linux.c: frees the closed processes that ended. alr_io_wait calls it after SIGCHLD, so that no
+ * ended process stays in the process list. */
+void alr_linux_collect(void);
+
 #endif
