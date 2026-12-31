@@ -17,6 +17,10 @@ struct command {
 };
 
 static const struct command commands[] = {
+    {"compression", alr_command_compression, true,
+     "alr compression <target> [on|off]\n"
+     "       packets to and from the Target are compressed if this makes them smaller. The setting is for\n"
+     "       all Controllers. It applies to new connections"},
     {"connect", alr_command_connect, true, "alr connect <target>"},
     {"controllers", alr_command_controllers, true, "alr controllers <target> [--remove <name or id>]"},
     {"delete", alr_command_delete, true, "alr delete <target> <path> [--folder]"},

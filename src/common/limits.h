@@ -74,6 +74,8 @@
 
 /* Packets. A smaller packet is not compressed. */
 #define ALR_MIN_COMPRESS_BYTES 512U
+/* After data that does not compress well, at most this number of packets of the stream is not tried. */
+#define ALR_MAX_COMPRESS_SKIP 16U
 /* The largest content of one packet. Large data moves in blocks of this size. */
 #define ALR_BLOCK_BYTES 16384U
 /* Bytes that one side can send on one stream before the other side reads them. */
