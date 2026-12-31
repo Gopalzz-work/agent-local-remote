@@ -103,8 +103,8 @@ int alr_command_kit(const struct alr_arguments *arguments)
     (void)snprintf(text, sizeof text,
                    "The Setup Kit is in %s\n"
                    "Take the folder to the new Target. A person runs one of these commands in it, one time:\n"
-                   "  Windows: powershell -ExecutionPolicy Bypass -File setup.ps1\n"
-                   "  Linux:   sudo sh setup.sh\n",
+                   "  Windows, in PowerShell as administrator: powershell -ExecutionPolicy Bypass -File setup.ps1\n"
+                   "  Linux: sudo sh setup.sh\n",
                    kit);
     return alr_output_text(text);
 }
