@@ -54,7 +54,7 @@ static enum alr_file_status copy(const char *source, const char *kit, const stru
 /* False if stderr cannot be used. */
 static bool tell_missing(const char *name)
 {
-    char text[ALR_MAX_ADDRESS_BYTES];
+    char text[ALR_MAX_RESULT_TEXT_BYTES];
     (void)snprintf(text, sizeof text, "note: The Setup Kit has no %s.\n", name); /* It always fits. */
     return alr_output_write(ALR_OUTPUT_STDERR, (const uint8_t *)text, strlen(text));
 }
