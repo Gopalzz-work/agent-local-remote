@@ -153,6 +153,14 @@ test("input reaches the Job with no change, and --end closes it", async () => {
   expect(await job("send", number, "x")).toEqual({ code: 255, out: "", err: "error: The Job is over.\n" });
 });
 
+test("a Job can end with the last byte of its input", async () => {
+  for (let i = 0; i < 20; i++) {
+    const number = await start(...(windows ? ["--shell", "cmd", "set /p x= & exit 5"] : ["read -r x; exit 5"]));
+    expect(await job("send", number, "x")).toEqual({ code: 0, out: "", err: "" });
+    expect((await job("wait", number)).code).toBe(5);
+  }
+});
+
 // The Job continues
 
 const steps = windows

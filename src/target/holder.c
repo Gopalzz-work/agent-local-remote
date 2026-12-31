@@ -212,11 +212,11 @@ static bool step_input(struct work *work)
     size_t done = 0;
     struct alr_io *io =
         holder.started && !holder.ended ? alr_process_io(holder.process, ALR_PROCESS_STDIN) : NULL;
-    if (io == NULL) {
-        finish(work, ALR_STATUS_FAILED, 0, "The input of the Job is closed.");
-        return true;
-    }
     if (alr_stream_peek(work->stream, &chunk)) {
+        if (io == NULL) {
+            finish(work, ALR_STATUS_FAILED, 0, "The Job does not read more input.");
+            return true;
+        }
         if (alr_io_write(io, chunk.data, chunk.size, &done) == ALR_IO_CLOSED) {
             alr_process_close_io(holder.process, ALR_PROCESS_STDIN);
             return true; /* The next step reports it. */
@@ -224,7 +224,8 @@ static bool step_input(struct work *work)
         alr_stream_consume(work->stream, done);
         return done > 0;
     }
-    if (!alr_stream_ended(work->stream) || alr_io_flush(io) == ALR_IO_WAIT) {
+    /* The command can end when it has the last byte, before this process has the end of the stream. */
+    if (!alr_stream_ended(work->stream) || (io != NULL && alr_io_flush(io) == ALR_IO_WAIT)) {
         return false;
     }
     if (work->close_input) {
