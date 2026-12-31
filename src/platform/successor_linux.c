@@ -25,7 +25,7 @@ static _Noreturn void run(const char *program, const char *const *arguments, pid
     const int input = open("/dev/null", O_RDONLY | O_CLOEXEC);
     if (prctl(PR_SET_PDEATHSIG, SIGKILL) == 0 && getppid() == parent && input != -1 &&
         dup2(input, STDIN_FILENO) != -1 && dup2(output, STDOUT_FILENO) != -1 && signal(SIGPIPE, SIG_DFL) != SIG_ERR &&
-        signal(SIGCHLD, SIG_DFL) != SIG_ERR && sigemptyset(&none) == 0 && sigprocmask(SIG_SETMASK, &none, NULL) == 0 &&
+        signal(SIGCHLD, SIG_DFL) != SIG_ERR && sigemptyset(&none) == 0 && pthread_sigmask(SIG_SETMASK, &none, NULL) == 0 &&
         syscall(SYS_close_range, STDERR_FILENO + 1, ~0U, 0U) == 0) { /* musl has no function for it. */
         (void)execv(program, (char *const *)values); /* It returns only after an error. */
     }
