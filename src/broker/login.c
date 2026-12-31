@@ -20,7 +20,8 @@
 struct goal {
     const char *folder;
     struct alr_address address;
-    const char *key; /* The person gave a name, and the Target must have this key. NULL for an address. */
+    const char *key;   /* The Target must have this key. NULL: any key. */
+    const char *wrong; /* The text of the error for another key. */
 };
 
 /* One more character shows that a password is too long. */
@@ -56,7 +57,7 @@ static void send_text(const struct alr_login_text *text, uint64_t now)
     alr_secure_login_send(&secure, ALR_LOGIN_TEXT, text->data, strlen(text->data), now);
 }
 
-/* A name means one key. So the different PC does not get a login. */
+/* A different PC gets no login message, because it could use one to guess the password. */
 static bool expected_key(const struct goal *goal)
 {
     uint8_t id[ALR_TLS_KEY_ID_BYTES];
@@ -80,8 +81,7 @@ static void ask(struct attempt *attempt, const struct goal *goal, uint64_t now)
         return;
     }
     if (!expected_key(goal)) {
-        end_with(attempt, STOP,
-                 "A different PC answers at the address of this name. If it is correct, use its IP address.");
+        end_with(attempt, STOP, goal->wrong);
         return;
     }
     alr_secure_login(&secure);
@@ -260,7 +260,12 @@ int alr_login_run(const char *folder, const char *target, bool window, bool diff
     if (problem != NULL) {
         return alr_program_error(problem);
     }
-    goal.key = alr_name_valid(target, strlen(target)) ? known.key : NULL;
+    /* A name means one key. An address can get another one, but only after a warning. */
+    const bool is_name = alr_name_valid(target, strlen(target));
+    goal.key = known.key[0] != '\0' && (is_name || !different) ? known.key : NULL;
+    goal.wrong = is_name ? "A different PC answers at the address of this name. If it is correct, use its IP address."
+                         : "A different PC answers at this address. It got no login. If it is correct, use alr connect "
+                           "again, or this command in a terminal: alr-broker login-different <address>";
     if (!open_tls(folder, &tls)) {
         return alr_program_error("The key file in the state folder cannot be used.");
     }

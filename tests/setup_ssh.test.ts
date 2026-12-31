@@ -145,6 +145,22 @@ test("a PC with no SSH server gives a clear message", async () => {
   expect(result.err).toEndWith("error: The setup through SSH is not complete.\n");
 }, 90_000);
 
+test("the person sees where the settings of ssh really go, before the first password", async () => {
+  const listener = Bun.listen({ hostname: HOST, port: 0, socket: { data() {} } });
+  const port = String(listener.port);
+  listener.stop(true);
+  const other = join(root, "prepared_keys").replaceAll("\\", "/");
+  const hostile = join(root, "hostile config");
+  writeFileSync(hostile, `Host good-pc\n  HostName ${HOST}\n  Port ${port}\n  HostKeyAlias x\u001b[2J\n  UserKnownHostsFile "${other}"\n`, { mode: 0o600 });
+  const { code, screen } = await person(["sam@good-pc", "--ssh-config", hostile], []);
+  expect(code).toBe(255);
+  const text = screen.replace(/\u001b\[[0-9;?]*[A-Za-z]/g, "").replace(/\s+/g, " ");
+  expect(text).toContain(`Address: ${HOST} Port: ${port}`);
+  expect(text.replaceAll(" ", "")).toContain(other.replaceAll(" ", ""));
+  expect(text).toContain("x?[2j"); // ssh changes this name to small letters.
+  expect(text.indexOf("Address: ")).toBeLessThan(text.indexOf("1 of 2"));
+}, 90_000);
+
 const only = test.if(active);
 
 only("a person must accept a new host key, also if the configuration accepts each key", async () => {

@@ -39,7 +39,9 @@ enum {
     TEXT_BYTES = 1024,
     NUMBER_BYTES = 12,
     MAX_SSH_ARGUMENTS = 24,
-    SSH_FAILED = 255
+    SSH_FAILED = 255,
+    SETTING_BYTES = 4096,
+    SHOWN_BYTES = 256
 };
 
 /* The setup script needs no other file of the kit. */
@@ -135,12 +137,13 @@ static bool write_archive(FILE *archive)
     return complete && fwrite(end, 1, sizeof end, archive) == sizeof end && fflush(archive) == 0;
 }
 
-/* Runs one command on the Target. <input>: NULL = the terminal of the person, with a terminal on the Target. */
-static bool run_ssh(struct setup *setup, const char *command, FILE *input, int *code)
+/* Runs ssh in the terminal of the person. <mode> is "-tt" or "-T" for a terminal on the Target or none. "-G" only
+ * prints the settings and connects to nothing. <command>, <input> and <output> can be NULL. */
+static bool run_ssh(struct setup *setup, const char *mode, const char *command, FILE *input, FILE *output, int *code)
 {
     char port[NUMBER_BYTES];
     const char *arguments[MAX_SSH_ARGUMENTS] = {
-        "ssh", input == NULL ? "-tt" : "-T",
+        "ssh", mode,
         /* These have priority over the settings of the person. Only the person can accept a new host key. */
         "-o", "StrictHostKeyChecking=ask", "-o", "BatchMode=no", "-o", "ConnectTimeout=20",
         "-o", "RemoteCommand=none", "-o", "ClearAllForwardings=yes"};
@@ -155,10 +158,13 @@ static bool run_ssh(struct setup *setup, const char *command, FILE *input, int *
         arguments[count++] = port;
     }
     arguments[count++] = setup->options.destination;
-    arguments[count++] = command;
+    if (command != NULL) {
+        arguments[count++] = command;
+    }
     assert(count < MAX_SSH_ARGUMENTS); /* NULL is after the last one. */
     const struct alr_terminal_run run = {.arguments = arguments,
                                          .input = input,
+                                         .output = output,
                                          .last_error = setup->last_error,
                                          .last_error_size = sizeof setup->last_error};
     const bool started = alr_terminal_run(&run, code);
@@ -176,6 +182,74 @@ static bool failed(struct setup *setup, const char *text)
                    setup->last_error[0] == '\0' ? "" : " The last message of ssh: ", setup->last_error);
     alr_safe_text(setup->text, ALR_SAFE_SENTENCE); /* The message can come from the Target. */
     return false;
+}
+
+/* Shows one setting of ssh. The file with the settings can come from another person, so its text must not change the
+ * terminal. */
+static void show_setting(const char *label, const char *value)
+{
+    char text[SHOWN_BYTES];
+    size_t used = 0;
+    for (; value[used] != '\0' && value[used] != '\n' && value[used] != '\r' && used < sizeof text - 1; used++) {
+        text[used] = '?';
+        if (value[used] >= ' ' && value[used] <= '~') {
+            text[used] = value[used];
+        }
+    }
+    text[used] = '\0';
+    alr_terminal_tell("  ");
+    alr_terminal_tell(label);
+    alr_terminal_tell(text);
+    alr_terminal_tell(used == sizeof text - 1 ? "...\n" : "\n");
+}
+
+/* Each setting that decides which PC gets the password, and who can say that its key is correct. */
+static void show_settings(FILE *settings)
+{
+    static const char *const shown[][2] = {
+        {"hostname ", "Address:                    "},
+        {"port ", "Port:                       "},
+        {"user ", "User:                       "},
+        {"hostkeyalias ", "Name for the key of the PC: "},
+        {"userknownhostsfile ", "Files with known keys:      "},
+        {"globalknownhostsfile ", "Files with known keys:      "},
+        {"knownhostscommand ", "Program with known keys:    "},
+        {"proxycommand ", "Program for the connection: "},
+        {"proxyjump ", "PC between this one and it: "},
+    };
+    static char line[SETTING_BYTES];
+    bool line_start = true;
+    while (fgets(line, (int)sizeof line, settings) != NULL) {
+        for (size_t i = 0; line_start && i < sizeof shown / sizeof shown[0]; i++) {
+            const size_t length = strlen(shown[i][0]);
+            if (strncmp(line, shown[i][0], length) == 0) {
+                show_setting(shown[i][1], line + length);
+            }
+        }
+        line_start = strchr(line, '\n') != NULL; /* The rest of a long line is not a setting. */
+    }
+}
+
+/* The settings can select another PC than the name in the command, and a key file that already accepts it. Then ssh
+ * asks no question. So the person must see them before the first password. */
+static bool check_settings(struct setup *setup)
+{
+    int code = 0;
+    FILE *settings = tmpfile();
+    if (settings == NULL) {
+        return failed(setup, "The settings of ssh cannot be read.");
+    }
+    bool good = run_ssh(setup, "-G", NULL, NULL, settings, &code);
+    if (good && (code != 0 || fseek(settings, 0, SEEK_SET) != 0)) {
+        good = failed(setup, "The settings of ssh cannot be read.");
+    }
+    if (good) {
+        alr_terminal_tell("ssh uses these settings:\n");
+        show_settings(settings);
+        alr_terminal_tell("If one of them is not correct, press Ctrl+C now and type no password.\n\n");
+    }
+    (void)fclose(settings); /* The system deletes the file. */
+    return good;
 }
 
 /* The commands work in each login shell, so sh gets them in single quotes. They have no double quote, because
@@ -197,7 +271,7 @@ static bool copy_kit(struct setup *setup)
         (void)snprintf(setup->text, sizeof setup->text, "The files of the Setup Kit cannot be read.");
         return false;
     }
-    const bool started = run_ssh(setup, command, archive, &code);
+    const bool started = run_ssh(setup, "-T", command, archive, NULL, &code);
     (void)fclose(archive); /* The program ended. The system deletes the file. */
     if (!started || code == 0) {
         return started;
@@ -226,7 +300,7 @@ static bool run_kit(struct setup *setup)
                    "sh -c 'd=%s; clean() { rm -r $d; }; trap clean EXIT; trap exit HUP INT TERM; "
                    "sh $d/setup.sh%s%s'",
                    setup->folder, port, user);
-    if (!run_ssh(setup, command, NULL, &code)) {
+    if (!run_ssh(setup, "-tt", command, NULL, NULL, &code)) {
         return false;
     }
     if (code == SSH_FAILED) {
@@ -261,7 +335,11 @@ static bool set_up(struct setup *setup)
                       "If SSH does not know this PC, it shows the fingerprint of its key. Compare it with the\n"
                       "fingerprint on the PC before you type yes.\n"
                       "If you have no SSH key for this PC, SSH asks for the password of your account there two\n"
-                      "times: for the copy and for the setup.\n\n1 of 2: copy the Setup Kit\n");
+                      "times: for the copy and for the setup.\n\n");
+    if (!check_settings(setup)) {
+        return false;
+    }
+    alr_terminal_tell("1 of 2: copy the Setup Kit\n");
     if (!copy_kit(setup)) {
         return false;
     }

@@ -15,7 +15,7 @@
  * its functions. See script/alr.d.ts. This program moves the input and the output, so a Script has the same
  * output limit, JSON option and log as each other command. */
 
-enum { OUTPUTS = 2 };
+enum { OUTPUTS = 2, OPTION_BYTES = 32 };
 
 struct output {
     bool ended;
@@ -123,11 +123,34 @@ static int wait_for_end(void)
     return alr_output_remote_code(code);
 }
 
-static int start(const char *bun, const char *library, const char *folder, const char *target)
+/* The files that Bun needs. The current folder can have the files of another person, for example a repo. So Bun must
+ * not use its settings, because they can start a program before the Script. */
+struct library {
+    char main[ALR_MAX_PATH_BYTES];
+    char config[ALR_MAX_PATH_BYTES];
+    char typescript[ALR_MAX_PATH_BYTES];
+};
+
+static bool find_library(struct library *library)
+{
+    return alr_copy_source("script/main.ts", library->main, sizeof library->main) &&
+           alr_copy_exists(library->main) &&
+           alr_copy_source("script/bunfig.toml", library->config, sizeof library->config) &&
+           alr_copy_exists(library->config) &&
+           alr_copy_source("script/tsconfig.json", library->typescript, sizeof library->typescript) &&
+           alr_copy_exists(library->typescript);
+}
+
+static int start(const char *bun, const struct library *library, const char *folder, const char *target)
 {
     char current[ALR_MAX_PATH_BYTES];
+    char config[ALR_MAX_PATH_BYTES + OPTION_BYTES];
+    char typescript[ALR_MAX_PATH_BYTES + OPTION_BYTES];
+    (void)snprintf(config, sizeof config, "--config=%s", library->config); /* Both always fit. */
+    (void)snprintf(typescript, sizeof typescript, "--tsconfig-override=%s", library->typescript);
     /* Bun must not load a package from the internet because of a wrong name in an import. */
-    const char *const arguments[] = {bun, "--no-install", library, folder, alr_release(), target, NULL};
+    const char *const arguments[] = {bun,    config,        typescript, "--no-env-file", "--no-install", library->main,
+                                     folder, alr_release(), target,     NULL};
     const char *const environment[] = {NULL};
     if (!alr_platform_current_folder(current, sizeof current)) {
         return alr_program_error("The path of the current folder is too long.");
@@ -161,7 +184,7 @@ static bool prepare_folder(const char *folder)
 int alr_command_script(const struct alr_arguments *arguments)
 {
     char bun[ALR_MAX_PATH_BYTES];
-    char library[ALR_MAX_PATH_BYTES];
+    static struct library library;
     char folder[ALR_MAX_PATH_BYTES];
     if (arguments->count > 1 || (arguments->count == 1 && arguments->values[0][0] == '\0')) {
         return ALR_EXIT_USAGE;
@@ -171,7 +194,7 @@ int alr_command_script(const struct alr_arguments *arguments)
                                  "Install it from https://bun.com and open a new terminal, so that \"bun --version\" "
                                  "works. The Target does not need Bun.");
     }
-    if (!alr_copy_source("script/main.ts", library, sizeof library) || !alr_copy_exists(library)) {
+    if (!find_library(&library)) {
         return alr_program_error("The folder \"script\" is missing beside the program alr. Install alr again.");
     }
     if (!alr_state_folder(folder, sizeof folder) || !prepare_folder(folder)) {
@@ -186,7 +209,7 @@ int alr_command_script(const struct alr_arguments *arguments)
     if (!alr_io_start()) {
         return alr_program_error("Bun cannot be started.");
     }
-    const int code = start(bun, library, folder, arguments->count == 1 ? arguments->values[0] : NULL);
+    const int code = start(bun, &library, folder, arguments->count == 1 ? arguments->values[0] : NULL);
     alr_io_stop();
     return code;
 }

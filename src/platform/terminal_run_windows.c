@@ -6,6 +6,7 @@
 #include <string.h>
 
 #include "platform/platform.h"
+#include "platform/terminal.h"
 #include "platform/windows_common.h"
 #include "platform/windows_terminal.h"
 
@@ -49,25 +50,20 @@ bool alr_terminal_finds(const char *program)
     return find(program, path);
 }
 
-static bool is_test(void)
-{
-    char text[4];
-    return alr_platform_environment("ALR_TEST_PASSWORD_INPUT", text, sizeof text) && strcmp(text, "1") == 0;
-}
-
 /* The window of this process, also if its standard streams are something else. A test has no window. */
 static HANDLE open_terminal(const wchar_t *name)
 {
     SECURITY_ATTRIBUTES inherit = {.nLength = sizeof inherit, .bInheritHandle = TRUE};
-    return CreateFileW(is_test() ? L"NUL" : name, GENERIC_READ | GENERIC_WRITE,
+    return CreateFileW(alr_terminal_is_test() ? L"NUL" : name, GENERIC_READ | GENERIC_WRITE,
                        FILE_SHARE_READ | FILE_SHARE_WRITE, &inherit, OPEN_EXISTING, 0, NULL);
 }
 
-static HANDLE open_input(FILE *file)
+/* <name>: the part of the terminal that the program gets if <file> is NULL. */
+static HANDLE open_stream(FILE *file, const wchar_t *name)
 {
     HANDLE copy = INVALID_HANDLE_VALUE;
     if (file == NULL) {
-        return open_terminal(L"CONIN$");
+        return open_terminal(name);
     }
     const LARGE_INTEGER start = {0};
     /* The Windows runtime gives a handle as a number. */
@@ -141,12 +137,14 @@ static void read_errors(const struct alr_terminal_run *run, HANDLE terminal, HAN
     }
 }
 
-static bool run_with(const struct alr_terminal_run *run, HANDLE input, HANDLE terminal, HANDLE group, int *code)
+/* <own>: the input and the output of the program. */
+static bool run_with(const struct alr_terminal_run *run, const HANDLE own[2], HANDLE terminal, HANDLE group,
+                     int *code)
 {
     wchar_t path[ALR_MAX_PATH_BYTES];
     static wchar_t line[LINE_CHARS];
     HANDLE errors = NULL;
-    HANDLE streams[STREAMS] = {input, terminal, NULL};
+    HANDLE streams[STREAMS] = {own[0], own[1], NULL};
     SECURITY_ATTRIBUTES inherit = {.nLength = sizeof inherit, .bInheritHandle = TRUE};
     if (!find(run->arguments[0], path) || !alr_windows_quoted_line(run->arguments, line, LINE_CHARS) ||
         !CreatePipe(&errors, &streams[2], &inherit, 0)) {
@@ -171,13 +169,16 @@ bool alr_terminal_run(const struct alr_terminal_run *run, int *code)
 {
     assert(run != NULL && run->arguments[0] != NULL && run->last_error_size > 2 && code != NULL);
     run->last_error[0] = '\0';
-    HANDLE input = open_input(run->input);
+    const HANDLE own[2] = {open_stream(run->input, L"CONIN$"), open_stream(run->output, L"CONOUT$")};
     HANDLE terminal = open_terminal(L"CONOUT$");
     HANDLE group = make_group();
-    const bool started = input != INVALID_HANDLE_VALUE && terminal != INVALID_HANDLE_VALUE && group != NULL &&
-                         run_with(run, input, terminal, group, code);
-    if (input != INVALID_HANDLE_VALUE) {
-        (void)CloseHandle(input); /* The program ended, so nobody uses these handles. */
+    const bool started = own[0] != INVALID_HANDLE_VALUE && own[1] != INVALID_HANDLE_VALUE &&
+                         terminal != INVALID_HANDLE_VALUE && group != NULL &&
+                         run_with(run, own, terminal, group, code);
+    for (size_t i = 0; i < 2; i++) {
+        if (own[i] != INVALID_HANDLE_VALUE) {
+            (void)CloseHandle(own[i]); /* The program ended, so nobody uses these handles. */
+        }
     }
     if (terminal != INVALID_HANDLE_VALUE) {
         (void)CloseHandle(terminal);

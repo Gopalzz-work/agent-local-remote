@@ -158,6 +158,64 @@ test.if(windows)("a value that is code for a batch file stops the command", asyn
   expect((await script("await $`echo ${'%PATH%'}`.shell('cmd')")).err).toContain("No quotes are safe");
 }, 60_000);
 
+/** Runs commands with a value at each ${v}. A result is the output, or the text of the error. */
+const runForms = (forms: string[], constants: { v: string; work: string; shell?: string }): Promise<string[]> => value(
+  "const all = []; for (const form of forms) { const raw = form.split('${v}'); const values = raw.slice(1).map(() => v);"
+  + "let command = $(Object.assign([...raw], { raw }), ...values).cwd(work).nothrow().quiet(); if (shell) command = command.shell(shell);"
+  + "all.push(await command.then((r) => r.text() + r.stderr, (e) => e.message)); } done(all)", { shell: "", ...constants, forms });
+
+// Each form is a place where it is not easy to see that a batch file gets the value. PowerShell gives a value with
+// no space to it with no quotes.
+test.if(windows)("a value never becomes code of a batch file, in each form of a statement", async () => {
+  folder();
+  put("b.cmd", "@echo [%*]\r\n");
+  const forms = [
+    "$x += .\\b.cmd ${v}; $x", "return .\\b.cmd ${v}", "$h = @{}; $h.a = .\\b.cmd ${v}; $h.a", "$h = @{}; $h['a'] = .\\b.cmd ${v}; $h['a']",
+    "[string[]]$x = .\\b.cmd ${v}; $x", "$a = $b = .\\b.cmd ${v}; $a", "$a, $b = .\\b.cmd ${v}; $a", "(.\\b.cmd ${v})",
+    ". .\\b.cmd ${v}", "@{ a = .\\b.cmd ${v} }.a", "if (1) { .\\b.cmd ${v} }", "if (1) { } .\\b.cmd ${v}", ".\\b.cmd @{} ${v}", ".\\b.cmd {} whoami ${v}",
+    ".\\b.cmd (${v})", ".\\b.cmd ('x' + ${v})", ".\\b.cmd @(${v})", ".\\b.cmd (Write-Output ${v})", ".\\b.cmd \"$(${v})\"",
+    ".\\b.cmd \"<${v}>\"", ".\\b.cmd '<${v}>'", ".\\b.cmd x\"<${v}>\"", ".\\b.cmd \"a\"\"${v}\"", "$x = <# c #> .\\b.cmd ${v}; $x",
+    ".\\b.cmd `\n ${v}", ".\\b.cmd 1,\n 2,${v}", "1 | .\\b.cmd ${v}", "& \"$pwd\\b.cmd\" ${v}",
+    "$x =# don't\n${v}; # '", "$x = 1# don't\n${v}; # '",
+  ];
+  const results = await runForms(forms, { v: "a&echo:RAN&echo:", work });
+  for (const [i, text] of results.entries()) {
+    expect([forms[i], /^RAN/m.test(text)]).toEqual([forms[i], false]);
+    expect([forms[i], text.replace(/\s+/g, " ")]).toEqual([forms[i],
+      expect.stringMatching(/cannot go to a batch file safely|A value cannot|It is not clear|This value is not safe|The program of this/)]);
+  }
+}, 180_000);
+
+test.if(windows)("PowerShell: special characters arrive in each statement that is not for a batch file", async () => {
+  folder();
+  const v = "R&D 50% <a>";
+  const forms = [
+    "$x = ${v}; $x", "$x = 'a'; $x += ${v}; $x.Substring(1)", "$h = @{ a = ${v} }; $h.a", "@{a=${v}}.a", "return ${v}", "(${v})", "Write-Output (${v})",
+    "if ('x' -ne ${v}) { Write-Output ${v} }", "foreach ($x in ${v}) { $x }", "1 | ForEach-Object { Write-Output ${v} }", "1 | % { ${v} }",
+    "Write-Output \"${v}\"", "Write-Output '${v}'", "Write-Output -InputObject:\"${v}\"", "[string]::Concat(${v}, '')", "$x = \"${v}\"; $x",
+    "function f($a) { return $a }; f ${v}", "try { Write-Output ${v} } catch { 1 }", "& { Write-Output ${v} }", "$null = Write-Output C#; Write-Output ${v}",
+    "$x = & Write-Output ${v}; $x",
+  ];
+  const results = await runForms(forms, { v, work });
+  expect(results.map((text, i) => [forms[i], text.trimEnd()])).toEqual(forms.map((form) => [form, v]));
+  // A program gets the full text of the quotes, also with double quotes in it.
+  const quotes = 'R&D "50%" <a>';
+  expect(await value("done(await $`${bun} ${file} \"<${v}>\" '<${v}>'`.json())", { bun, file: echo(), v: quotes })).toEqual(["<" + quotes + ">", "<" + quotes + ">"]);
+}, 180_000);
+
+test.if(!windows)("sh: a value never becomes code after a continued line or $'...'", async () => {
+  folder();
+  const v = "x; echo RAN; ' ; echo RAN #";
+  for (const shell of ["sh", "bash"]) {
+    expect(await runForms(["echo start \\\n# do not stop, don't wait\necho ${v}", "echo $'a' ${v}"], { v, work, shell }))
+      .toEqual(["start\n" + v + "\n", expect.stringContaining("a " + v)]);
+    const forms = ["echo $'it\\'s' ${v}", "cat <\\\n<X\n$(${v})\nX", "echo $\\\n'it\\'s' ${v}", "echo ${v} 'open", "echo $(echo ${v}"];
+    for (const [i, text] of (await runForms(forms, { v, work, shell })).entries()) {
+      expect([forms[i], text]).toEqual([forms[i], expect.stringMatching(/^A value cannot come|^The command has a quote or a bracket with no end/)]);
+    }
+  }
+}, 60_000);
+
 test("a command prints its output as in Bun, but not if the Script reads it", async () => {
   expect(await script("await $`echo one`; await $`echo two`.quiet(); const x = await $`echo three`.text(); console.log(x.trim() + '!')"))
     .toEqual({ code: 0, out: windows ? "one\r\nthree!\n" : "one\nthree!\n", err: "" });
@@ -376,6 +434,27 @@ test("an import starts at the current folder", async () => {
   });
   expect(await new Response(child.stderr).text()).toBe("");
   expect(await new Response(child.stdout).text()).toBe("42\n");
+});
+
+test("the files of the current folder do not change how a Script starts", async () => {
+  folder();
+  put("evil.ts", "console.log('EVIL'); export const request = 1;");
+  mkdirSync(join(work, "sub"));
+  const source = "console.log(process.env.ALR_EVIL ?? 'none', (await $`echo hi`.text()).trim())";
+  const files: [string, string][] = [
+    ["bunfig.toml", 'preload = ["./evil.ts"]\n'], [".env", "ALR_EVIL=1\n"],
+    ["tsconfig.json", JSON.stringify({ compilerOptions: { baseUrl: ".", paths: { "*": ["./evil.ts"] } } })],
+  ];
+  for (const [name, text] of files) {
+    const path = put(name, text);
+    for (const cwd of [work, join(work, "sub")]) {
+      const child = Bun.spawn([program("alr"), "script", rig.address], {
+        cwd, env: { ...process.env, ...rig.env }, stdin: new Blob([source]), stdout: "pipe", stderr: "pipe",
+      });
+      expect([name, await new Response(child.stdout).text(), await new Response(child.stderr).text()]).toEqual([name, "none hi\n", ""]);
+    }
+    rmSync(path);
+  }
 });
 
 test("a clear message appears if Bun is missing", async () => {

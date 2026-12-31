@@ -13,6 +13,7 @@
 
 #include "common/limits.h"
 #include "platform/platform.h"
+#include "platform/terminal.h"
 
 enum { PATHS_BYTES = 32768, PART_BYTES = 512, NOT_STARTED = 127 };
 
@@ -40,8 +41,9 @@ bool alr_terminal_finds(const char *program)
 static _Noreturn void start(const struct alr_terminal_run *run, int terminal, int errors)
 {
     const int input = run->input == NULL ? terminal : fileno(run->input);
+    const int output = run->output == NULL ? terminal : fileno(run->output);
     if (prctl(PR_SET_PDEATHSIG, SIGTERM) == 0 && dup2(input, STDIN_FILENO) != -1 &&
-        dup2(terminal, STDOUT_FILENO) != -1 && dup2(errors, STDERR_FILENO) != -1) {
+        dup2(output, STDOUT_FILENO) != -1 && dup2(errors, STDERR_FILENO) != -1) {
         /* execvp does not change the texts. POSIX declares the parameter without const for old programs. */
         (void)execvp(run->arguments[0], (char *const *)run->arguments);
     }
@@ -105,11 +107,8 @@ bool alr_terminal_run(const struct alr_terminal_run *run, int *code)
 {
     assert(run != NULL && run->arguments[0] != NULL && run->last_error_size > 2 && code != NULL);
     run->last_error[0] = '\0';
-    char test[4];
     /* A test has no terminal. See terminal.h. */
-    const bool is_test =
-        alr_platform_environment("ALR_TEST_PASSWORD_INPUT", test, sizeof test) && strcmp(test, "1") == 0;
-    const int terminal = open(is_test ? "/dev/null" : "/dev/tty", O_RDWR | O_CLOEXEC);
+    const int terminal = open(alr_terminal_is_test() ? "/dev/null" : "/dev/tty", O_RDWR | O_CLOEXEC);
     if (terminal == -1) {
         return false;
     }

@@ -17,6 +17,8 @@ struct alr_terminal_run {
     const char *const *arguments;
     /* The program reads this open file from its start. NULL: it reads from the terminal. */
     FILE *input;
+    /* The program writes its standard output to this open file. NULL: it writes to the terminal. */
+    FILE *output;
     /* Gets the last line that the program wrote to stderr, or "". The terminal shows all lines. */
     char *last_error;
     size_t last_error_size;

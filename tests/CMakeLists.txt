@@ -87,6 +87,14 @@ foreach(program IN ITEMS alr-strict alr-broker-strict alr-target-strict)
   target_compile_definitions(${program} PRIVATE ALR_TEST_VERSION="901.0.0" ALR_TEST_OLDEST_CONTROLLER="900.0.0")
 endforeach()
 
+# login.test.ts uses these programs. They are the ones of a release: a test cannot answer in the place of a person.
+foreach(program IN ITEMS alr alr-broker alr-target)
+  add_executable(${program}-release $<TARGET_OBJECTS:${program}> "${PROJECT_SOURCE_DIR}/src/platform/terminal_no_tests.c")
+  target_link_libraries(${program}-release PRIVATE $<TARGET_PROPERTY:${program},LINK_LIBRARIES>)
+  set_target_properties(${program}-release PROPERTIES OUTPUT_NAME ${program}
+    RUNTIME_OUTPUT_DIRECTORY "$<TARGET_FILE_DIR:alr>/versions/release")
+endforeach()
+
 # These tests use the programs as an agent does: through the Broker and TLS to a Target Tool on this PC.
 if(ALR_BUN_TESTS)
   find_program(ALR_BUN NAMES bun REQUIRED)

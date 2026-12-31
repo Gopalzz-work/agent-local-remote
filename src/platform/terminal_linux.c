@@ -20,15 +20,9 @@ static int terminal = -1;
 static bool from_stdin;
 static volatile sig_atomic_t interrupted;
 
-static bool is_test(void)
-{
-    char text[4];
-    return alr_platform_environment("ALR_TEST_PASSWORD_INPUT", text, sizeof text) && strcmp(text, "1") == 0;
-}
-
 bool alr_terminal_open(void)
 {
-    from_stdin = is_test();
+    from_stdin = alr_terminal_is_test();
     terminal = from_stdin ? STDIN_FILENO : open("/dev/tty", O_RDWR | O_CLOEXEC);
     return terminal != -1;
 }
@@ -141,7 +135,7 @@ enum alr_window_status alr_terminal_window(const char *const *command, uint32_t 
 {
     char path[ALR_MAX_PATH_BYTES];
     /* Linux has no terminal window that each system has. The Controller is a Windows PC in this version. */
-    if (!is_test() || !alr_program_path(command[0], path, sizeof path)) {
+    if (!alr_terminal_is_test() || !alr_program_path(command[0], path, sizeof path)) {
         return ALR_WINDOW_NOT_STARTED;
     }
     const pid_t child = fork();

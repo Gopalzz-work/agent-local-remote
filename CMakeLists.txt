@@ -9,7 +9,12 @@ option(ALR_STATIC "Link the programs with no shared library. It needs a musl sys
 
 option(ALR_FUZZ "Build the fuzz tests with libFuzzer (Clang on Linux). It needs ALR_SANITIZE." OFF)
 set(ALR_FUZZ_SECONDS 30 CACHE STRING "How long each fuzz test looks for new defects in ctest.")
-option(ALR_BUN_TESTS "Run the tests that need Bun. Only the tests use Bun, not the build." ON)
+# A program for people must not have it, because any program could then answer in the place of the person.
+option(ALR_TEST_INPUT "Only for tests: the programs can read a password from the standard input." OFF)
+option(ALR_BUN_TESTS "Run the tests that need Bun. Only the tests use Bun, not the build." ${ALR_TEST_INPUT})
+if(ALR_BUN_TESTS AND NOT ALR_TEST_INPUT)
+  message(FATAL_ERROR "ALR_BUN_TESTS needs ALR_TEST_INPUT.")
+endif()
 
 if(NOT WIN32 AND NOT CMAKE_SYSTEM_NAME STREQUAL "Linux")
   message(FATAL_ERROR "Only Windows and Linux are supported.")

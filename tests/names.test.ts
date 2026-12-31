@@ -179,6 +179,15 @@ test("a login accepts a different PC at a known address, and then it can get the
     expect(result.code).toBe(255);
     expect(result.err).toContain("A different PC answers");
   }
+  // The address alone gives no warning, so it cannot start a login on the different PC. The last text proves that
+  // the password was not used.
+  const log = async (command: string, password: string) => type("alr-broker", [command, rig.address], rig.env, password);
+  const refused = await log("login", PASSWORD);
+  expect(refused.code).toBe(255);
+  expect(refused.err).toStartWith("error: A different PC answers at this address. It got no login.");
+  expect((await log("login-window", PASSWORD)).err).toBe(refused.err);
+  expect((await log("login-different", "wrong horse battery")).err).toBe("error: The Tools Password is wrong.\n");
+  expect((await rig.alr("targets")).out).toBe(`pc1\t${rig.address}\t${(await keyOf(rig)).slice(0, 16)}\n`);
   expect((await type("alr", ["connect", rig.address], rig.env, "wrong horse battery")).code).toBe(255);
   expect((await rig.alr("ping", rig.address)).err).toContain("A different PC answers");
 

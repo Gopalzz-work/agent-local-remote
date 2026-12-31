@@ -1,6 +1,6 @@
 # Scripts
 
-`alr script [<target>] <<'EOF'` runs JavaScript or TypeScript in Bun on this PC. Keep the quotes of `'EOF'`, or the Bash tool changes `$` and backquotes. The names work on the Target. `Bun.file`, `Bun.write` and `Bun.$` work on this PC.
+`alr script [<target>] <<'EOF'` runs JavaScript or TypeScript in Bun on this PC. Keep the quotes of `'EOF'`, or the Bash tool changes `$` and backquotes. The names work on the Target. `Bun.file`, `Bun.write` and `Bun.$` work on this PC. Bun does not load `.env`, `bunfig.toml` and `tsconfig.json` of the current folder, because they could be from another person.
 
 If alr says that Bun is missing, tell the person to install it from https://bun.com. All other commands work without it.
 
@@ -22,6 +22,7 @@ cat "$(alr --folder)/script/alr.d.ts"
 
 - `$` prints its output. `.text()`, `.json()`, `.lines()` and `.quiet()` do not. An exit code other than 0 throws. `.nothrow()` stops this.
 - Write `${value}` with no quotes around it: alr adds the correct ones for the shell. If the place of a value is not clear, the command does not run. Then use `exec(program, [args])`, which is always exact.
+- On Windows, a value with `" & | < > ^ %` or a line end cannot go to a `.bat` or `.cmd` file (npm is one), because cmd would run a part of it. `exec` does not start such a file. Use `.env({ NAME: value })` and let the program read the variable.
 - `C:\dir\${x}` is not a value in JavaScript. Write `C:/dir/${x}`.
 - Options come after the command: ``await $`make`.cwd("/home/me/app").env({ CI: "1" }).root()``.
 - Start long work with `.job()`. It continues after the Script:
