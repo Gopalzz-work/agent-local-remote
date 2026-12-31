@@ -1,9 +1,8 @@
-#include <inttypes.h>
-#include <stdio.h>
 #include <string.h>
 
 #include "cli/client.h"
 #include "cli/commands.h"
+#include "cli/output.h"
 #include "common/bytes.h"
 #include "common/program.h"
 #include "common/run.h"
@@ -25,7 +24,7 @@ static const char usage[] =
     "\n"
     "The exit code is the exit code of the command. 255 is an error of alr. If the command itself\n"
     "returns 255 or a larger number, the last line on stderr starts with\n"
-    "\"note: The command returned\".";
+    "\"note: The command returned\". Options for all commands, such as --json, go before \"run\".";
 
 /* The options for the Target Tool, in the format of common/run.h. */
 struct fields {
@@ -40,8 +39,7 @@ struct transfer {
     struct alr_io *input; /* NULL: no more input. */
     bool end_sent;
     bool output_failed;
-    bool line_open; /* The last output did not end with a line end. */
-    size_t size;    /* Input that waits for the network. */
+    size_t size; /* Input that waits for the network. */
     uint8_t data[ALR_BLOCK_BYTES];
 };
 
@@ -144,35 +142,11 @@ static bool print_output(struct transfer *transfer)
     if (!alr_stream_peek(transfer->stream, &chunk)) {
         return false;
     }
-    FILE *file = chunk.channel == ALR_RUN_STDERR ? stderr : stdout;
-    transfer->output_failed = fwrite(chunk.data, 1, chunk.size, file) != chunk.size || fflush(file) != 0;
-    transfer->line_open = chunk.data[chunk.size - 1] != '\n';
+    const enum alr_output_channel channel =
+        chunk.channel == ALR_RUN_STDERR ? ALR_OUTPUT_STDERR : ALR_OUTPUT_STDOUT;
+    transfer->output_failed = !alr_output_write(channel, chunk.data, chunk.size);
     alr_stream_consume(transfer->stream, chunk.size);
     return true;
-}
-
-/* A message of alr after the output of the command must be on its own line. */
-static void start_line(const struct transfer *transfer)
-{
-    if (transfer->line_open) {
-        (void)fputc('\n', stderr); /* The exit code reports the error, also when stderr is closed. */
-    }
-}
-
-static int finish(const struct transfer *transfer, const struct alr_result *result)
-{
-    if (result->status != ALR_STATUS_OK) {
-        start_line(transfer);
-        return alr_client_report(result);
-    }
-    /* Some systems and shells keep only the lowest 8 bits. Then a larger code can look like an error of
-     * alr, or like a success. */
-    if (result->code >= ALR_EXIT_ERROR) {
-        start_line(transfer);
-        (void)fprintf(stderr, "note: The command returned exit code %" PRIu32 " (0x%" PRIX32 ").\n",
-                      result->code, result->code); /* A closed stderr changes nothing. */
-    }
-    return (int)result->code;
 }
 
 static int run(const char *target, const struct fields *fields, bool input)
@@ -196,12 +170,11 @@ static int run(const char *target, const struct fields *fields, bool input)
             return alr_program_error("The output of the command cannot be written.");
         }
         if (!alr_client_turn(sent || received)) {
-            start_line(&transfer);
             return alr_client_report_lost();
         }
         result = alr_stream_result(transfer.stream);
     }
-    return finish(&transfer, result);
+    return result->status == ALR_STATUS_OK ? alr_output_remote_code(result->code) : alr_client_report(result);
 }
 
 int alr_command_run(const struct alr_arguments *arguments)

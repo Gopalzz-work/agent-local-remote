@@ -4,7 +4,8 @@
 #   sh setup.sh [--port <number>] [--user <name>] [--new-password]
 #
 # It needs no internet. A second run keeps the Controllers, the Tools Password, the port and the user.
-# See "Setup Kit for Linux" in docs/setup-linux.md of the project.
+# docs/setup-linux.md of the project has more details.
+# shellcheck disable=SC2015 # "a && b || stop" is correct, because stop is also for a failure of b.
 set -u
 LC_ALL=C
 export LC_ALL
@@ -169,7 +170,7 @@ set_password() {
 write_unit() {
     # KillMode=process: a Job continues after an update of the Target Tool.
     # NoNewPrivileges must not be here, because sudo must work in a command.
-    cat >"$UNIT.new" <<END
+    cat >"$UNIT.new" <<END || stop "The service file $UNIT cannot be written."
 # Made by setup.sh of Agent Local Remote. A second run of the setup reads these two lines.
 # user=$user
 # port=$port
@@ -190,7 +191,7 @@ KillMode=process
 [Install]
 WantedBy=multi-user.target
 END
-    [ $? -eq 0 ] && chown root:root "$UNIT.new" && chmod 644 "$UNIT.new" && mv -f "$UNIT.new" "$UNIT" ||
+    chown root:root "$UNIT.new" && chmod 644 "$UNIT.new" && mv -f "$UNIT.new" "$UNIT" ||
         stop "The service file $UNIT cannot be written."
     has restorecon && restorecon "$UNIT" >/dev/null 2>&1
 }
@@ -203,6 +204,7 @@ start_service() {
 # The private networks, and a network of this PC with other addresses. The Target Tool itself also refuses
 # each address outside the networks that this PC has at that time.
 networks() {
+    # shellcheck disable=SC2086 # One network in each line.
     printf '%s\n' $LOCAL_NETWORKS
     has ip && ip -4 route show scope link 2>/dev/null | while read -r network rest; do
         case $network in
@@ -227,13 +229,18 @@ change_ufw() {
 # change_firewalld add|remove <port>. Both the rules of now and of the next start, so no reload is necessary.
 change_firewalld() {
     zones=$( (firewall-cmd --get-default-zone; firewall-cmd --get-active-zones | grep '^[^ ]' | cut -d ' ' -f 1) | sort -u)
+    action=$1
+    rule_port=$2
+    # One call for all rules, because each call is slow.
+    set --
+    for network in $(networks); do
+        set -- "$@" "--$action-rich-rule=rule family=\"ipv4\" source address=\"$network\" port port=\"$rule_port\" protocol=\"tcp\" accept"
+    done
     for zone in $zones; do
-        for network in $(networks); do
-            rule="rule family=\"ipv4\" source address=\"$network\" port port=\"$2\" protocol=\"tcp\" accept"
-            firewall-cmd --quiet --zone="$zone" "--$1-rich-rule=$rule" 2>/dev/null &&
-                firewall-cmd --quiet --permanent --zone="$zone" "--$1-rich-rule=$rule" 2>/dev/null ||
-                [ "$1" = remove ] || return 1
-        done
+        if ! firewall-cmd --quiet --zone="$zone" "$@" 2>/dev/null ||
+            ! firewall-cmd --quiet --permanent --zone="$zone" "$@" 2>/dev/null; then
+            [ "$action" = remove ] || return 1
+        fi
     done
     return 0
 }

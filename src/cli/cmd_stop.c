@@ -1,8 +1,8 @@
-#include <stdio.h>
 #include <stdlib.h>
 
 #include "cli/client.h"
 #include "cli/commands.h"
+#include "cli/output.h"
 #include "common/program.h"
 
 static int stop(void)
@@ -33,6 +33,5 @@ int alr_command_stop(const struct alr_arguments *arguments)
     if (code != EXIT_SUCCESS) {
         return code;
     }
-    const char *text = running ? "The Broker stopped.\n" : "The Broker did not run.\n";
-    return printf("%s", text) > 0 && fflush(stdout) == 0 ? EXIT_SUCCESS : ALR_EXIT_ERROR;
+    return alr_output_text(running ? "The Broker stopped.\n" : "The Broker did not run.\n");
 }

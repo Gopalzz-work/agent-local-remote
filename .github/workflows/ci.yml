@@ -77,6 +77,17 @@ jobs:
           cd tests
           ALR_BIN=../build/linux-musl/bin bun test --timeout 60000
 
+      - name: Keep the static programs for the Setup Kit
+        if: matrix.preset == 'linux-musl'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: linux-${{ runner.arch == 'ARM64' && 'arm64' || 'x64' }}
+          path: |
+            build/linux-musl/bin/alr
+            build/linux-musl/bin/alr-broker
+            build/linux-musl/bin/alr-target
+          retention-days: 1
+
       - name: Build and test
         if: matrix.preset != 'windows-tidy' && matrix.preset != 'linux-musl'
         run: cmake --workflow --preset ${{ matrix.preset }}
@@ -89,3 +100,41 @@ jobs:
           for /f "usebackq delims=" %%i in (`"%ProgramFiles(x86)%\Microsoft Visual Studio\Installer\vswhere.exe" -latest -property installationPath`) do set "VS=%%i"
           call "%VS%\VC\Auxiliary\Build\vcvars64.bat" || exit /b 1
           cmake --workflow --preset windows-tidy
+
+  # The same kit does a real installation on both processors.
+  setup-linux:
+    name: Setup Kit (${{ matrix.os }})
+    needs: build
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: ubuntu-26.04, folder: linux-x64 }
+          - { os: ubuntu-26.04-arm, folder: linux-arm64 }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: 1.5.0
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: linux-*
+          path: programs
+      - name: Install with the Setup Kit and use the Target
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ufw zsh fish
+          mkdir kit
+          cp setup-kit/setup.sh kit/
+          for folder in linux-x64 linux-arm64; do
+            mkdir "kit/$folder"
+            cp "programs/$folder/alr-target" "kit/$folder/"
+          done
+          chmod +x "programs/${{ matrix.folder }}"/*
+          cd tests
+          ALR_SETUP_TESTS=1 ALR_KIT="$PWD/../kit" ALR_BIN="$PWD/../programs/${{ matrix.folder }}" \
+            bun test --timeout 120000 ./setup_linux.test.ts

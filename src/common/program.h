@@ -23,6 +23,11 @@ int alr_program_usage(const char *text);
 /* Prints "error: <text>". */
 int alr_program_error(const char *text);
 
+/* From now on, the two functions above keep their text, so that the CLI can print it after the output. */
+void alr_program_hold_errors(void);
+/* The kept text, or "". */
+const char *alr_program_held_errors(void);
+
 /* True if the only argument is --version. */
 bool alr_program_wants_version(const struct alr_arguments *arguments);
 

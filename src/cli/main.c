@@ -2,21 +2,25 @@
 #include <string.h>
 
 #include "cli/commands.h"
+#include "cli/log.h"
+#include "cli/output.h"
+#include "common/limits.h"
 #include "common/program.h"
 
 struct command {
     const char *name;
     int (*run)(const struct alr_arguments *arguments);
+    bool has_target; /* The first argument is the Target. The log shows it. */
     const char *usage;
 };
 
 static const struct command commands[] = {
-    {"connect", alr_command_connect, "alr connect <target>"},
-    {"ping", alr_command_ping, "alr ping <target> [--bytes <number>]"},
-    {"run", alr_command_run,
+    {"connect", alr_command_connect, true, "alr connect <target>"},
+    {"ping", alr_command_ping, true, "alr ping <target> [--bytes <number>]"},
+    {"run", alr_command_run, true,
      "alr run <target> [<options>] <command>\n"
      "       alr run <target> [<options>] --exec <program> [<argument>...]"},
-    {"stop", alr_command_stop, "alr stop"},
+    {"stop", alr_command_stop, false, "alr stop"},
 };
 
 enum { COMMANDS = sizeof commands / sizeof commands[0] };
@@ -29,10 +33,58 @@ static int print_usage(void)
         (void)fprintf(stderr, "       %s\n", commands[i].usage);
     }
     (void)fprintf(stderr,
+                  "\nOptions before the command, for example \"alr --json ping <target>\":\n"
+                  "  --json  print one JSON object with exitCode, error, data, stdout and stderr\n"
+                  "  --full  do not cut long output\n"
+                  "\n"
+                  "Without --full, stdout and stderr each show their first 6000 and last 8000 bytes. A line\n"
+                  "between them names a file with the full output. Only your user account can read it. It is\n"
+                  "deleted by the first command after 1 day. The log of all commands is in the folder \"log\"\n"
+                  "of the state folder. Its entries are deleted after 30 days.\n"
                   "\nExit code 255 is an error of alr, for example a lost connection. Each other exit code of\n"
                   "\"alr run\" comes from the remote command. If the remote command itself returns 255 or a\n"
-                  "larger number, the last line on stderr starts with \"note: The command returned\".\n");
+                  "larger number, the last line on stderr starts with \"note: The command returned\". With\n"
+                  "--json, the member error is null if the exit code comes from the remote command.\n");
     return ALR_EXIT_ERROR;
+}
+
+/* Reads the options before the command. Returns the position of the command, or 0 after an error. */
+static int read_options(const struct alr_arguments *arguments, struct alr_output_options *options)
+{
+    int i = 1;
+    while (i < arguments->count && strncmp(arguments->values[i], "--", 2) == 0) {
+        if (strcmp(arguments->values[i], "--json") == 0) {
+            options->json = true;
+        } else if (strcmp(arguments->values[i], "--full") == 0) {
+            options->full = true;
+        } else {
+            return 0;
+        }
+        i++;
+    }
+    return i < arguments->count ? i : 0;
+}
+
+/* The limit, the JSON option and the log apply to each command here. */
+static int run_command(const struct command *command, const struct alr_arguments *arguments,
+                       const struct alr_output_options *options)
+{
+    char folder[ALR_MAX_PATH_BYTES];
+    if (!alr_state_folder(folder, sizeof folder)) {
+        return alr_program_error("ALR_STATE_DIR must be a full path.");
+    }
+    if (!alr_log_start(folder, command->name,
+                       command->has_target && arguments->count > 0 ? arguments->values[0] : NULL)) {
+        (void)fprintf(stderr, "warning: The log cannot be written.\n"); /* The command is more important. */
+    }
+    alr_output_start(options, folder);
+    int code = command->run(arguments);
+    if (code == ALR_EXIT_USAGE && !alr_output_is_remote()) {
+        code = alr_program_usage(command->usage);
+    }
+    code = alr_output_finish(code);
+    (void)alr_log_end((uint32_t)code); /* The first line is in the log, or the warning was printed. */
+    return code;
 }
 
 int main(int argc, char *argv[])
@@ -44,12 +96,17 @@ int main(int argc, char *argv[])
     if (alr_program_wants_version(&arguments)) {
         return alr_program_version("alr");
     }
-    for (size_t i = 0; arguments.count >= 2 && i < COMMANDS; i++) {
-        if (strcmp(arguments.values[1], commands[i].name) == 0) {
-            const struct alr_arguments own = {.count = arguments.count - 2, .values = arguments.values + 2};
-            const int code = commands[i].run(&own);
-            const bool usage = code == ALR_EXIT_USAGE && commands[i].run != alr_command_run;
-            return usage ? alr_program_usage(commands[i].usage) : code;
+    struct alr_output_options options = {0};
+    const int first = read_options(&arguments, &options);
+    if (options.json && options.full) {
+        return alr_program_error("--json and --full cannot be used together. The JSON object names the file "
+                                 "with the full output.");
+    }
+    for (size_t i = 0; first > 0 && i < COMMANDS; i++) {
+        if (strcmp(arguments.values[first], commands[i].name) == 0) {
+            const struct alr_arguments own = {.count = arguments.count - first - 1,
+                                              .values = arguments.values + first + 1};
+            return run_command(&commands[i], &own, &options);
         }
     }
     return print_usage();
