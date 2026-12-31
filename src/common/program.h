@@ -10,7 +10,7 @@
 #include "platform/platform.h"
 
 /* Provisional values. The issue about remote commands selects the final ones. */
-enum { ALR_EXIT_USAGE = 2 };
+enum { ALR_EXIT_ERROR = 1, ALR_EXIT_USAGE = 2 };
 
 /* These functions return the exit code of the program. */
 int alr_program_version(const char *name);

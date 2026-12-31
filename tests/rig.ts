@@ -5,7 +5,7 @@ import { join, resolve } from "node:path";
 
 const bin = process.env.ALR_BIN;
 if (!bin) throw new Error("ALR_BIN must be the folder with the programs.");
-const program = (name: string) => join(resolve(bin), process.platform === "win32" ? `${name}.exe` : name);
+export const program = (name: string) => join(resolve(bin), process.platform === "win32" ? `${name}.exe` : name);
 
 export type Result = { code: number | null; out: string; err: string };
 
@@ -45,6 +45,8 @@ export class Rig {
   readonly target = join(this.root, "target");
   readonly env: Record<string, string> = { ALR_STATE_DIR: this.controller };
   port = 0;
+  /** Another address than this one can open a firewall question on Windows. */
+  readonly listen = "127.0.0.1";
   #process?: Bun.Subprocess<"ignore", "pipe", "inherit">;
 
   /** trust: false leaves both lists empty. */
@@ -86,7 +88,7 @@ export class Rig {
 
   async startTarget() {
     this.#process = Bun.spawn(
-      [program("alr-target"), "run", "--state", this.target, "--port", String(this.port)],
+      [program("alr-target"), "run", "--state", this.target, "--address", this.listen, "--port", String(this.port)],
       { stdin: "ignore", stdout: "pipe", stderr: "inherit" },
     );
     let text = "";

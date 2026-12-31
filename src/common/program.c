@@ -31,7 +31,7 @@ int alr_program_error(const char *text)
 {
     /* The exit code reports the error, also when stderr is closed. */
     (void)fprintf(stderr, "error: %s\n", text);
-    return EXIT_FAILURE;
+    return ALR_EXIT_ERROR;
 }
 
 bool alr_program_wants_version(const struct alr_arguments *arguments)

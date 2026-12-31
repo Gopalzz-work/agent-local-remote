@@ -233,6 +233,14 @@ static bool sees_key(const struct alr_tls *seen, const struct side *other)
            memcmp(actual, expected, sizeof actual) == 0;
 }
 
+static bool same_binding(const struct alr_tls *first, const struct alr_tls *second)
+{
+    uint8_t one[ALR_TLS_BINDING_BYTES] = {0};
+    uint8_t other[ALR_TLS_BINDING_BYTES] = {1};
+    return alr_tls_binding(first, one) && alr_tls_binding(second, other) &&
+           memcmp(one, other, sizeof one) == 0;
+}
+
 static bool connect_sides(struct side *controller, struct side *target)
 {
     enum alr_tls_status first = ALR_TLS_WAIT;
@@ -257,6 +265,7 @@ static bool run_both_sides(void)
     bool ok = side_open(&controller, ALR_TLS_CONTROLLER) && side_open(&target, ALR_TLS_TARGET) &&
               connect_sides(&controller, &target) && sees_key(&controller.tls, &target) &&
               sees_key(&target.tls, &controller) && !sees_key(&target.tls, &target) &&
+              same_binding(&controller.tls, &target.tls) && !alr_tls_is_login(&target.tls) &&
               send_message(&controller.tls, &target.tls, "hello") &&
               send_message(&target.tls, &controller.tls, "reply");
     side_close(&controller);

@@ -10,6 +10,7 @@
 #include <stdint.h>
 
 #define ALR_TLS_KEY_ID_BYTES 32U
+#define ALR_TLS_BINDING_BYTES 32U
 
 enum alr_tls_role { ALR_TLS_TARGET, ALR_TLS_CONTROLLER };
 
@@ -54,6 +55,9 @@ bool alr_tls_identity_id(const struct alr_tls_identity *identity, uint8_t id[ALR
 bool alr_tls_context_open(struct alr_tls_context *context, enum alr_tls_role role,
                           const struct alr_tls_identity *identity);
 void alr_tls_context_close(struct alr_tls_context *context);
+/* Only for a Controller. All connections of this context ask for a login with the Tools Password and not
+ * for a normal connection. */
+bool alr_tls_context_login(struct alr_tls_context *context);
 
 bool alr_tls_open(struct alr_tls *tls, const struct alr_tls_context *context);
 void alr_tls_close(struct alr_tls *tls);
@@ -62,6 +66,11 @@ void alr_tls_close(struct alr_tls *tls);
  * known. The caller must compare alr_tls_peer_id with the keys that it trusts. */
 enum alr_tls_status alr_tls_handshake(struct alr_tls *tls);
 bool alr_tls_peer_id(const struct alr_tls *tls, uint8_t id[ALR_TLS_KEY_ID_BYTES]);
+/* True if both sides agreed on a login. Call it after the handshake. */
+bool alr_tls_is_login(const struct alr_tls *tls);
+/* A value that only the two sides of this connection have (tls-exporter, RFC 9266). Each connection has
+ * another one. Call it after the handshake. */
+bool alr_tls_binding(const struct alr_tls *tls, uint8_t binding[ALR_TLS_BINDING_BYTES]);
 
 /* Plain bytes. <done> can be less than <size>. <size> must not be 0.
  * After WAIT, the next write must start with the same bytes, but their address can be different. */

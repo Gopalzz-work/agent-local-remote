@@ -100,7 +100,7 @@ test("the Target refuses a Controller key that is not in its list", async () => 
   rig = await Rig.start({ trust: false });
   await Bun.write(join(rig.controller, "trusted_targets"), (await run("alr-target", ["key", "--state", rig.target])).out);
   const result = await rig.alr("ping", rig.address);
-  expect(result.err).toBe(`error: ${rig.address}: The Target does not know the key of this Controller.\n`);
+  expect(result.err).toBe(`error: ${rig.address}: The Target does not know the key of this Controller. Use alr connect.\n`);
   expect(result.code).toBe(1);
 });
 
@@ -108,7 +108,7 @@ test("the Controller refuses a Target key that is not in its list", async () => 
   rig = await Rig.start({ trust: false });
   await Bun.write(join(rig.target, "trusted_controllers"), (await run("alr-broker", ["key"], rig.env)).out);
   const result = await rig.alr("ping", rig.address);
-  expect(result.err).toBe(`error: ${rig.address}: The Controller does not know the key of this Target.\n`);
+  expect(result.err).toBe(`error: ${rig.address}: The Controller does not know the key of this Target. Use alr connect.\n`);
   expect(result.code).toBe(1);
 });
 

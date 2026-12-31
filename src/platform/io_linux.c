@@ -17,6 +17,7 @@
 #include "common/bytes.h"
 #include "common/limits.h"
 #include "platform/files.h"
+#include "platform/network.h"
 
 struct alr_io {
     bool used;
@@ -26,6 +27,7 @@ struct alr_io {
     int error;
     /* The poll events of the last call that returned WAIT. */
     short wants;
+    uint8_t peer[ALR_IO_ADDRESS_BYTES];
 };
 
 static struct alr_io streams[ALR_MAX_IO];
@@ -82,6 +84,50 @@ bool alr_io_address_valid(const char *address)
     }
     freeaddrinfo(result);
     return true;
+}
+
+/* Returns false for an address that is not IPv4 or IPv6. */
+static bool address_bytes(const struct sockaddr *any, uint8_t bytes[ALR_IO_ADDRESS_BYTES])
+{
+    if (any->sa_family == AF_INET) {
+        struct sockaddr_in ip4;
+        alr_copy(&ip4, any, sizeof ip4);
+        alr_network_from_ip4((const uint8_t *)&ip4.sin_addr, bytes);
+        return true;
+    }
+    if (any->sa_family == AF_INET6) {
+        struct sockaddr_in6 ip6;
+        alr_copy(&ip6, any, sizeof ip6);
+        alr_copy(bytes, ip6.sin6_addr.s6_addr, ALR_IO_ADDRESS_BYTES);
+        return true;
+    }
+    return false;
+}
+
+bool alr_io_address_read(const char *address, uint8_t bytes[ALR_IO_ADDRESS_BYTES])
+{
+    struct addrinfo *result = resolve(address, 1);
+    if (result == NULL) {
+        return false;
+    }
+    const bool known = address_bytes(result->ai_addr, bytes);
+    freeaddrinfo(result);
+    return known;
+}
+
+/* Finds and checks the address of the other side. */
+static bool peer_local(struct alr_io *io)
+{
+    struct sockaddr_storage peer = {0};
+    socklen_t size = sizeof peer;
+    return getpeername(io->descriptor, (struct sockaddr *)&peer, &size) == 0 &&
+           address_bytes((const struct sockaddr *)&peer, io->peer) && alr_network_local(io->peer);
+}
+
+void alr_io_peer(const struct alr_io *io, uint8_t address[ALR_IO_ADDRESS_BYTES])
+{
+    assert(io != NULL && address != NULL);
+    alr_copy(address, io->peer, ALR_IO_ADDRESS_BYTES);
 }
 
 static bool set_option(int descriptor, int level, int option)
@@ -216,7 +262,13 @@ struct alr_io *alr_io_accept(struct alr_io *listener)
         listener->wants = POLLIN;
         return NULL;
     }
-    return stream_new(descriptor, listener->local);
+    struct alr_io *io = stream_new(descriptor, listener->local);
+    if (io != NULL && !io->local && !peer_local(io)) {
+        alr_io_close(io);
+        listener->wants = POLLIN;
+        return NULL;
+    }
+    return io;
 }
 
 enum alr_io_status alr_io_connected(struct alr_io *io)
