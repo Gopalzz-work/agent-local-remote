@@ -20,7 +20,9 @@ enum alr_run_tag {
     /* A relative path starts at the home folder. */
     ALR_RUN_FOLDER = 4,
     /* NAME=VALUE. The last one with the same name counts. */
-    ALR_RUN_ENVIRONMENT = 5
+    ALR_RUN_ENVIRONMENT = 5,
+    /* No value. Run as root, and not as the person who did the setup. Only on Linux. */
+    ALR_RUN_ROOT = 16
 };
 
 enum { ALR_RUN_FIELD_BYTES = 3 };
