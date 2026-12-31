@@ -25,9 +25,11 @@ struct alr_walk {
     /* From the start folder, with "/" between the names on each system. "" is the start folder. */
     char path[ALR_MAX_FILE_PATH_BYTES];
 
-    /* Only for walk.c and for functions of folder.h that use the current entry: alr_walk_folder. */
-    enum alr_folder_use use;
+    /* The number of open levels. It counts the start, and after LEAVE also the folder of the event. */
     size_t depth;
+
+    /* Only for walk.c. */
+    enum alr_folder_use use;
     bool above;    /* The first level is the folder above the start. */
     bool given;    /* Its only entry was visited. */
     bool leaving;

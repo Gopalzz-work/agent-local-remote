@@ -146,6 +146,7 @@ enum alr_disk_status alr_folder_open_above(const char *path, struct alr_folder *
     slash[1] = first;
     take(folder, handle);
     set_name(folder, slash + 1, wcslen(slash + 1));
+    entry->detailed = false;
     const enum alr_disk_status found = set_text(folder, entry) ? alr_folder_details(folder, entry) : ALR_DISK_BAD_PATH;
     if (found != ALR_DISK_OK) {
         alr_folder_close(folder);
@@ -212,6 +213,7 @@ enum alr_disk_status alr_folder_next(struct alr_folder *folder, struct alr_entry
         entry->kind = kind_of(item->FileAttributes, item->EaSize);
         entry->size = (uint64_t)item->EndOfFile.QuadPart;
         entry->modified = unix_time(item->LastWriteTime);
+        entry->detailed = true;
         *found = set_text(folder, entry);
     }
     return ALR_DISK_OK;
@@ -248,6 +250,9 @@ enum alr_disk_status alr_folder_details(struct alr_folder *folder, struct alr_en
 {
     HANDLE handle = NULL;
     BY_HANDLE_FILE_INFORMATION data = {0};
+    if (entry->detailed) {
+        return ALR_DISK_OK;
+    }
     enum alr_disk_status status = open_entry(folder, 0, SHARE_ALL, 0, &handle);
     if (status != ALR_DISK_OK) {
         return status;
@@ -262,6 +267,7 @@ enum alr_disk_status alr_folder_details(struct alr_folder *folder, struct alr_en
                                     .HighPart = (LONG)data.ftLastWriteTime.dwHighDateTime};
         entry->size = ((uint64_t)data.nFileSizeHigh << 32U) | data.nFileSizeLow;
         entry->modified = unix_time(time);
+        entry->detailed = true;
     }
     return status;
 }

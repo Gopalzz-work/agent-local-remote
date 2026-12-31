@@ -129,6 +129,7 @@ enum alr_disk_status alr_folder_open_above(const char *path, struct alr_folder *
         return status;
     }
     set_name(folder, entry->name, name_length);
+    entry->detailed = false;
     const enum alr_disk_status found = alr_folder_details(folder, entry);
     if (found != ALR_DISK_OK) {
         alr_folder_close(folder);
@@ -198,6 +199,7 @@ enum alr_disk_status alr_folder_next(struct alr_folder *folder, struct alr_entry
             continue;
         }
         set_name(folder, name, length);
+        entry->detailed = false;
         alr_copy(entry->name, name, length + 1);
         const enum alr_disk_status status = kind_from(folder, item[TYPE_OFFSET], &entry->kind);
         if (status != ALR_DISK_OK && status != ALR_DISK_MISSING) {
@@ -218,9 +220,13 @@ enum alr_disk_status alr_folder_rewind(struct alr_folder *folder)
 enum alr_disk_status alr_folder_details(struct alr_folder *folder, struct alr_entry *entry)
 {
     struct stat data;
+    if (entry->detailed) {
+        return ALR_DISK_OK;
+    }
     if (fstatat(folder->descriptor, name_of(folder), &data, AT_SYMLINK_NOFOLLOW) != 0) {
         return alr_linux_disk_reason(errno);
     }
+    entry->detailed = true;
     entry->kind = kind_of(data.st_mode);
     entry->size = (uint64_t)data.st_size;
     entry->modified = (int64_t)data.st_mtim.tv_sec;

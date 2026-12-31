@@ -27,7 +27,8 @@ enum alr_entry_kind {
 
 struct alr_entry {
     enum alr_entry_kind kind;
-    /* Only after alr_folder_details. */
+    /* Size and time are correct only if this is true. See alr_folder_details. */
+    bool detailed;
     uint64_t size;
     int64_t modified; /* Seconds since 1970, UTC. */
     /* UTF-8. A Windows name that is not correct UTF-16 has U+FFFD in it. A Linux name can have each byte. The
@@ -73,7 +74,7 @@ enum alr_disk_status alr_folder_rewind(struct alr_folder *folder);
 
 /* These functions use the current entry. None of them follows a link. */
 
-/* Size and time. */
+/* Gets size and time, if the system did not give them with the name. */
 enum alr_disk_status alr_folder_details(struct alr_folder *folder, struct alr_entry *entry);
 /* CHANGED: it is not a folder now. MOUNT: another disk is there (only for DELETE). SPECIAL: a folder that
  * Linux calculates, for example /proc, inside a normal one (only for READ). */
