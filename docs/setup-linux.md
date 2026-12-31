@@ -41,7 +41,10 @@ them. The agent gets only the result.
 
 - `ssh` uses the keys and the settings of the person. With no key, it asks for the account password two times: for
   the copy and for the setup. Then sudo can ask for it, and the script asks for the new Tools Password.
-- If `ssh` does not know the PC, the person must compare its key and accept it. A setting cannot turn this off.
+- If `ssh` does not know the PC, the person must compare its key and accept it. `StrictHostKeyChecking` cannot turn
+  this off. But the settings can select another PC, or a file that already has its key, and then `ssh` asks no
+  question. So the window first shows the address, the port and the files with known keys that `ssh` uses.
+  If they are not correct, press Ctrl+C and type no password. Use `--ssh-config` only with a file that you trust.
 - `--port` and `--user` go to `setup.sh`. A login as `root` needs `--user`.
 - The Target needs `tar`. The copy is in a private folder in `/tmp`, and the script deletes it at the end.
 - The person has 9 minutes. After that, `alr` closes the window. A second run is safe.
