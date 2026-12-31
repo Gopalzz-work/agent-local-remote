@@ -9,6 +9,7 @@
 #include "common/program.h"
 #include "link/secure.h"
 #include "platform/io.h"
+#include "platform/service.h"
 #include "target/logins.h"
 #include "target/requests.h"
 
@@ -206,5 +207,6 @@ int alr_server_run(const struct alr_server_options *options)
     if (printf("ready on port %u\n", (unsigned int)port) < 0 || fflush(stdout) != 0) {
         return ALR_EXIT_ERROR;
     }
+    alr_service_ready();
     serve();
 }
