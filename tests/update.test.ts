@@ -38,7 +38,7 @@ async function secondController(cli: string) {
 }
 
 const installed = async () => (await run(rig.targetProgram, ["--version"])).out.trim().split(" ")[1];
-const files = () => readdirSync(dirname(rig.targetProgram)).filter((name) => !name.includes(".old-"));
+const files = () => readdirSync(dirname(rig.targetProgram)).filter((name) => !name.includes(".old-")).sort();
 
 async function until(condition: () => boolean | Promise<boolean>) {
   for (let i = 0; i < 600; i++) {
