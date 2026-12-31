@@ -237,7 +237,7 @@ static void settle(struct alr_job *job)
         }
         if (!read_result(job)) {
             job->phase = ALR_PHASE_LOST;
-            job->end = alr_output_find_end(job->folder);
+            job->end = alr_saved_find_end(job->folder);
             job->end_known = true;
         }
     }
@@ -290,10 +290,6 @@ static bool read_position(struct alr_job *job)
 static bool step_state(struct alr_job *job)
 {
     struct alr_holder_link *channel = job->channel;
-    if (channel->state == NULL) {
-        send_first(job);
-        return channel->state != NULL;
-    }
     if (read_position(job)) {
         return true;
     }
@@ -304,6 +300,9 @@ static bool step_state(struct alr_job *job)
     if (job->phase == ALR_PHASE_STARTS) {
         not_started(job, result->text);
         return true;
+    }
+    if (channel->input != NULL && !alr_local_failed(&channel->local)) {
+        return false; /* Its owner must read the result first. */
     }
     disconnect(channel);
     channel->next_try = 0;
@@ -341,6 +340,10 @@ static bool step_running(struct alr_job *job, uint64_t now)
         return reconnect(job, now);
     }
     bool moved = alr_local_step(&channel->local);
+    /* The last result and the end of the connection can come together, so look at the result first. */
+    if (channel->state != NULL && step_state(job)) {
+        return true;
+    }
     if (alr_local_failed(&channel->local)) {
         if (job->phase == ALR_PHASE_STARTS) {
             not_started(job, "The process of the Job ended.");
@@ -349,11 +352,11 @@ static bool step_running(struct alr_job *job, uint64_t now)
         }
         return true;
     }
-    moved = step_state(job) || moved;
-    if (job->phase == ALR_PHASE_RUNS && channel->local.io != NULL) {
-        moved = step_stop(channel) || moved;
+    if (channel->state == NULL) {
+        send_first(job);
+        return channel->state != NULL || moved;
     }
-    return moved;
+    return (job->phase == ALR_PHASE_RUNS && step_stop(channel)) || moved;
 }
 
 /* The list. */

@@ -196,7 +196,7 @@ bool alr_job_read_start(struct alr_request *request, const uint8_t *arguments, s
     return true;
 }
 
-static bool send_output(struct alr_request *request, const struct alr_output *output)
+static bool send_output(struct alr_request *request, const struct alr_saved_part *output)
 {
     uint8_t missing[GAP_BYTES];
     if (output->size > 0) {
@@ -210,7 +210,7 @@ bool alr_job_read_step(struct alr_request *request)
 {
     struct job_request *data = data_of(request);
     const struct alr_job *job = data->job;
-    struct alr_output output;
+    struct alr_saved_part output;
     if (!job->end_known) {
         return false;
     }
@@ -220,22 +220,22 @@ bool alr_job_read_step(struct alr_request *request)
     }
     /* Look at the end of the Job first. Then <data->end> is the end of all its output. */
     const bool over = alr_job_over(job);
-    switch (alr_output_read(job->folder, data->position, data->end, &output)) {
-    case ALR_OUTPUT_DATA:
-    case ALR_OUTPUT_GAP:
+    switch (alr_saved_read(job->folder, data->position, data->end, &output)) {
+    case ALR_SAVED_DATA:
+    case ALR_SAVED_GAP:
         if (!send_output(request, &output)) {
             return false;
         }
         data->position = output.next;
         return true;
-    case ALR_OUTPUT_WRONG:
+    case ALR_SAVED_WRONG:
         /* A restart of the Target can damage the last record of a lost Job. */
         if (job->phase != ALR_PHASE_LOST) {
             alr_request_finish(request, ALR_STATUS_FAILED, 0, "The position is not correct.");
             return true;
         }
         break;
-    case ALR_OUTPUT_END:
+    case ALR_SAVED_END:
     default:
         break;
     }

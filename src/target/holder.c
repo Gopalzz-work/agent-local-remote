@@ -46,7 +46,7 @@ struct holder {
     size_t late_bytes;
     bool output_closed[OUTPUTS];
     bool output_empty[OUTPUTS];
-    struct alr_output_writer writer;
+    struct alr_saved_writer writer;
     struct alr_fields info;
     uint8_t info_data[INFO_BYTES];
 };
@@ -94,6 +94,7 @@ static void add_text(char *text, size_t *used, const char *part)
 /* The start of the command. A character of UTF-8 at the end is never cut. */
 static void put_command(const struct alr_run_options *options)
 {
+    static const char cut[] = "...";
     char text[ALR_MAX_JOB_COMMAND_BYTES];
     size_t used = 0;
     if (options->process.command != NULL) {
@@ -104,11 +105,11 @@ static void put_command(const struct alr_run_options *options)
         add_text(text, &used, options->arguments[i]);
     }
     if (used == sizeof text) {
-        /* The last byte goes away too. Then a cut character has no more than its first bytes. */
-        used--;
+        used -= sizeof cut - 1;
         while (used > 0 && (alr_get_byte((const uint8_t *)text, used) & 0xC0U) == 0x80U) {
             used--;
         }
+        add_text(text, &used, cut);
     }
     alr_fields_put(&holder.info, ALR_HOLDER_COMMAND, text, used);
 }
@@ -318,7 +319,7 @@ static bool save_output(size_t index)
         return false;
     }
     holder.late_bytes += holder.ended ? size : 0;
-    alr_output_add(&holder.writer, out ? ALR_RUN_STDOUT : ALR_RUN_STDERR, data, size);
+    alr_saved_add(&holder.writer, out ? ALR_RUN_STDOUT : ALR_RUN_STDERR, data, size);
     return true;
 }
 
@@ -340,7 +341,7 @@ static void complete(void)
 {
     uint8_t data[INFO_BYTES];
     struct alr_fields fields = {.data = data, .size = sizeof data};
-    alr_output_close(&holder.writer);
+    alr_saved_close(&holder.writer);
     alr_fields_put_number(&fields, ALR_HOLDER_END_TIME, (uint64_t)time(NULL));
     alr_fields_put_number(&fields, ALR_HOLDER_CODE, holder.code);
     alr_fields_put_number(&fields, ALR_HOLDER_STOPPED, holder.stopped ? 1 : 0);
@@ -395,17 +396,13 @@ static bool step_command(void)
     return moved;
 }
 
-/* True if no connection waits for bytes from this process. */
-static bool all_sent(void)
+static bool connected(void)
 {
-    bool sent = true;
-    for (size_t i = 0; i < STREAMS; i++) {
-        sent = sent && works[i].stream == NULL;
-    }
+    bool found = false;
     for (size_t i = 0; i < LINKS; i++) {
-        sent = sent && (links[i].io == NULL || alr_local_flushed(&links[i]));
+        found = found || links[i].io != NULL;
     }
-    return sent;
+    return found;
 }
 
 static void serve(void)
@@ -421,11 +418,12 @@ static void serve(void)
             ends = true;
             last = now + ALR_CLOSE_MS;
         }
-        /* The Target Tool did not send a START in time, or it does not read the last bytes. */
+        /* The Target Tool did not send a START in time, or it does not close the connection. */
         if ((ends || holder.process == NULL) && now >= last) {
             return;
         }
-        if (ends && !moved && all_sent()) {
+        /* The Target Tool closes the connection when it has all results. */
+        if (ends && !connected()) {
             return;
         }
         alr_io_wait(moved ? 0 : ALR_LOOP_MS);

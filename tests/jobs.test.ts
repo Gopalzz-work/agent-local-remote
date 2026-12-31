@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
 import { createHash } from "node:crypto";
-import { existsSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { hostname } from "node:os";
 import { join } from "node:path";
 import { Client, hello, open, result, Type } from "./broker_client";
@@ -8,6 +8,9 @@ import { Gate, Rig, run } from "./rig";
 
 const windows = process.platform === "win32";
 const helper = [process.execPath, join(import.meta.dir, "fixtures", "program.ts")];
+
+/** A small program that waits for its input. */
+const waits = windows ? ["findstr", "x"] : ["cat"];
 
 let rig: Rig;
 let gate: Gate | undefined;
@@ -119,8 +122,8 @@ test("a read continues at a position, and it can follow the Job", async () => {
 });
 
 test("a Job has the options of a command, and a failed start leaves nothing", async () => {
-  const number = await start("--env", "ALR_A=x y", "--cwd", rig.root, windows ? '"$env:ALR_A|$((Get-Location).Path)"' : 'echo "$ALR_A|$(pwd)"');
-  expect((await job("read", number, "--follow")).out.trim()).toBe("x y|" + rig.root);
+  const number = await start("--env", "ALR_A=x y", "--cwd", realpathSync.native(rig.root), windows ? '"$env:ALR_A|$((Get-Location).Path)"' : 'echo "$ALR_A|$(pwd)"');
+  expect((await job("read", number, "--follow")).out.trim()).toBe("x y|" + realpathSync.native(rig.root));
   expect(await job("start", "--exec", "alr-no-such-program")).toEqual({
     code: 255, out: "", err: expect.stringMatching(/^error: .*not found.*alr-no-such-program\n$/),
   });
@@ -205,7 +208,9 @@ test("a Job whose holder ended without a result is lost, but its output stays", 
   const number = await start("--exec", ...helper, "lines", "10");
   expect((await job("wait", number)).code).toBe(0);
   await stopTarget();
-  await Bun.file(join(folder(number), "result")).delete();
+  const file = join(folder(number), "result");
+  const saved = readFileSync(file);
+  rmSync(file);
   await startTarget();
   const wait = await job("wait", number);
   expect(wait.code).toBe(255);
@@ -213,6 +218,7 @@ test("a Job whose holder ended without a result is lost, but its output stays", 
   expect((await job("read", number)).out.length).toBe(640);
   expect((await list()).lines[0]).toStartWith(number + "  is lost  this Controller  ");
   expect((await job("stop", number)).code).toBe(0);
+  writeFileSync(file, saved); // For the check after each test.
 });
 
 // The list
@@ -224,14 +230,15 @@ test("the list shows which Controller started each Job, and each Controller can 
   writeFileSync(join(other.ALR_STATE_DIR, "trusted_targets"), readFileSync(join(rig.controller, "trusted_targets")));
   const trusted = join(rig.target, "trusted_controllers");
   writeFileSync(trusted, readFileSync(trusted, "utf8") + key);
-  const number = (await run("alr", ["job", "start", rig.address, "--exec", ...helper, "tree", "0"], other)).out.trim();
-  const own = await start("--exec", ...helper, "exit", "0");
+  const number = (await run("alr", ["job", "start", rig.address, "--exec", ...waits], other)).out.trim();
+  const own = await start(windows ? "exit 0" : "exit  0\n#" + "\u00e4".repeat(300));
   await job("wait", own);
   const { lines } = await list();
   const name = hostname().split(".")[0]!.toLowerCase();
   expect(lines.length).toBe(2);
-  expect(lines[0]!.toLowerCase()).toMatch(new RegExp("^" + number + "  runs  \\d+ s  " + name + "\\S* \\(" + key.slice(0, 8) + "\\)  .*program\\.ts tree 0$"));
-  expect(lines[1]).toMatch(new RegExp("^" + own + "  ended with exit code 0  \\d+ s  this Controller  .*program\\.ts exit 0$"));
+  expect(lines[0]!.toLowerCase()).toMatch(new RegExp("^" + number + "  runs  \\d+ s  " + name + "\\S* \\(" + key.slice(0, 8) + "\\)  " + waits.join(" ") + "$"));
+  expect(lines[1]).toMatch(new RegExp("^" + own + "  ended with exit code 0  \\d+ s  this Controller  exit *0"));
+  if (!windows) expect(lines[1]).toMatch(/ #\u00e4+\.\.\.$/);
   expect(await job("stop", number)).toEqual({ code: 0, out: "", err: "note: Job " + number + " was stopped.\n" });
   expect((await run("alr", ["stop"], other)).code).toBe(0);
 });
@@ -252,20 +259,18 @@ test("a stop also stops the child processes", async () => {
 });
 
 test("32 Jobs run at the same time, and one more gets a clear error", async () => {
-  // Small programs that wait for their input.
-  const wait = windows ? ["findstr", "x"] : ["cat"];
   const numbers: string[] = [];
   for (let i = 0; i < 4; i++) {
-    numbers.push(...await Promise.all(Array.from({ length: 8 }, () => start("--exec", ...wait))));
+    numbers.push(...await Promise.all(Array.from({ length: 8 }, () => start("--exec", ...waits))));
   }
   expect(new Set(numbers).size).toBe(32);
   expect((await list()).lines.filter((line) => line.includes("  runs  ")).length).toBe(32);
-  expect(await job("start", "--exec", ...wait)).toEqual({
+  expect(await job("start", "--exec", ...waits)).toEqual({
     code: 255, out: "", err: "error: 32 Jobs run on the Target. Stop one, or wait until one ends.\n",
   });
   expect((await job("send", numbers[0]!, "--end")).code).toBe(0);
   expect((await job("wait", numbers[0]!)).code).toBe(windows ? 1 : 0);
-  await start("--exec", ...wait);
+  await start("--exec", ...waits);
 }, 120_000);
 
 test("after 64 MB of output, only the start and the end remain", async () => {

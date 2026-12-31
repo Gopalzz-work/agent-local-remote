@@ -19,10 +19,10 @@ static bool part_path(const char *folder, uint32_t part, char *path, size_t size
 }
 
 /* Starts a new part, and deletes an old one if there are too many. */
-static bool open_part(struct alr_output_writer *writer, uint32_t part)
+static bool open_part(struct alr_saved_writer *writer, uint32_t part)
 {
     char path[ALR_MAX_PATH_BYTES];
-    alr_output_close(writer);
+    alr_saved_close(writer);
     if (part >= KEPT_PARTS && part_path(writer->folder, part - ALR_JOB_END_PARTS, path, sizeof path)) {
         (void)alr_file_remove(path); /* If it fails, the output needs more space, but it is complete. */
     }
@@ -31,7 +31,7 @@ static bool open_part(struct alr_output_writer *writer, uint32_t part)
     return writer->open;
 }
 
-void alr_output_add(struct alr_output_writer *writer, uint8_t channel, const uint8_t *data, size_t size)
+void alr_saved_add(struct alr_saved_writer *writer, uint8_t channel, const uint8_t *data, size_t size)
 {
     static uint8_t record[HEADER_BYTES + ALR_BLOCK_BYTES];
     assert(size > 0 && size <= ALR_BLOCK_BYTES && channel >= FIRST_CHANNEL && channel <= LAST_CHANNEL);
@@ -55,7 +55,7 @@ void alr_output_add(struct alr_output_writer *writer, uint8_t channel, const uin
     writer->position += HEADER_BYTES + size;
 }
 
-void alr_output_close(struct alr_output_writer *writer)
+void alr_saved_close(struct alr_saved_writer *writer)
 {
     if (writer->open) {
         alr_store_close(&writer->file);
@@ -64,33 +64,33 @@ void alr_output_close(struct alr_output_writer *writer)
 }
 
 /* The part does not exist. The writer deletes only parts between the start and the end. */
-static enum alr_output_status read_gap(uint64_t position, uint64_t newest, struct alr_output *output)
+static enum alr_saved_status read_gap(uint64_t position, uint64_t newest, struct alr_saved_part *output)
 {
     const uint64_t part = position / ALR_JOB_PART_BYTES;
     if (part < ALR_JOB_START_PARTS || newest < KEPT_PARTS || part + ALR_JOB_END_PARTS > newest) {
-        return ALR_OUTPUT_END; /* It was deleted a moment ago. Then <end> soon has a new value. */
+        return ALR_SAVED_END; /* It was deleted a moment ago. Then <end> soon has a new value. */
     }
     output->next = (newest + 1 - ALR_JOB_END_PARTS) * ALR_JOB_PART_BYTES;
     output->missing = output->next - position;
     output->size = 0;
-    return ALR_OUTPUT_GAP;
+    return ALR_SAVED_GAP;
 }
 
-enum alr_output_status alr_output_read(const char *folder, uint64_t position, uint64_t end,
-                                       struct alr_output *output)
+enum alr_saved_status alr_saved_read(const char *folder, uint64_t position, uint64_t end,
+                                       struct alr_saved_part *output)
 {
     static uint8_t record[HEADER_BYTES + ALR_BLOCK_BYTES];
     char path[ALR_MAX_PATH_BYTES];
     size_t done = 0;
     if (position >= end) {
-        return ALR_OUTPUT_END;
+        return ALR_SAVED_END;
     }
     const uint64_t newest = (end - 1) / ALR_JOB_PART_BYTES;
     /* The last bytes of a part can be free. Then the next record is at the start of the next part. */
     for (int i = 0; i < 2 && done == 0 && position < end; i++) {
         const uint64_t part = position / ALR_JOB_PART_BYTES;
         if (part > UINT32_MAX || !part_path(folder, (uint32_t)part, path, sizeof path)) {
-            return ALR_OUTPUT_WRONG;
+            return ALR_SAVED_WRONG;
         }
         const enum alr_file_status status =
             alr_store_read(path, (uint32_t)(position % ALR_JOB_PART_BYTES), record, sizeof record, &done);
@@ -98,26 +98,26 @@ enum alr_output_status alr_output_read(const char *folder, uint64_t position, ui
             return read_gap(position, newest, output);
         }
         if (status != ALR_FILE_OK) {
-            return ALR_OUTPUT_WRONG;
+            return ALR_SAVED_WRONG;
         }
         position = done == 0 ? (part + 1) * ALR_JOB_PART_BYTES : position;
     }
     if (done == 0) {
-        return ALR_OUTPUT_END;
+        return ALR_SAVED_END;
     }
     const size_t size = done < HEADER_BYTES ? 0 : alr_get_u16(record + 2);
     if (size == 0 || size > ALR_BLOCK_BYTES || record[0] < FIRST_CHANNEL || record[0] > LAST_CHANNEL ||
         record[1] != 0 || HEADER_BYTES + size > done || position + HEADER_BYTES + size > end) {
-        return ALR_OUTPUT_WRONG;
+        return ALR_SAVED_WRONG;
     }
     *output = (struct alr_output){.channel = record[0],
                                   .data = record + HEADER_BYTES,
                                   .size = size,
                                   .next = position + HEADER_BYTES + size};
-    return ALR_OUTPUT_DATA;
+    return ALR_SAVED_DATA;
 }
 
-uint64_t alr_output_find_end(const char *folder)
+uint64_t alr_saved_find_end(const char *folder)
 {
     uint32_t parts[2 * KEPT_PARTS];
     uint64_t end = 0;

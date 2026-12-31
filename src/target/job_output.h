@@ -17,7 +17,7 @@
 
 #include "platform/store.h"
 
-struct alr_output_writer {
+struct alr_saved_writer {
     const char *folder;
     struct alr_store file;
     uint32_t part;
@@ -27,20 +27,20 @@ struct alr_output_writer {
 };
 
 /* <size> is 1 to ALR_BLOCK_BYTES. */
-void alr_output_add(struct alr_output_writer *writer, uint8_t channel, const uint8_t *data, size_t size);
-void alr_output_close(struct alr_output_writer *writer);
+void alr_saved_add(struct alr_saved_writer *writer, uint8_t channel, const uint8_t *data, size_t size);
+void alr_saved_close(struct alr_saved_writer *writer);
 
-enum alr_output_status {
-    ALR_OUTPUT_DATA,
+enum alr_saved_status {
+    ALR_SAVED_DATA,
     /* The parts at this place were deleted. */
-    ALR_OUTPUT_GAP,
+    ALR_SAVED_GAP,
     /* No more output is there now. */
-    ALR_OUTPUT_END,
+    ALR_SAVED_END,
     /* There is no record at this position. */
-    ALR_OUTPUT_WRONG
+    ALR_SAVED_WRONG
 };
 
-struct alr_output {
+struct alr_saved_part {
     uint8_t channel;
     const uint8_t *data; /* Valid until the next call. */
     size_t size;         /* After a gap: 0. */
@@ -49,10 +49,10 @@ struct alr_output {
 };
 
 /* Reads the record at <position>. <end> is the end of the saved output. */
-enum alr_output_status alr_output_read(const char *folder, uint64_t position, uint64_t end,
-                                       struct alr_output *output);
+enum alr_saved_status alr_saved_read(const char *folder, uint64_t position, uint64_t end,
+                                       struct alr_saved_part *output);
 
 /* A position after all output, for a Job that did not save its end. */
-uint64_t alr_output_find_end(const char *folder);
+uint64_t alr_saved_find_end(const char *folder);
 
 #endif
