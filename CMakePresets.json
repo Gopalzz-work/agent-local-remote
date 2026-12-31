@@ -154,6 +154,10 @@
       },
       "execution": {
         "noTestsAction": "error"
+      },
+      "environment": {
+        "ASAN_OPTIONS": "exitcode=99",
+        "UBSAN_OPTIONS": "exitcode=99:print_stacktrace=1"
       }
     },
     {
