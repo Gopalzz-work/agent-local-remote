@@ -49,7 +49,8 @@ target_link_libraries(folder_check PRIVATE alr_platform)
 if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND NOT ALR_STATIC)
   add_library(slow_start MODULE slow_start.c)
   target_compile_definitions(slow_start PRIVATE _GNU_SOURCE)
-  target_link_libraries(slow_start PRIVATE alr_options)
+  # Not alr_options: each command loads it too, and with the sanitizers that is not possible.
+  target_compile_options(slow_start PRIVATE -Wall -Wextra -Werror)
   set_target_properties(slow_start PROPERTIES PREFIX "" LIBRARY_OUTPUT_DIRECTORY "$<TARGET_FILE_DIR:alr>")
 endif()
 
