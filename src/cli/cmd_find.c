@@ -13,7 +13,7 @@
 /* alr list, alr find and alr search. They print the records of the Target. See common/found.h. */
 
 enum {
-    TIME_BYTES = 24,
+    TIME_BYTES = 80, /* GCC counts all digits that each number can have. */
     NOTE_BYTES = ALR_MAX_RESULT_TEXT_BYTES + 32,
     LINE_BYTES = ALR_MAX_RECORD_BYTES + 64,
     SECONDS_PER_DAY = 86400,
@@ -111,7 +111,7 @@ static void put_name(struct line *line, const uint8_t *name, size_t size)
 static bool print_list(struct line *line, const uint8_t *record, size_t size)
 {
     static const char *const kinds[] = {"other", "file", "folder", "link", "special"};
-    enum { KINDS = sizeof kinds / sizeof kinds[0], NUMBERS_BYTES = 64 };
+    enum { KINDS = sizeof kinds / sizeof kinds[0], NUMBERS_BYTES = 128 };
     char numbers[NUMBERS_BYTES];
     char time[TIME_BYTES];
     if (size < ALR_LIST_HEADER_BYTES) {

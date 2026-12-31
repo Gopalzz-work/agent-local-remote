@@ -14,7 +14,7 @@ struct alr_visit {
     size_t index;
     uint32_t found;
     uint32_t failed;
-    char first_failure[ALR_MAX_RESULT_TEXT_BYTES];
+    char first_failure[ALR_MAX_RESULT_TEXT_BYTES - 112]; /* Space for the text before it. */
     size_t waiting;
     uint8_t output[ALR_BLOCK_BYTES];
     struct alr_walk walk;
