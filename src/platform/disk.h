@@ -28,6 +28,16 @@ enum alr_disk_status {
     ALR_DISK_RIGHTS,
     /* Another program changed the old file after alr_disk_replace_expect. */
     ALR_DISK_CHANGED,
+    ALR_DISK_NOT_FOLDER,
+    ALR_DISK_NOT_EMPTY,
+    /* More than ALR_MAX_FOLDER_DEPTH folders are in each other. */
+    ALR_DISK_DEEP,
+    /* Another disk is mounted in the folder. */
+    ALR_DISK_MOUNT,
+    /* For a move. */
+    ALR_DISK_EXISTS,
+    ALR_DISK_OTHER_DISK,
+    ALR_DISK_INSIDE,
     ALR_DISK_FAILED
 };
 

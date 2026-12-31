@@ -56,7 +56,7 @@ enum alr_file_status alr_store_read(const char *path, uint32_t offset, uint8_t *
     return part < 0 ? ALR_FILE_FAILED : ALR_FILE_OK;
 }
 
-size_t alr_folder_numbers(const char *path, uint32_t *numbers, size_t limit)
+size_t alr_store_numbers(const char *path, uint32_t *numbers, size_t limit)
 {
     DIR *folder = opendir(path);
     size_t count = 0;
@@ -73,7 +73,7 @@ size_t alr_folder_numbers(const char *path, uint32_t *numbers, size_t limit)
     return count;
 }
 
-bool alr_folder_remove(const char *path)
+bool alr_store_remove(const char *path)
 {
     DIR *folder = opendir(path);
     if (folder == NULL) {

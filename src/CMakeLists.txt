@@ -3,17 +3,17 @@ configure_file(common/version.h.in "${CMAKE_CURRENT_BINARY_DIR}/generated/common
 # The only code that can use operating system headers and conditions.
 if(WIN32)
   add_library(alr_platform STATIC
-    platform/disk.c platform/disk_windows.c platform/files_windows.c platform/io_windows.c
+    platform/disk.c platform/disk_windows.c platform/files_windows.c platform/folder_windows.c platform/io_windows.c
     platform/network.c platform/network_windows.c platform/platform_windows.c
     platform/process_windows.c platform/records_windows.c
-    platform/shell.c platform/store.c platform/store_windows.c platform/terminal_windows.c)
-  target_link_libraries(alr_platform PRIVATE advapi32 bcrypt iphlpapi mswsock shell32 ws2_32)
+    platform/shell.c platform/store.c platform/store_windows.c platform/walk.c platform/terminal_windows.c)
+  target_link_libraries(alr_platform PRIVATE advapi32 bcrypt iphlpapi mswsock ntdll shell32 ws2_32)
 else()
   add_library(alr_platform STATIC
-    platform/disk.c platform/disk_linux.c platform/files_linux.c platform/io_linux.c
+    platform/disk.c platform/disk_linux.c platform/files_linux.c platform/folder_linux.c platform/io_linux.c
     platform/network.c platform/network_linux.c platform/platform_linux.c
     platform/process_linux.c platform/records_linux.c
-    platform/shell.c platform/store.c platform/store_linux.c platform/terminal_linux.c)
+    platform/shell.c platform/store.c platform/store_linux.c platform/walk.c platform/terminal_linux.c)
   # For the user of a local connection (struct ucred), accept4 and flock.
   target_compile_definitions(alr_platform PRIVATE _GNU_SOURCE)
 endif()
@@ -48,7 +48,7 @@ add_library(alr_secure STATIC
 target_link_libraries(alr_secure PUBLIC alr_link alr_tls)
 
 add_executable(alr
-  cli/client.c cli/cmd_connect.c cli/cmd_edit.c cli/cmd_job.c cli/cmd_kit.c cli/cmd_ping.c cli/cmd_read.c
+  cli/client.c cli/cmd_connect.c cli/cmd_delete.c cli/cmd_edit.c cli/cmd_find.c cli/cmd_job.c cli/cmd_kit.c cli/cmd_ping.c cli/cmd_read.c
   cli/cmd_run.c cli/cmd_stop.c cli/cmd_write.c cli/json.c cli/log.c cli/main.c cli/output.c
   cli/run_arguments.c)
 target_link_libraries(alr PRIVATE alr_link)
@@ -58,9 +58,10 @@ target_link_libraries(alr-broker PRIVATE alr_secure)
 
 add_executable(alr-target
   target/holder.c target/job_output.c target/jobs.c target/op_job.c target/run_options.c
-  target/check.c target/login_delay.c target/logins.c target/main.c target/op_edit.c target/op_ping.c target/op_read.c
-  target/op_run.c target/op_write.c target/operations.c target/replace.c target/requests.c target/server.c
-  target/set_password.c target/text.c target/version.c)
+  target/check.c target/login_delay.c target/logins.c target/main.c target/op_delete.c target/op_edit.c target/op_find.c
+  target/op_ping.c target/op_read.c target/op_run.c target/op_search.c target/op_write.c target/operations.c
+  target/pattern.c target/replace.c target/requests.c target/server.c
+  target/set_password.c target/text.c target/version.c target/visit.c)
 target_link_libraries(alr-target PRIVATE alr_secure)
 
 # "alr kit" copies this folder. A release adds the programs for the other systems.

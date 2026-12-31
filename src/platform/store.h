@@ -28,8 +28,8 @@ enum alr_file_status alr_store_read(const char *path, uint32_t offset, uint8_t *
 /* Reads a name that is a number, with no zero before it. */
 bool alr_store_number(const char *name, uint32_t *number);
 /* Finds the files and folders whose name is a number. Returns how many are in <numbers>. */
-size_t alr_folder_numbers(const char *path, uint32_t *numbers, size_t limit);
+size_t alr_store_numbers(const char *path, uint32_t *numbers, size_t limit);
 /* Deletes a folder and the files in it, but no folder in it. A missing folder is not an error. */
-bool alr_folder_remove(const char *path);
+bool alr_store_remove(const char *path);
 
 #endif

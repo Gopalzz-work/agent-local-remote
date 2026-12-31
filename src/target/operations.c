@@ -10,6 +10,11 @@ static const struct alr_operation operations[] = {
     {ALR_OPERATION_READ, alr_read_start, alr_read_step, alr_read_stop},
     {ALR_OPERATION_WRITE, alr_write_start, alr_write_step, alr_write_stop},
     {ALR_OPERATION_EDIT, alr_edit_start, alr_edit_step, alr_edit_stop},
+    {ALR_OPERATION_LIST, alr_list_start, alr_find_step, alr_find_stop},
+    {ALR_OPERATION_FIND, alr_find_start, alr_find_step, alr_find_stop},
+    {ALR_OPERATION_SEARCH, alr_search_start, alr_search_step, alr_search_stop},
+    {ALR_OPERATION_MOVE, alr_move_start, NULL, NULL}, /* It finishes at the start. */
+    {ALR_OPERATION_DELETE, alr_delete_start, alr_delete_step, alr_delete_stop},
     {ALR_OPERATION_RUN, alr_run_start, alr_run_step, alr_run_stop},
     {ALR_OPERATION_JOB_START, alr_job_start_start, alr_job_start_step, alr_job_op_stop},
     {ALR_OPERATION_JOB_LIST, alr_job_list_start, alr_job_list_step, alr_job_op_stop},

@@ -76,7 +76,7 @@ static bool name_of(const WIN32_FIND_DATAW *item, char *name, size_t size)
     return WideCharToMultiByte(CP_UTF8, 0, item->cFileName, -1, name, (int)size, NULL, NULL) > 0;
 }
 
-size_t alr_folder_numbers(const char *path, uint32_t *numbers, size_t limit)
+size_t alr_store_numbers(const char *path, uint32_t *numbers, size_t limit)
 {
     WIN32_FIND_DATAW item;
     char name[NAME_BYTES];
@@ -95,7 +95,7 @@ size_t alr_folder_numbers(const char *path, uint32_t *numbers, size_t limit)
     return count;
 }
 
-bool alr_folder_remove(const char *path)
+bool alr_store_remove(const char *path)
 {
     WIN32_FIND_DATAW item;
     char name[NAME_BYTES];

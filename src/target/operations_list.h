@@ -5,6 +5,7 @@
 
 #include "platform/disk.h"
 #include "target/operations.h"
+#include "target/pattern.h"
 #include "target/version.h"
 
 /* op_ping.c */
@@ -48,6 +49,26 @@ void alr_write_stop(struct alr_request *request);
  * text of the result is the version. After false, call it again in the next turn. <end> starts with 0. */
 bool alr_replace_finish(struct alr_request *request, struct alr_disk_replace *replace, struct alr_version *version,
                         uint32_t code, uint64_t *end);
+
+/* op_find.c */
+bool alr_list_start(struct alr_request *request, const uint8_t *arguments, size_t size);
+bool alr_find_start(struct alr_request *request, const uint8_t *arguments, size_t size);
+bool alr_find_step(struct alr_request *request);
+void alr_find_stop(struct alr_request *request);
+/* Reads the size of a pattern (2 bytes) and the pattern, and moves <data> after it. After false, the request
+ * can be finished with an error. */
+bool alr_request_pattern(struct alr_request *request, const uint8_t **data, size_t *size, struct alr_pattern *pattern);
+
+/* op_search.c */
+bool alr_search_start(struct alr_request *request, const uint8_t *arguments, size_t size);
+bool alr_search_step(struct alr_request *request);
+void alr_search_stop(struct alr_request *request);
+
+/* op_delete.c */
+bool alr_move_start(struct alr_request *request, const uint8_t *arguments, size_t size);
+bool alr_delete_start(struct alr_request *request, const uint8_t *arguments, size_t size);
+bool alr_delete_step(struct alr_request *request);
+void alr_delete_stop(struct alr_request *request);
 
 /* op_read.c. For each operation that has a path: checks it and adds a null character. After false, the request is
  * finished with an error. */

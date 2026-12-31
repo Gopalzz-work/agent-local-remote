@@ -23,6 +23,20 @@ const char *alr_disk_text(enum alr_disk_status status)
         return "The new file cannot get the owner and the permissions of the old one. The old file did not change.";
     case ALR_DISK_CHANGED:
         return "The file changed after it was read. Read it again.";
+    case ALR_DISK_NOT_FOLDER:
+        return "The path is not a folder.";
+    case ALR_DISK_NOT_EMPTY:
+        return "Another program makes new files in the folder.";
+    case ALR_DISK_DEEP:
+        return "The folder has too many folders in each other.";
+    case ALR_DISK_MOUNT:
+        return "Another disk is mounted in the folder.";
+    case ALR_DISK_EXISTS:
+        return "The new path exists.";
+    case ALR_DISK_OTHER_DISK:
+        return "The new path is on another disk. Copy the data there, and then delete the old one.";
+    case ALR_DISK_INSIDE:
+        return "A folder cannot move into itself.";
     case ALR_DISK_FAILED:
     default:
         return "The system reported an error for the file.";

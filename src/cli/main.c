@@ -16,9 +16,11 @@ struct command {
 
 static const struct command commands[] = {
     {"connect", alr_command_connect, true, "alr connect <target>"},
+    {"delete", alr_command_delete, true, "alr delete <target> <path> [--folder]"},
     {"edit", alr_command_edit, true,
      "alr edit <target> <path> --version <version> (--old <text> | --old-file <file>)\n"
      "                (--new <text> | --new-file <file>) [--all]"},
+    {"find", alr_command_find, true, "alr find <target> <folder> <pattern>   (for example \"*.{c,h}\" or \"src/**/*.c\")"},
     {"job start", alr_command_job_start, true,
      "alr job start <target> [<options>] <command>\n"
      "       alr job start <target> [<options>] --exec <program> [<argument>...]"},
@@ -28,11 +30,15 @@ static const struct command commands[] = {
     {"job send", alr_command_job_send, true, "alr job send <target> <job> [<line>] [--stdin] [--end]"},
     {"job stop", alr_command_job_stop, true, "alr job stop <target> <job>"},
     {"kit", alr_command_kit, false, "alr kit <folder>"},
+    {"list", alr_command_list, true, "alr list <target> <folder>"},
+    {"move", alr_command_move, true, "alr move <target> <path> <new path> [--replace]"},
     {"ping", alr_command_ping, true, "alr ping <target> [--bytes <number>]"},
     {"read", alr_command_read, true, "alr read <target> <path> [--lines <first>-<last>]"},
     {"run", alr_command_run, true,
      "alr run <target> [<options>] <command>\n"
      "       alr run <target> [<options>] --exec <program> [<argument>...]"},
+    {"search", alr_command_search, true,
+     "alr search <target> <folder or file> <text> [--files <pattern>] [--ignore-case]"},
     {"stop", alr_command_stop, false, "alr stop"},
     {"write", alr_command_write, true, "alr write <target> <path>   (the content comes from standard input)"},
 };

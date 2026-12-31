@@ -122,7 +122,7 @@ uint64_t alr_saved_find_end(const char *folder)
 {
     uint32_t parts[FOUND_PARTS];
     uint64_t end = 0;
-    const size_t count = alr_folder_numbers(folder, parts, FOUND_PARTS);
+    const size_t count = alr_store_numbers(folder, parts, FOUND_PARTS);
     for (size_t i = 0; i < count; i++) {
         const uint64_t after = ((uint64_t)parts[i] + 1) * ALR_JOB_PART_BYTES;
         end = after > end ? after : end;

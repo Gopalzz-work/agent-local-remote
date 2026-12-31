@@ -395,7 +395,7 @@ static void delete_oldest(void)
         }
     }
     /* If a file is in use, the next start or the next Target Tool tries it again. */
-    if (count > ALR_MAX_ENDED_JOBS && oldest != NULL && alr_folder_remove(oldest->folder)) {
+    if (count > ALR_MAX_ENDED_JOBS && oldest != NULL && alr_store_remove(oldest->folder)) {
         *oldest = (struct alr_job){.phase = ALR_PHASE_FREE};
     }
 }
@@ -410,7 +410,7 @@ static void load(uint32_t number)
     if (!read_info(job)) {
         /* The start of this Job did not end. Its holder can still wait for a request. */
         if (!holder_runs(job)) {
-            (void)alr_folder_remove(job->folder); /* The next Target Tool tries it again. */
+            (void)alr_store_remove(job->folder); /* The next Target Tool tries it again. */
         }
         *job = (struct alr_job){.phase = ALR_PHASE_FREE};
         return;
@@ -432,7 +432,7 @@ bool alr_jobs_open(const char *state_folder)
         !alr_folder_create(jobs_folder)) {
         return false;
     }
-    const size_t count = alr_folder_numbers(jobs_folder, numbers, FOUND);
+    const size_t count = alr_store_numbers(jobs_folder, numbers, FOUND);
     for (size_t i = 0; i < count; i++) {
         load(numbers[i]);
     }
@@ -449,7 +449,7 @@ bool alr_jobs_step(void)
             moved = step_running(job, now) || moved;
         }
         /* The holder can use its folder for a moment after the error. Then the next pass deletes it. */
-        if (job->phase == ALR_PHASE_NOT_STARTED && job->users == 0 && alr_folder_remove(job->folder)) {
+        if (job->phase == ALR_PHASE_NOT_STARTED && job->users == 0 && alr_store_remove(job->folder)) {
             *job = (struct alr_job){.phase = ALR_PHASE_FREE};
         }
     }
