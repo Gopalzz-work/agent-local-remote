@@ -1,11 +1,14 @@
 #include <inttypes.h>
 #include <stdio.h>
-#include <stdlib.h>
 #include <string.h>
 
 #include "cli/client.h"
 #include "cli/commands.h"
+#include "cli/output.h"
 #include "common/program.h"
+
+/* The address of a Target that answered always fits. */
+enum { ANSWER_BYTES = ALR_MAX_ADDRESS_BYTES + 128 };
 
 /* The state of the test data on its way to the Target and back. */
 struct echo {
@@ -62,13 +65,16 @@ static int print_answer(const char *target, const struct echo *echo, uint64_t ti
     if (echo->wrong || echo->received != echo->total) {
         return alr_program_error("The data came back with an error.");
     }
-    int printed = 0;
+    char text[ANSWER_BYTES];
     if (echo->total == 0) {
-        printed = printf("%s answered in %" PRIu64 " ms\n", target, time);
+        (void)snprintf(text, sizeof text, "%s answered in %" PRIu64 " ms\n", target, time);
     } else {
-        printed = printf("%s sent %" PRIu32 " bytes back in %" PRIu64 " ms\n", target, echo->total, time);
+        (void)snprintf(text, sizeof text, "%s sent %" PRIu32 " bytes back in %" PRIu64 " ms\n", target,
+                       echo->total, time);
     }
-    return printed > 0 && fflush(stdout) == 0 ? EXIT_SUCCESS : ALR_EXIT_ERROR;
+    alr_output_data_number("milliseconds", time);
+    alr_output_data_number("bytes", echo->total);
+    return alr_output_text(text);
 }
 
 static int ping(const char *target, uint32_t bytes)

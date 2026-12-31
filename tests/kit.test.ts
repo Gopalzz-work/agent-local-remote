@@ -23,9 +23,11 @@ function source(files: string[]) {
   }
 }
 
-async function kit(...args: string[]) {
-  const child = Bun.spawn([join(root, "bin", basename(program("alr"))), "kit", ...args],
-    { cwd: root, stdin: "ignore", stdout: "pipe", stderr: "pipe" });
+const kit = (...args: string[]) => alr([], ...args);
+
+async function alr(options: string[], ...args: string[]) {
+  const child = Bun.spawn([join(root, "bin", basename(program("alr"))), ...options, "kit", ...args],
+    { cwd: root, env: { ...process.env, ALR_STATE_DIR: join(root, "state") }, stdin: "ignore", stdout: "pipe", stderr: "pipe" });
   const [out, err, code] = await Promise.all([
     new Response(child.stdout).text(), new Response(child.stderr).text(), child.exited]);
   return { code, out, err };
@@ -61,6 +63,16 @@ test("a missing program for one system gives a note", async () => {
   expect(result.err).toBe(
     "note: The Setup Kit has no linux-x64/alr-target.\nnote: The Setup Kit has no linux-arm64/alr-target.\n");
   expect(existsSync(join(root, "kit/linux-x64"))).toBe(false);
+});
+
+test("JSON output has the folder and the notes", async () => {
+  source(["setup.ps1", "windows-x64/alr-target.exe"]);
+  const result = JSON.parse((await alr(["--json"], "kit")).out);
+  expect(result).toMatchObject({ exitCode: 0, error: null, data: { folder: "kit", files: 2 } });
+  expect(result.stdout).toStartWith("The Setup Kit is in kit\n");
+  expect(result.stderr).toStartWith("note: The Setup Kit has no setup.sh.\n");
+  const failed = JSON.parse((await alr(["--json"], "bin/kit/setup.ps1/kit")).out);
+  expect(failed).toMatchObject({ exitCode: 255, error: "The file setup.ps1 cannot be copied to the Setup Kit." });
 });
 
 test("without its files, alr kit fails and makes no folder", async () => {
