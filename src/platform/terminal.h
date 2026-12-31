@@ -27,10 +27,10 @@ enum alr_window_status {
     ALR_WINDOW_TIMEOUT
 };
 
-/* Starts a program from the folder of this program in a new terminal window and waits for its end. The program
- * gets <command> and <argument>, and only its stderr is the one of this process. For a test it gets no window,
- * but the stdin of this process. <argument> must have no quote and no backslash. */
-enum alr_window_status alr_terminal_window(const char *program, const char *command, const char *argument,
-                                           uint32_t wait_ms, int *code);
+/* Starts a program in a new terminal window and waits for its end. <command> is the name of a program in the
+ * folder of this program, then its arguments, then NULL. No argument can have a double quote, or a backslash at
+ * its end. Only the stderr of the program is the one of this process. For a test it gets no window, but the
+ * stdin of this process. */
+enum alr_window_status alr_terminal_window(const char *const *command, uint32_t wait_ms, int *code);
 
 #endif

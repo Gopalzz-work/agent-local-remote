@@ -42,7 +42,8 @@ static bool try_key(const char *target, struct alr_result *answer)
 static int log_in(const char *target)
 {
     int code = ALR_EXIT_ERROR;
-    switch (alr_terminal_window("alr-broker", "login-window", target, ALR_ASK_PASSWORD_MS, &code)) {
+    const char *const command[] = {"alr-broker", "login-window", target, NULL};
+    switch (alr_terminal_window(command, ALR_ASK_PASSWORD_MS, &code)) {
     case ALR_WINDOW_ENDED:
         return code == EXIT_SUCCESS ? EXIT_SUCCESS : ALR_EXIT_ERROR; /* The window printed the error. */
     case ALR_WINDOW_TIMEOUT:

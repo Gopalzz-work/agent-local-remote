@@ -152,6 +152,10 @@
 #define ALR_MAX_LOCKOUT_SECONDS 86400U
 /* The time that a person has to type the password in the window. */
 #define ALR_ASK_PASSWORD_MS 300000U
+/* The time for the full setup through SSH. An agent can wait 10 minutes for one command. */
+#define ALR_SETUP_MS 540000U
+/* The Target, and four options with a value. */
+#define ALR_MAX_SETUP_ARGUMENTS 9
 
 /* Broker and log on the Controller */
 #define ALR_BROKER_IDLE_SECONDS (30U * 60U)
