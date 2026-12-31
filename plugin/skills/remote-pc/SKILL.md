@@ -1,0 +1,95 @@
+---
+name: remote-pc
+description: Work on another PC on the local network with the `alr` command, as if it were this PC. Use when the person gives an IP address or the name of a Windows or Linux PC (also a Raspberry Pi) to work on, wants to set up such a PC or control its access, or when an `alr` command fails.
+---
+
+# Work on another PC with alr
+
+This PC is the **Controller**. The other PC is a **Target**: an IP address, `address:port`, or a name. Commands run on the Target in the account of the person who did its setup. On Windows they have administrator rights. On Linux, `--root` gives root rights.
+
+Run `alr` in the Bash tool. The first use downloads the programs. If alr reports a wrong SHA-256 hash, stop and tell the person: the file is damaged or false.
+
+## Start
+
+1. `alr targets` shows the known Targets. `alr ping <target>` tests one.
+2. If the error says `Use alr connect`, run `alr connect <target>` with a tool time limit of 6 minutes, and tell the person to type the Tools Password in the window that opens. Read [setup.md](setup.md) first if the error says that a **different PC** answers.
+3. If nothing answers at a new address, the PC probably needs a setup: read [setup.md](setup.md).
+4. `alr info <target>` gives the system, so that you select the correct commands. The start is complete when it prints a table.
+
+## Commands
+
+```bash
+alr run 192.168.1.20 'cd ~/app && git status'           # one argument: the text for the shell of the Target
+alr run build-pc --cwd C:/src/app --env CI=1 'npm test'
+alr run build-pc --exec git log --format='%h %s'        # no shell: each argument arrives with no change
+alr run pi --root 'apt-get install -y ninja-build'
+alr run pi --stdin --shell sh 'cat > /tmp/a' < a.txt
+```
+
+- The shell is PowerShell 5.1 on Windows and `bash` on Linux. `--shell cmd`, `pwsh` or `sh` selects another one. Each command starts in the home folder with a new shell.
+- Use single quotes, or the Bash tool changes `$` before alr sees it.
+- Write a path on this PC as `C:/dir/file` or as a relative path. `/c/dir` does not work. Paths of the Target are always full paths.
+- **Exit code**: the one of the remote command. 255 is an error of alr itself, unless the last line on stderr starts with `note: The command returned`.
+- **Long output** is cut in the middle, and a line names the file with the full text. Read that file, or put `--full` before the command: `alr --full ps pi | grep node`. `alr --json <command> ...` gives one JSON object.
+- Independent commands can run at the same time.
+
+## Jobs: work that is longer than 2 minutes
+
+A **Job** continues when the connection or your tool call ends. Start each long build, test or installation as one:
+
+```bash
+alr job start pi --cwd /home/me/app 'make -j4'    # prints the number, for example 5
+alr job wait pi 5 --limit 100                    # exit code of the Job, or an error when the limit passes
+alr job read pi 5                                # the output and a position. Continue with --from <position>
+alr job send pi 5 'yes'                          # one line of input. --end closes the input
+```
+
+- `alr job list` also shows who started each Job. Before you use `alr job stop` on a Job of another Controller, ask the person.
+- A program that reads all its input waits until `--end`.
+- `error: The command still runs after 120 s. It is now Job 5.` comes from `alr run` and is **not a failure**. The command continues, so do not start it again. Use the `alr job read` line in the message. `--limit <seconds>` changes the 120 s.
+- Give your Bash tool a longer time limit than alr has. If the tool stops `alr run` first, the command stops too. Copies are not Jobs: run a large one in the background.
+
+## Files
+
+```bash
+alr read pi /etc/hosts --lines 1-40                          # stderr has the version, for the edit
+alr edit pi /etc/hosts --version 3f2a90c1d4e5b687 --old 'old text' --new 'new text'
+alr write pi /home/me/a.txt < a.txt                          # the full content from standard input
+alr find pi /home/me/app '*.{c,h}'                           # at each depth
+alr search pi /home/me/app 'fixed text' --files '*.c'         # not a regular expression
+alr push pi ./dist /home/me/dist --executable '*.sh'
+alr pull pi /home/me/app/log ./log
+```
+
+- An edit needs the version from `alr read`, or from the last `alr edit` or `alr write`. If the file changed after that, the edit fails: read it again. `--old-file` and `--new-file` take long texts from files on this PC.
+- For `push`, `pull` and `move`, the last path is the **full new path**, not the folder above it.
+- Links are not copied. A `note:` on stderr means that the result is not complete.
+- `alr list`, `alr move` and `alr delete <target> <path> [--folder]` do the rest.
+- New files can have another owner than the person: [file-account.md](file-account.md).
+
+## Scripts: many steps in one call
+
+For 3 or more steps, for decisions between steps, or for two Targets, send one JavaScript **Script**. It needs fewer calls and has no quote problems. Read [scripts.md](scripts.md) before the first one.
+
+```bash
+alr script pi <<'EOF'
+const text = await read("/etc/app.conf");
+if (!text.includes("port=80")) {
+  await edit("/etc/app.conf", "port=8080", "port=80");
+  await service("app").restart();
+}
+console.log(await $`systemctl status app`.nothrow().text());
+EOF
+```
+
+## Processes and services
+
+`alr ps`, `alr kill <target> <process id>`, `alr services`, and `alr service <target> start|stop|restart <name>`. `alr kill` stops one process, not its children.
+
+## Access: only when the person asks
+
+Use `alr controllers <target> --remove`, `alr password` and `alr remove` **only when the person asks for exactly this operation**. Never use them to repair a connection, to clean up, or as a step of another task. `alr controllers <target>` with no option only shows the list and is always permitted.
+
+Before `alr remove`, run `alr controllers <target>`. If this Controller is the only one, tell the person that the Target Tool, its settings and all Jobs will be deleted too, and that a new setup at the Target is then necessary.
+
+The person types a password only in the window. Never ask for it in the chat.

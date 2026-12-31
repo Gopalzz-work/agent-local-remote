@@ -1,0 +1,12 @@
+{
+  "name": "agent-local-remote",
+  "description": "Work on another PC on the local network as if it were this PC",
+  "owner": { "name": "Gopalzz-work" },
+  "plugins": [
+    {
+      "name": "alr",
+      "source": "./plugin",
+      "description": "Run commands, edit files and follow long builds on Windows and Linux PCs on the local network"
+    }
+  ]
+}

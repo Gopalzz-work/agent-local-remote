@@ -105,6 +105,16 @@ add_custom_target(alr-script ALL
   COMMAND "${CMAKE_COMMAND}" -E copy ${script_files} "$<TARGET_FILE_DIR:alr>/script"
   DEPENDS ${script_files} VERBATIM)
 
+# The licenses of everything that is in the programs. A release has them.
+add_custom_target(alr-licenses ALL
+  COMMAND "${CMAKE_COMMAND}" -E make_directory "$<TARGET_FILE_DIR:alr>/licenses"
+  COMMAND "${CMAKE_COMMAND}" -E copy "${PROJECT_SOURCE_DIR}/licenses/GPL-3.0.txt"
+    "${PROJECT_SOURCE_DIR}/licenses/musl.txt" "$<TARGET_FILE_DIR:alr>/licenses"
+  COMMAND "${CMAKE_COMMAND}" -E copy "${PROJECT_SOURCE_DIR}/LICENSE" "$<TARGET_FILE_DIR:alr>/licenses/LGPL-3.0.txt"
+  COMMAND "${CMAKE_COMMAND}" -E copy "${openssl_dir}/LICENSE.txt" "$<TARGET_FILE_DIR:alr>/licenses/OpenSSL.txt"
+  COMMAND "${CMAKE_COMMAND}" -E copy "${lz4_dir}/LICENSE.txt" "$<TARGET_FILE_DIR:alr>/licenses/LZ4.txt"
+  DEPENDS openssl_build VERBATIM)
+
 # "alr kit" copies this folder. A release adds the programs for the other systems.
 if(WIN32)
   set(kit_system windows-x64)
