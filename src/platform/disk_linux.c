@@ -264,6 +264,7 @@ enum alr_disk_status alr_disk_replace_start_mode(const char *path, uint32_t mode
     struct stat old;
     replace->open = false;
     replace->exists = false;
+    replace->no_wait = false;
     replace->set_mode = exact;
     replace->mode = next_mode(0, mode);
     replace->expected = false;
@@ -342,7 +343,7 @@ enum alr_disk_status alr_disk_replace_commit(struct alr_disk_replace *replace)
         /* A write removes the set-user-ID bit, so the mode is set again. Without fsync, a power failure can
          * leave an empty file at the path. */
         const bool saved = (!replace->set_mode || fchmod(replace->descriptor, (mode_t)replace->mode) == 0) &&
-                           fsync(replace->descriptor) == 0;
+                           (replace->no_wait || fsync(replace->descriptor) == 0);
         const int error = errno;
         const bool closed = close(replace->descriptor) == 0;
         replace->open = false;

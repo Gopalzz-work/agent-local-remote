@@ -74,6 +74,9 @@ struct alr_disk_replace {
     bool open;
     bool exists;   /* There is an old file. */
     bool set_mode; /* <mode> is valid. */
+    /* The caller can set it before the commit: the commit does not wait for the disk. This is some times
+     * faster for many small files, but after a power failure the file can be empty. */
+    bool no_wait;
     bool expected; /* <stamp> is valid. */
     struct alr_disk_stamp stamp;
     char path[ALR_MAX_FILE_PATH_BYTES]; /* Without links. */

@@ -146,6 +146,8 @@ static enum alr_copy_state on_record(struct alr_receiver *receiver, bool *moved)
             return alr_copy_fail_text(&receiver->report, wrong_data);
         }
         receiver->commit_end = alr_platform_now_ms() + ALR_REPLACE_MS;
+        /* A folder can have many thousand small files, and one wait for the disk can need 10 ms. */
+        receiver->replace.no_wait = receiver->depth > 0 && receiver->file_bytes < ALR_COPY_SAVE_BYTES;
         return commit(receiver, moved);
     }
     const bool has_mode = kind == ALR_COPY_FILE || kind == ALR_COPY_FOLDER;

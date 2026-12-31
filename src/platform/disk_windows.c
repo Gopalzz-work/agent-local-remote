@@ -278,6 +278,7 @@ enum alr_disk_status alr_disk_replace_start(const char *path, struct alr_disk_re
     HANDLE old = NULL;
     replace->open = false;
     replace->exists = false;
+    replace->no_wait = false;
     replace->set_mode = false;
     replace->expected = false;
     replace->temporary[0] = '\0';
@@ -372,7 +373,7 @@ enum alr_disk_status alr_disk_replace_commit(struct alr_disk_replace *replace)
         return ALR_DISK_BAD_PATH;
     }
     if (replace->open) {
-        const bool saved = FlushFileBuffers(replace->handle) != 0;
+        const bool saved = replace->no_wait || FlushFileBuffers(replace->handle) != 0;
         const DWORD error = GetLastError();
         const bool closed = CloseHandle(replace->handle) != 0;
         replace->open = false;
@@ -383,7 +384,8 @@ enum alr_disk_status alr_disk_replace_commit(struct alr_disk_replace *replace)
     if (replace->expected && !is_expected(replace, path)) {
         return ALR_DISK_CHANGED;
     }
-    if (!MoveFileExW(temporary, path, MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH)) {
+    const DWORD wait = replace->no_wait ? 0 : MOVEFILE_WRITE_THROUGH;
+    if (!MoveFileExW(temporary, path, MOVEFILE_REPLACE_EXISTING | wait)) {
         const enum alr_disk_status status = alr_windows_disk_reason(GetLastError());
         /* The old file can be written, so another program that has it open gives this error too. */
         return status == ALR_DISK_DENIED && replace->exists ? ALR_DISK_BUSY : status;
