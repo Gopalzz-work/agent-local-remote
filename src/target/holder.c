@@ -495,6 +495,10 @@ static bool read_output(size_t index)
 static bool move_output(size_t index)
 {
     struct output *output = &holder.outputs[index];
+    /* The other side reads no output before it knows that the command runs. */
+    if (holder.run != NULL && holder.run->sent == UINT64_MAX) {
+        return false;
+    }
     if (output->size == 0 && !read_output(index)) {
         return false;
     }

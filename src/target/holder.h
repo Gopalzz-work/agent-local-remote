@@ -37,8 +37,8 @@ enum alr_holder_operation {
     /* Stops the command and its child processes. */
     ALR_HOLDER_STOP = 4,
     /* A normal command. The content is the same as for START. The data to the holder is the input, and END closes
-     * it. The holder sends the output on the channels of common/run.h, and fields on channel 0: POSITION when the
-     * command runs. The result has the exit code of the command.
+     * it. The holder sends the output on the channels of common/run.h, and fields on channel 0: first POSITION, when
+     * the command runs. The result has the exit code of the command.
      *
      * CANCEL makes the command a Job. The holder saves it as a Job, sends the POSITION after the output that it
      * sent here, and then the result ALR_STATUS_BECAME_JOB. If it cannot save it, it sends NOT_KEPT, and the
