@@ -34,6 +34,14 @@ struct alr_io *alr_windows_pipe(bool to_other, HANDLE *other);
 /* Ends the current or the next alr_io_wait. Each thread can call it. */
 void alr_windows_wake(void);
 
+/* The command line of a program with its arguments, for CreateProcessW. <line> has ALR_MAX_COMMAND_LINE_CHARS.
+ * The list of the arguments ends with NULL. */
+bool alr_windows_line(const char *program, const char *const *arguments, wchar_t *line);
+
+/* successor_windows.c: ends the second Target Tool of an update, if there is one. A service calls it before it
+ * reports its end, so that the port is free for the next start. */
+void alr_windows_end_successor(void);
+
 /* True if the token has the same user account as this process. */
 bool alr_windows_same_user(HANDLE token);
 

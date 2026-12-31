@@ -7,6 +7,7 @@
 #include "broker/operations.h"
 #include "broker/targets.h"
 #include "common/bytes.h"
+#include "common/release.h"
 #include "platform/io.h"
 
 /* The OPEN packet of a local connection: the operation, the length of the address of the Target, the
@@ -17,6 +18,7 @@ struct relay {
     struct alr_stream *local;   /* NULL: this entry is free. */
     struct alr_target *target;  /* NULL: the Broker does the operation. */
     struct alr_stream *remote;  /* NULL: the connection to the Target is not ready. */
+    uint32_t connection;        /* The connection of the Target that <remote> belongs to. */
     uint16_t operation;
     bool end_sent;
     bool finished;
@@ -123,8 +125,29 @@ static bool open_remote(struct relay *relay)
     if (relay->remote == NULL) {
         return false;
     }
+    relay->connection = relay->target->connection;
     alr_stream_consume(relay->local, open.size);
     return true;
+}
+
+/* The stream ended with its connection. The Target can already have a new connection. */
+static bool lost_remote(const struct relay *relay)
+{
+    return relay->remote != NULL && (relay->target->secure.phase == ALR_SECURE_CLOSED ||
+                                     relay->connection != relay->target->connection);
+}
+
+/* An old Target Tool does not know why it is still old. */
+static void explain_old_version(struct relay *relay)
+{
+    const struct alr_target *target = relay->target;
+    if (relay->result.status == ALR_STATUS_UNKNOWN_OPERATION && target->update.problem[0] != '\0') {
+        /* A text that is too long is cut. */
+        (void)snprintf(relay->result.text, sizeof relay->result.text,
+                       "The Target Tool has version %s, which does not know this operation. The update to version %s "
+                       "was not possible: %s",
+                       target->secure.link.version, alr_release(), target->update.problem);
+    }
 }
 
 static bool copy_chunk(struct alr_stream *from, struct alr_stream *to)
@@ -159,6 +182,7 @@ static bool transfer(struct relay *relay)
     if (result != NULL) {
         relay->result = *result;
         relay->finished = true;
+        explain_old_version(relay);
         if (relay->operation == ALR_OPERATION_LEAVE && result->status == ALR_STATUS_OK) {
             on_leave(relay);
         }
@@ -195,8 +219,9 @@ static bool step(struct relay *relay)
         relay->local = NULL;
         return true;
     }
-    if (relay->target->secure.phase == ALR_SECURE_CLOSED) {
-        if (relay->remote != NULL && relay->target->secure.io != NULL && alr_stream_result(relay->remote) != NULL) {
+    if (lost_remote(relay) || (relay->remote == NULL && alr_target_lost(relay->target))) {
+        if (relay->remote != NULL && relay->connection == relay->target->connection &&
+            relay->target->secure.io != NULL && alr_stream_result(relay->remote) != NULL) {
             return transfer(relay);
         }
         finish_lost(relay);
@@ -209,7 +234,7 @@ static bool step(struct relay *relay)
         finish(relay, ALR_STATUS_CANCELED, "The request was canceled.");
         return true;
     }
-    return relay->target->secure.phase == ALR_SECURE_READY && open_remote(relay);
+    return alr_target_ready(relay->target) && open_remote(relay);
 }
 
 bool alr_relays_step(void)
@@ -229,7 +254,7 @@ void alr_relays_drop(const struct alr_link *local)
 {
     for (size_t i = 0; i < ALR_MAX_RELAYS; i++) {
         if (relays[i].local != NULL && relays[i].local->link == local) {
-            if (relays[i].target != NULL && relays[i].target->secure.phase == ALR_SECURE_CLOSED) {
+            if (lost_remote(&relays[i])) {
                 relays[i].remote = NULL; /* It ended with the connection. */
             }
             free_remote(&relays[i]);

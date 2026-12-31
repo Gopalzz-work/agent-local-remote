@@ -21,7 +21,7 @@ static const char usage[] = "alr-target run [--state <folder>] [--address <ip>] 
                             "Without --state, it uses the state folder of the installed Target Tool.";
 
 /* The options that need a call. NULL: all of them are correct. */
-static const char *apply_options(struct alr_server_options *options, const char *account)
+static const char *apply_options(struct alr_server_options *options)
 {
     static char installed[ALR_MAX_PATH_BYTES];
     if (options->folder == NULL) {
@@ -30,7 +30,7 @@ static const char *apply_options(struct alr_server_options *options, const char 
         }
         options->folder = installed;
     }
-    return account == NULL || alr_account_select(account) ? NULL : "The account is not correct.";
+    return options->account == NULL || alr_account_select(options->account) ? NULL : "The account is not correct.";
 }
 
 /* Only the service manager of Windows starts it. It has no terminal, so its errors go to a file. */
@@ -48,9 +48,8 @@ static int run_service(const struct alr_server_options *options)
     return code;
 }
 
-/* Each option has one value. */
-static bool read_options(const struct alr_arguments *arguments, struct alr_server_options *options,
-                         const char **account)
+/* Each option has one value. target/update_run.c gives each option to a new version. */
+static bool read_options(const struct alr_arguments *arguments, struct alr_server_options *options)
 {
     /* All IPv4 addresses of this PC. The server refuses each PC outside the local network. */
     *options = (struct alr_server_options){.address = "0.0.0.0", .port = (uint16_t)ALR_DEFAULT_PORT};
@@ -63,7 +62,9 @@ static bool read_options(const struct alr_arguments *arguments, struct alr_serve
         } else if (strcmp(name, "--address") == 0) {
             options->address = value;
         } else if (strcmp(name, "--account") == 0) {
-            *account = value;
+            options->account = value;
+        } else if (strcmp(name, "--parent") == 0 && alr_parse_number(value, 1, UINT32_MAX, &options->parent)) {
+            continue; /* Only an older version uses it. See target/update_run.h. */
         } else if (strcmp(name, "--port") == 0 && alr_parse_number(value, 0, UINT16_MAX, &number)) {
             options->port = (uint16_t)number;
         } else {
@@ -77,7 +78,6 @@ int main(int argc, char *argv[])
 {
     struct alr_arguments arguments;
     struct alr_server_options options;
-    const char *account = NULL;
     int code = 0;
     if (alr_process_launcher(argc, argv, &code)) {
         return code;
@@ -95,10 +95,10 @@ int main(int argc, char *argv[])
     if (arguments.count == 3 && strcmp(arguments.values[1], "hold") == 0) {
         return alr_holder_run(arguments.values[2]);
     }
-    if (arguments.count < 2 || !read_options(&arguments, &options, &account)) {
+    if (arguments.count < 2 || !read_options(&arguments, &options)) {
         return alr_program_usage(usage);
     }
-    const char *problem = apply_options(&options, account);
+    const char *problem = apply_options(&options);
     if (problem != NULL) {
         return alr_program_error(problem);
     }

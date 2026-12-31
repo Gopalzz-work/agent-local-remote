@@ -1,13 +1,38 @@
 #include "target/requests.h"
 
 #include <assert.h>
+#include <stdio.h>
 
 #include "common/bytes.h"
+#include "common/release.h"
 #include "target/operations.h"
 
 static struct alr_request requests[ALR_MAX_REQUESTS];
 /* The request that gets the first turn. It changes, so that no request is always the last one. */
 static size_t first;
+static bool refuses;
+
+/* False if the Target Tool does not start new requests of this Controller. The result is then ready. */
+static bool permitted(struct alr_request *request)
+{
+    char text[ALR_MAX_RESULT_TEXT_BYTES];
+    const char *version = request->stream->link->version;
+    if (refuses) {
+        alr_request_finish(request, ALR_STATUS_RESTARTS, 0,
+                           "The Target Tool starts a new version now. The operation did not start. Try it again.");
+        return false;
+    }
+    if (alr_release_newer(alr_release_oldest_controller(), version)) {
+        /* It always fits. */
+        (void)snprintf(text, sizeof text,
+                       "This Controller has alr version %s, which is too old. The Target Tool has version %s and needs "
+                       "version %s or later on the Controller. Install a newer alr on this PC.",
+                       version, alr_release(), alr_release_oldest_controller());
+        alr_request_finish(request, ALR_STATUS_CONTROLLER_TOO_OLD, 0, text);
+        return false;
+    }
+    return true;
+}
 
 static void start(struct alr_request *request, struct alr_stream *stream)
 {
@@ -17,6 +42,10 @@ static void start(struct alr_request *request, struct alr_stream *stream)
     request->finished = false;
     if (!alr_stream_peek(stream, &content) || content.size < sizeof(uint16_t)) {
         alr_request_finish(request, ALR_STATUS_BAD_REQUEST, 0, "The request is empty.");
+        return;
+    }
+    if (!permitted(request)) {
+        alr_stream_consume(stream, content.size);
         return;
     }
     const struct alr_operation *operation = alr_operation_find(alr_get_u16(content.data));
@@ -101,6 +130,21 @@ void alr_requests_drop_others(const struct alr_link *link, const struct alr_stre
             requests[i].stream = NULL;
         }
     }
+}
+
+bool alr_requests_only(const struct alr_request *request)
+{
+    for (size_t i = 0; i < ALR_MAX_REQUESTS; i++) {
+        if (requests[i].stream != NULL && &requests[i] != request) {
+            return false;
+        }
+    }
+    return true;
+}
+
+void alr_requests_refuse(void)
+{
+    refuses = true;
 }
 
 void alr_requests_drop(const struct alr_link *link)

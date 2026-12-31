@@ -1,7 +1,7 @@
 // Starts the real programs with their own state folders and ports. Each test file uses it.
 import { mkdtempSync, readFileSync, rmSync, writeFileSync, existsSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import { isAbsolute, join, resolve } from "node:path";
 
 const bin = process.env.ALR_BIN;
 if (!bin) throw new Error("ALR_BIN must be the folder with the programs.");
@@ -9,11 +9,11 @@ export const program = (name: string) => join(resolve(bin), process.platform ===
 
 export type Result = { code: number | null; out: string; err: string };
 
-/** Runs one program to its end. The time limit finds a program that keeps the output open. */
+/** Runs one program to its end. <name> can be a full path. The time limit finds a program that keeps the output open. */
 export async function run(
   name: string, args: string[], env: Record<string, string> = {}, input?: string | Uint8Array,
 ): Promise<Result> {
-  const child = Bun.spawn([program(name), ...args], {
+  const child = Bun.spawn([isAbsolute(name) ? name : program(name), ...args], {
     env: { ...process.env, ...env }, stdin: input === undefined ? "ignore" : new Blob([input as BlobPart]),
     stdout: "pipe", stderr: "pipe", timeout: 60_000,
   });
@@ -52,6 +52,9 @@ export class Rig {
   /** Words before the program, for example sudo. It then has its own process group, so that sudo sends
    * the signal of stopTarget to the program. */
   targetPrefix: string[] = [];
+  /** The program files. update.test.ts changes them. */
+  cli = program("alr");
+  targetProgram = program("alr-target");
   port = 0;
   /** Another address than this one can open a firewall question on Windows. */
   readonly listen = "127.0.0.1";
@@ -76,11 +79,7 @@ export class Rig {
   }
 
   get targetCommand() {
-    return [program("alr-target"), "run", "--state", this.target, "--address", this.listen, "--port", String(this.port)];
-  }
-
-  get targetPid() {
-    return this.#process!.pid;
+    return [this.targetProgram, "run", "--state", this.target, "--address", this.listen, "--port", String(this.port)];
   }
 
   get endpoint() {
@@ -92,24 +91,24 @@ export class Rig {
   }
 
   alr(...args: string[]) {
-    return run("alr", args, this.env);
+    return run(this.cli, args, this.env);
   }
 
   /** alr with a standard input. */
   alrInput(input: string | Uint8Array, ...args: string[]) {
-    return run("alr", args, this.env, input);
+    return run(this.cli, args, this.env, input);
   }
 
   /** Starts alr with pipes and does not wait. */
   open(...args: string[]) {
-    return Bun.spawn([program("alr"), ...args], {
+    return Bun.spawn([this.cli, ...args], {
       env: { ...process.env, ...this.env }, stdin: "pipe", stdout: "pipe", stderr: "pipe",
     });
   }
 
   /** Starts alr and does not wait. */
   start(...args: string[]) {
-    return Bun.spawn([program("alr"), ...args], {
+    return Bun.spawn([this.cli, ...args], {
       env: { ...process.env, ...this.env }, stdin: "ignore", stdout: "ignore", stderr: "ignore",
     });
   }

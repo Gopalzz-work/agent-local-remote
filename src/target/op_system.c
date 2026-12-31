@@ -8,6 +8,7 @@
 #include "platform/platform.h"
 #include "platform/process.h"
 #include "target/operations_list.h"
+#include "target/server.h"
 #include "target/system_helper.h"
 
 /* System data, processes and services. A helper process does the work: see target/system_helper.h. This
@@ -78,34 +79,40 @@ static bool read_words(uint16_t operation, struct words *words, const uint8_t *d
     }
 }
 
-static struct alr_process *start_helper(const char *own_id, const struct words *words)
+/* After an update, the Target Tool has two processes. Without one of them, it ends. */
+static bool is_target_tool(uint32_t id)
 {
+    return id == alr_platform_process_id() || id == alr_server_service_process();
+}
+
+static struct alr_process *start_helper(const struct words *words)
+{
+    char service[NUMBER_CHARS];
     char program[ALR_MAX_PATH_BYTES];
     const char *const environment[] = {NULL};
     const char *const arguments[] = {
-        program, ALR_HELPER_WORD, own_id, words->word, words->value[0] == '\0' ? NULL : words->value, NULL};
+        program, ALR_HELPER_WORD, service, words->word, words->value[0] == '\0' ? NULL : words->value, NULL};
     const struct alr_process_options options = {
         .arguments = arguments,
         .environment = environment,
         /* The person possibly has no right to change services or to see each process. */
         .own_account = true};
+    (void)snprintf(service, sizeof service, "%" PRIu32, alr_server_service_process()); /* It always fits. */
     return alr_platform_own_program(program, sizeof program) ? alr_process_start(&options) : NULL;
 }
 
 bool alr_system_start(struct alr_request *request, const uint8_t *arguments, size_t size)
 {
-    char own_id[NUMBER_CHARS];
     struct words words = {.word = NULL};
     if (!read_words(request->operation->id, &words, arguments, size)) {
         return false;
     }
-    (void)snprintf(own_id, sizeof own_id, "%" PRIu32, alr_platform_process_id()); /* It always fits. */
-    if (request->operation->id == ALR_OPERATION_STOP_PROCESS && strcmp(own_id, words.value) == 0) {
+    if (request->operation->id == ALR_OPERATION_STOP_PROCESS && is_target_tool(alr_get_u32(arguments))) {
         alr_request_finish(request, ALR_STATUS_FAILED, 0,
                            "This process is the Target Tool. Without it, alr has no access to the Target.");
         return false;
     }
-    struct alr_process *process = start_helper(own_id, &words);
+    struct alr_process *process = start_helper(&words);
     if (process == NULL) {
         alr_request_finish(request, ALR_STATUS_TOO_MANY, 0, "Too many processes of alr run on the Target.");
         return false;

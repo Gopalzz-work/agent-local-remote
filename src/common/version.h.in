@@ -3,5 +3,7 @@
 
 /* The version comes from project() in the top CMakeLists.txt. */
 #define ALR_VERSION "@PROJECT_VERSION@"
+/* The oldest Controller that the Target Tool still supports. Change it only if old requests cannot work. */
+#define ALR_OLDEST_CONTROLLER "0.1.0"
 
 #endif

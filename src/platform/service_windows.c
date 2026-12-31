@@ -30,6 +30,7 @@ static DWORD WINAPI on_control(DWORD control, DWORD type, void *data, void *cont
     switch (control) {
     case SERVICE_CONTROL_STOP:
     case SERVICE_CONTROL_SHUTDOWN:
+        alr_windows_end_successor();
         report(SERVICE_STOPPED, 0); /* It ends the dispatcher. */
         return NO_ERROR;
     case SERVICE_CONTROL_INTERROGATE:

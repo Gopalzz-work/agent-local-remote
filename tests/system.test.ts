@@ -130,7 +130,7 @@ test("kill does not stop the first process of the system", async () => {
 });
 
 test("kill does not stop the Target Tool", async () => {
-  const { code, err } = await rig.alr("kill", rig.address, String(rig.targetPid));
+  const { code, err } = await rig.alr("kill", rig.address, String(rig.targetProcess));
   expect(code).toBe(255);
   expect(err).toContain("is the Target Tool");
   expect((await rig.alr("ping", rig.address)).code).toBe(0);

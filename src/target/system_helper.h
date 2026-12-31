@@ -5,9 +5,11 @@
  * can wait for a slow service or disk, and the Target Tool continues with its other requests. A cancel
  * stops the helper.
  *
- *   alr-target system <process of the Target Tool> info | processes | services
- *   alr-target system <process of the Target Tool> stop-process <number>
- *   alr-target system <process of the Target Tool> start | stop | restart <service>
+ *   alr-target system <service process> info | processes | services
+ *   alr-target system <service process> stop-process <number>
+ *   alr-target system <service process> start | stop | restart <service>
+ *
+ * <service process>: see alr_server_service_process. A stop of its service is refused.
  *
  * It writes the text of common/system.h to stdout. After an error, it writes the reason to stderr and the
  * exit code is not 0. */

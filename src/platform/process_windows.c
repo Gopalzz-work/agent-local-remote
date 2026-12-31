@@ -613,22 +613,29 @@ static bool create_separate(wchar_t *line, HANDLE *handles)
     return good;
 }
 
-struct alr_io *alr_process_detach(const char *const *arguments)
+bool alr_windows_line(const char *program, const char *const *arguments, wchar_t *line)
 {
     static struct text text;
-    static wchar_t wide[ALR_MAX_COMMAND_LINE_CHARS];
-    static wchar_t line[ALR_MAX_COMMAND_LINE_CHARS];
-    wchar_t self[ALR_MAX_PATH_BYTES];
-    SECURITY_ATTRIBUTES inherit = {.nLength = sizeof inherit, .bInheritHandle = TRUE};
     text.used = 0;
     text.full = false;
+    put(&text, '"', 1);
+    put_text(&text, program);
+    put(&text, '"', 1);
     for (size_t i = 0; arguments[i] != NULL; i++) {
         put_argument(&text, arguments[i]);
     }
-    const DWORD length = GetModuleFileNameW(NULL, self, ALR_MAX_PATH_BYTES);
-    if (text.full || length == 0 || length >= ALR_MAX_PATH_BYTES ||
-        !alr_windows_wide(text.data, wide, ALR_MAX_COMMAND_LINE_CHARS) ||
-        swprintf(line, ALR_MAX_COMMAND_LINE_CHARS, L"\"%ls\"%ls", self, wide) < 0) {
+    return !text.full && alr_windows_wide(text.data, line, ALR_MAX_COMMAND_LINE_CHARS);
+}
+
+struct alr_io *alr_process_detach(const char *const *arguments)
+{
+    static wchar_t line[ALR_MAX_COMMAND_LINE_CHARS];
+    wchar_t wide[ALR_MAX_PATH_BYTES];
+    char self[ALR_MAX_PATH_BYTES];
+    SECURITY_ATTRIBUTES inherit = {.nLength = sizeof inherit, .bInheritHandle = TRUE};
+    const DWORD length = GetModuleFileNameW(NULL, wide, ALR_MAX_PATH_BYTES);
+    if (length == 0 || length >= ALR_MAX_PATH_BYTES || !alr_windows_narrow(wide, self, sizeof self) ||
+        !alr_windows_line(self, arguments, line)) {
         return NULL;
     }
     HANDLE handles[2] = {INVALID_HANDLE_VALUE, INVALID_HANDLE_VALUE};

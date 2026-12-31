@@ -9,13 +9,15 @@
 #include "common/program.h"
 #include "link/secure.h"
 #include "platform/io.h"
+#include "platform/program_file.h"
 #include "platform/service.h"
 #include "target/controllers.h"
 #include "target/jobs.h"
 #include "target/logins.h"
 #include "target/requests.h"
+#include "target/update_run.h"
 
-enum { PLACES = ALR_LOGIN_PLACES, ACCEPTS_PER_PASS = 4 };
+enum { PLACES = ALR_LOGIN_PLACES, ACCEPTS_PER_PASS = 4, CLOSE_WAIT_MS = 50 };
 
 /* One connection. It is a guest until its key is known. */
 struct controller {
@@ -28,9 +30,11 @@ struct controller {
 
 struct server {
     const char *folder;
+    uint32_t parent; /* From the options. */
     struct alr_io *listener;
     struct alr_tls_context tls;
     uint64_t last_number;
+    uint64_t update_at; /* Not 0: all connections end at this time, for a new version. */
     uint64_t refuse_until; /* 0: normal work. */
     struct controller controllers[PLACES];
 };
@@ -164,9 +168,20 @@ bool alr_server_controller(const struct alr_link *link, uint8_t id[ALR_TLS_KEY_I
     return false;
 }
 
+uint32_t alr_server_service_process(void)
+{
+    return server.parent != 0 ? server.parent : alr_platform_process_id();
+}
+
 const char *alr_server_folder(void)
 {
     return server.folder;
+}
+
+void alr_server_update(void)
+{
+    server.update_at = alr_platform_now_ms() + ALR_UPDATE_DRAIN_MS;
+    alr_requests_refuse();
 }
 
 void alr_server_remove(const uint8_t id[ALR_TLS_KEY_ID_BYTES], const struct alr_stream *last)
@@ -219,11 +234,15 @@ static bool step_controller(size_t place, uint64_t now)
     return moved;
 }
 
-static _Noreturn void serve(void)
+/* Returns only for a new version. */
+static void serve(void)
 {
-    /* The main event loop. Each pass has a limit, and the process ends from outside. */
+    /* The main event loop. Each pass has a limit, and the process usually ends from outside. */
     for (;;) {
         const uint64_t now = alr_platform_now_ms();
+        if (server.update_at != 0 && now >= server.update_at) {
+            return;
+        }
         bool moved = accept_controllers(now);
         for (size_t i = 0; i < PLACES; i++) {
             if (server.controllers[i].secure.io != NULL) {
@@ -232,8 +251,23 @@ static _Noreturn void serve(void)
         }
         moved = alr_jobs_step() || moved;
         moved = alr_requests_step() || moved;
-        alr_io_wait(moved ? 0 : ALR_LOOP_MS);
+        alr_io_wait(moved ? 0 : server.update_at != 0 ? CLOSE_WAIT_MS : ALR_LOOP_MS);
     }
+}
+
+/* The new version needs the port, and the holders of the Jobs need their connection. So everything closes. */
+static int start_new_version(const struct alr_server_options *options, uint16_t port)
+{
+    struct alr_server_options same = *options;
+    for (size_t i = 0; i < PLACES; i++) {
+        if (server.controllers[i].secure.io != NULL) {
+            close_controller(i);
+        }
+    }
+    alr_tls_context_close(&server.tls);
+    alr_io_stop();
+    same.port = port;
+    return options->parent != 0 ? ALR_EXIT_UPDATE : alr_update_run(&same);
 }
 
 int alr_server_run(const struct alr_server_options *options)
@@ -241,6 +275,10 @@ int alr_server_run(const struct alr_server_options *options)
     assert(options != NULL && options->folder != NULL && options->address != NULL);
     struct alr_tls_identity identity;
     server.folder = options->folder;
+    server.parent = options->parent;
+    if (!alr_program_file_start()) {
+        (void)fprintf(stderr, "error: The path of the program is not known, so no update is possible.\n");
+    }
     if (!alr_identity_open(options->folder, &identity)) {
         return alr_program_error("The key file in the state folder cannot be used.");
     }
@@ -267,4 +305,5 @@ int alr_server_run(const struct alr_server_options *options)
     }
     alr_service_ready();
     serve();
+    return start_new_version(options, port);
 }

@@ -34,6 +34,7 @@ static const struct alr_operation operations[] = {
     {ALR_OPERATION_STOP_PROCESS, alr_system_start, alr_system_step, alr_system_stop},
     {ALR_OPERATION_SERVICES, alr_system_start, alr_system_step, alr_system_stop},
     {ALR_OPERATION_SERVICE, alr_system_start, alr_system_step, alr_system_stop},
+    {ALR_OPERATION_UPDATE, alr_update_start, alr_update_step, alr_update_stop},
 };
 
 const struct alr_operation *alr_operation_find(uint16_t id)
