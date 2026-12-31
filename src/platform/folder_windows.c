@@ -137,16 +137,15 @@ enum alr_disk_status alr_folder_open_above(const char *path, struct alr_folder *
         wcslen(slash + 1) > ALR_MAX_FILE_NAME_CHARS || wcscmp(slash + 1, L".") == 0 || wcscmp(slash + 1, L"..") == 0) {
         return ALR_DISK_BAD_PATH;
     }
-    wchar_t name[ALR_MAX_FILE_NAME_CHARS + 1];
-    const size_t chars = wcslen(slash + 1);
-    alr_copy(name, slash + 1, (chars + 1) * sizeof *name);
+    const wchar_t first = slash[1];
     slash[1] = L'\0';
     HANDLE handle = open_folder(wide, FILE_READ_ATTRIBUTES | FILE_TRAVERSE | SYNCHRONIZE);
     if (handle == INVALID_HANDLE_VALUE) {
         return alr_windows_disk_reason(GetLastError());
     }
+    slash[1] = first;
     take(folder, handle);
-    set_name(folder, name, chars);
+    set_name(folder, slash + 1, wcslen(slash + 1));
     const enum alr_disk_status found = set_text(folder, entry) ? alr_folder_details(folder, entry) : ALR_DISK_BAD_PATH;
     if (found != ALR_DISK_OK) {
         alr_folder_close(folder);
