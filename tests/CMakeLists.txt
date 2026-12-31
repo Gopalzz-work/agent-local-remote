@@ -45,6 +45,14 @@ target_link_libraries(false_target PRIVATE alr_secure)
 add_executable(folder_check folder_check.c)
 target_link_libraries(folder_check PRIVATE alr_platform)
 
+# jobs.test.ts loads this library into the Target Tool. A static program cannot load one.
+if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND NOT ALR_STATIC)
+  add_library(slow_start MODULE slow_start.c)
+  target_compile_definitions(slow_start PRIVATE _GNU_SOURCE)
+  target_link_libraries(slow_start PRIVATE alr_options)
+  set_target_properties(slow_start PROPERTIES PREFIX "" LIBRARY_OUTPUT_DIRECTORY "$<TARGET_FILE_DIR:alr>")
+endif()
+
 # These tests use the programs as an agent does: through the Broker and TLS to a Target Tool on this PC.
 if(ALR_BUN_TESTS)
   find_program(ALR_BUN NAMES bun REQUIRED)

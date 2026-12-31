@@ -133,6 +133,19 @@ test("a Job has the options of a command, and a failed start leaves nothing", as
   await until(() => readdirSync(join(rig.target, "jobs")).length === 1);
 });
 
+const slowStart = join(process.env.ALR_BIN!, "slow_start.so");
+test.skipIf(!existsSync(slowStart))("a failed start gives an error also if the start is slow", async () => {
+  await stopTarget();
+  Object.assign(rig.targetEnv, { LD_PRELOAD: realpathSync(slowStart) });
+  await startTarget();
+  const missing = { code: 255, out: "", err: expect.stringMatching(/^error: .*not found.*alr-no-such-program\n$/) };
+  expect(await job("start", "--exec", "alr-no-such-program")).toEqual(missing);
+  expect(await rig.alr("run", rig.address, "--exec", "alr-no-such-program")).toEqual(missing);
+  expect((await list()).lines).toEqual([]);
+  const number = await start("exit 3");
+  expect((await job("wait", number)).code).toBe(3);
+});
+
 test("a Job keeps the user account of the commands, and --root", async () => {
   if (!windows) {
     await stopTarget();

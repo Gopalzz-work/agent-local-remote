@@ -69,15 +69,16 @@ test("a command becomes a Job after its limit, and no output is lost", async () 
     ? "'one'; [Console]::Error.WriteLine('problem'); " + waitFor(marker) + "; 'two'; exit 7"
     : "echo one; echo problem >&2; " + waitFor(marker) + "; echo two; exit 7");
   const { number, position } = becameJob(first, 2);
-  expect(first.out.trim()).toBe("one");
-  expect(first.err).toStartWith("problem");
   expect((await list())[0]).toMatch(new RegExp("^" + number + "  runs  \\d+ s  this Controller  "));
   writeFileSync(marker, "");
   const rest = await job("read", number, "--from", position, "--follow");
-  expect({ code: rest.code, out: rest.out.trim() }).toEqual({ code: 7, out: "two" });
+  expect(rest.code).toBe(7);
+  // On a slow PC, the first line can come after the change.
   const all = await job("read", number, "--follow");
   expect(all.out.split(/\r?\n/)).toEqual(["one", "two", ""]);
   expect(all.err.trim()).toBe("problem");
+  expect(first.out + rest.out).toBe(all.out);
+  expect(first.err.slice(0, first.err.indexOf("error: ")) + rest.err).toBe(all.err);
   expect(await job("wait", number)).toEqual({ code: 7, out: "", err: "" });
 });
 
@@ -93,10 +94,10 @@ test("without a limit, a command becomes a Job after 2 minutes", async () => {
 
 test("a fast stream of output continues with no gap at the change", async () => {
   // The command writes all the time, so the change comes in the middle of its output.
-  const code = "let i = 0; const end = Date.now() + 5000; while (Date.now() < end) { let t = ''; " +
+  const code = "let i = 0; const end = Date.now() + 8000; while (Date.now() < end) { let t = ''; " +
     "for (let k = 0; k < 50; k++) t += String(i++).padStart(63, '0') + '\\n'; await Bun.write(Bun.stdout, t); await Bun.sleep(1); }";
-  const first = await run("--limit", "2", "--exec", process.execPath, "-e", code);
-  const { number, position } = becameJob(first, 2);
+  const first = await run("--limit", "4", "--exec", process.execPath, "-e", code);
+  const { number, position } = becameJob(first, 4);
   const rest = await job("read", number, "--from", position, "--follow");
   expect(rest.code).toBe(0);
   expect(first.out.length).toBeGreaterThan(0);
@@ -121,7 +122,8 @@ test("after the change, a lost connection does not stop the work", async () => {
   await rig.startTarget();
   writeFileSync(marker, "");
   const rest = await job("read", number, "--from", position, "--follow");
-  expect({ code: rest.code, out: rest.out.trim() }).toEqual({ code: 4, out: "two" });
+  expect(rest.code).toBe(4);
+  expect((first.out + rest.out).split(/\r?\n/)).toEqual(["one", "two", ""]);
 });
 
 test("input that came before the change is not lost, and the Job can get more", async () => {
@@ -191,9 +193,11 @@ test("the JSON output has the Job and the position", async () => {
   const result = JSON.parse((await rig.alr("--json", "run", rig.address, "--limit", "1", "--exec", ...helper, "tree", "0")).out);
   expect(result).toMatchObject({ exitCode: 255, data: { state: "runs" } });
   expect(result.error).toStartWith("The command still runs after 1 s. It is now Job " + result.data.job + ".");
-  expect(result.data.position).toBeGreaterThan(0);
-  const read = await job("read", String(result.data.job), "--from", String(result.data.position));
-  expect(read.out).toBe("");
+  // On a slow PC, the output can come after the change.
+  const number = String(result.data.job);
+  await until(async () => (await job("read", number)).out.includes("\n"));
+  const read = await job("read", number, "--from", String(result.data.position));
+  expect(result.stdout + read.out).toBe((await job("read", number)).out);
 });
 
 test("a wrong limit prints the usage", async () => {
