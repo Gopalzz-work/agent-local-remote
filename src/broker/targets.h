@@ -19,6 +19,8 @@ struct alr_target {
     uint32_t connection;
     struct alr_address address;
     bool used;
+    bool ended; /* The connection is over. The requests can still take a result that came just before. */
+    bool introduced; /* The Target got the name of this PC. */
     bool unknown; /* The Controller does not know its key. */
 };
 
@@ -35,6 +37,8 @@ void alr_target_leave(struct alr_target *target);
 bool alr_target_lost(const struct alr_target *target);
 /* True: a request can start now. */
 bool alr_target_ready(const struct alr_target *target);
+/* Removes the key of the Target from the list of this Controller. The connection does not change. */
+bool alr_target_forget(const struct alr_target *target);
 
 /* Returns true if something moved. */
 bool alr_targets_step(uint64_t now);

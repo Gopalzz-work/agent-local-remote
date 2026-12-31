@@ -151,6 +151,7 @@ step("a newer Controller updates the service, a Job continues, and a version tha
   await next("stop");
   expect(await next("run", address, "'works'")).toMatchObject({ code: 0, out: "works\r\n" });
   expect(await version()).toBe(`alr-target ${NEXT}`);
+  expect(await command("Get-Content \"$env:ProgramFiles\\alr\\setup.ps1\" -Tail 1")).toBe("# next");
   // The service manager saw no change.
   expect(await service()).toBe(before);
   expect(await next("job", "wait", address, job)).toMatchObject({ code: 0 });
@@ -159,4 +160,49 @@ step("a newer Controller updates the service, a Job continues, and a version tha
   await command("Restart-Service alr");
   expect(await alr("run", address, "'works'")).toMatchObject({ code: 0, out: "works\r\n" });
   expect(await version()).toBe(`alr-target ${NEXT}`);
+});
+
+/** Everything that the setup makes. */
+const leftovers = `
+  "service: $([bool](Get-Service -Name alr -ErrorAction SilentlyContinue))"
+  "rule: $([bool](Get-NetFirewallRule -Name alr-target -ErrorAction SilentlyContinue))"
+  "folder: $(Test-Path "$env:ProgramFiles\\alr")"
+  "processes: $(@(Get-Process -Name alr-target -ErrorAction SilentlyContinue).Count)"`;
+const nothing = "service: False\nrule: False\nfolder: False\nprocesses: 0";
+
+step("the last Controller that removes itself also removes the Target Tool", async () => {
+  const other = { ALR_STATE_DIR: join(root, "controller2") };
+  expect((await run("alr", ["connect", address], { ...other, ALR_TEST_PASSWORD_INPUT: "1" }, `${PASSWORD}\n`)).code).toBe(0);
+  const first = await run("alr", ["remove", address], other);
+  await run("alr", ["stop"], other);
+  expect(first).toMatchObject({ code: 0, err: "" });
+  expect(first.out).toContain("Other Controllers have access, so the Target Tool stays.");
+  expect((await alr("ping", address)).code).toBe(0);
+
+  // A Job continues without the service.
+  expect(await alr("job", "start", address, "--exec", "ping.exe", "-n", "600", "127.0.0.1")).toMatchObject({ code: 0, err: "" });
+  const job = "@(Get-CimInstance Win32_Process -Filter \"Name='ping.exe'\" | Where-Object { $_.CommandLine -match '-n 600' }).Count";
+  for (let i = 0; i < 60 && (await command(job)) !== "1"; i++) await Bun.sleep(200);
+  expect(await command(job)).toBe("1");
+
+  const last = await alr("remove", address);
+  expect(last).toMatchObject({ code: 0, err: "" });
+  expect(last.out).toContain("It was the last one, so the Target Tool removes itself.");
+  // The service stops first, and the files are deleted a moment later.
+  let left = await command(leftovers);
+  for (let i = 0; i < 60 && left !== nothing; i++) {
+    await Bun.sleep(500);
+    left = await command(leftovers);
+  }
+  expect(left).toBe(nothing);
+  expect(await command(job)).toBe("0");
+});
+
+step("a person can remove the Target Tool with the Setup Kit", async () => {
+  expect(await setup(`${PASSWORD}\n${PASSWORD}\n`)).toMatchObject({ code: 0, err: "" });
+  const result = await setup("", "-Remove");
+  expect(result).toMatchObject({ code: 0, err: "" });
+  expect(result.out).toContain("The Target Tool is removed.");
+  expect(await command(leftovers)).toBe(nothing);
+  expect((await setup("", "-Remove")).out).toBe("The Target Tool is not installed on this PC.");
 });

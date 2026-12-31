@@ -94,13 +94,16 @@ static bool use_new_file(const struct alr_server_options *options)
 {
     uint8_t hash[ALR_FILE_HASH_BYTES];
     uint64_t size = 0;
-    if (!alr_file_hash(alr_program_file_new(), hash, &size) || !alr_program_file_replace()) {
+    if (!alr_file_hash(alr_program_file_new(ALR_NEW_PROGRAM), hash, &size) || !alr_program_file_replace()) {
         report("The program file cannot be replaced.");
         alr_program_file_discard();
         return false;
     }
     if (start_and_check(options)) {
         alr_program_file_keep();
+        if (!alr_program_file_replace_script()) {
+            report("The copy of the setup script cannot be replaced.");
+        }
         save_failed(options->folder, NULL);
         return true;
     }
@@ -108,6 +111,7 @@ static bool use_new_file(const struct alr_server_options *options)
     if (!alr_program_file_restore()) {
         report("The old program file cannot come back.");
     }
+    alr_program_file_discard();
     return false;
 }
 

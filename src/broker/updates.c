@@ -17,13 +17,14 @@ enum { TRIES = 2, SEND_BLOCKS = 4, OPERATION_BYTES = 2 };
 struct system {
     const char *folder;
     const char *program;
+    const char *script;
 };
 
 /* The same folders as in cli/cmd_kit.c. */
 static const struct system systems[] = {
-    {"windows-x64", "alr-target.exe"},
-    {"linux-x64", "alr-target"},
-    {"linux-arm64", "alr-target"},
+    {"windows-x64", "alr-target.exe", "setup.ps1"},
+    {"linux-x64", "alr-target", "setup.sh"},
+    {"linux-arm64", "alr-target", "setup.sh"},
 };
 
 void alr_update_reset(struct alr_update *update)
@@ -70,7 +71,7 @@ static bool ask(struct alr_update *update, struct alr_link *link)
 }
 
 /* The name comes from the Target, so only a known name becomes a part of the path. */
-static bool find_program(const struct alr_chunk *name, char *path, size_t size)
+static bool find_files(const struct alr_chunk *name, char program[ALR_MAX_PATH_BYTES], char script[ALR_MAX_PATH_BYTES])
 {
     char kit[ALR_MAX_PATH_BYTES];
     char folder[ALR_MAX_PATH_BYTES];
@@ -78,10 +79,21 @@ static bool find_program(const struct alr_chunk *name, char *path, size_t size)
         if (strlen(systems[i].folder) == name->size && memcmp(systems[i].folder, name->data, name->size) == 0) {
             return alr_copy_source("kit", kit, sizeof kit) &&
                    alr_path_join(kit, systems[i].folder, folder, sizeof folder) &&
-                   alr_path_join(folder, systems[i].program, path, size);
+                   alr_path_join(folder, systems[i].program, program, ALR_MAX_PATH_BYTES) &&
+                   alr_path_join(kit, systems[i].script, script, ALR_MAX_PATH_BYTES);
         }
     }
     return false;
+}
+
+static bool put_head(uint8_t *head, const char *path)
+{
+    uint64_t size = 0;
+    if (!alr_file_hash(path, head + ALR_UPDATE_SIZE_BYTES, &size)) {
+        return false;
+    }
+    alr_put_u64(head, size);
+    return true;
 }
 
 /* The answer to the question: the system of the Target. */
@@ -89,18 +101,28 @@ static void open_program(struct alr_update *update, const struct alr_chunk *name
 {
     char path[ALR_MAX_PATH_BYTES];
     char text[ALR_MAX_RESULT_TEXT_BYTES];
-    uint64_t size = 0;
-    if (!find_program(name, path, sizeof path) ||
-        !alr_file_hash(path, update->block + ALR_UPDATE_SIZE_BYTES, &size) ||
+    if (!find_files(name, path, update->script) || !put_head(update->block, path) ||
+        !put_head(update->block + ALR_UPDATE_FILE_BYTES, update->script) ||
         alr_disk_open(path, &update->file) != ALR_DISK_OK) {
-        (void)snprintf(text, sizeof text, "The folder kit beside alr has no program for the system %.*s.",
+        (void)snprintf(text, sizeof text, "The folder kit beside alr has no program or no setup script for the system %.*s.",
                        (int)(name->size < ALR_MAX_ADDRESS_BYTES ? name->size : 0), (const char *)name->data);
         end(update, text);
         return;
     }
-    alr_put_u64(update->block, size);
+    update->script_follows = true;
     update->block_size = ALR_UPDATE_HEAD_BYTES;
     update->phase = ALR_UPDATE_SENDS;
+}
+
+/* The setup script follows the program. After it, no file is open. */
+static bool next_file(struct alr_update *update)
+{
+    alr_disk_close(&update->file);
+    if (!update->script_follows) {
+        return true;
+    }
+    update->script_follows = false;
+    return alr_disk_open(update->script, &update->file) == ALR_DISK_OK;
 }
 
 static bool send_program(struct alr_update *update)
@@ -114,12 +136,10 @@ static bool send_program(struct alr_update *update)
             update->block_size = 0;
             moved = true;
         }
-        if (alr_disk_read(&update->file, update->block, sizeof update->block, &update->block_size) != ALR_DISK_OK) {
+        if (alr_disk_read(&update->file, update->block, sizeof update->block, &update->block_size) != ALR_DISK_OK ||
+            (update->block_size == 0 && !next_file(update))) {
             end(update, "The program for the Target cannot be read.");
             return true;
-        }
-        if (update->block_size == 0) {
-            alr_disk_close(&update->file);
         }
     }
     return moved;

@@ -18,5 +18,9 @@ void alr_requests_drop(const struct alr_link *link);
 bool alr_requests_only(const struct alr_request *request);
 /* From now on, each new request gets the result RESTARTS. */
 void alr_requests_refuse(void);
+/* The same, but the request with the stream <keep> continues. */
+void alr_requests_drop_others(const struct alr_link *link, const struct alr_stream *keep);
+/* True if a request of this connection did not send its result. */
+bool alr_requests_run(const struct alr_link *link);
 
 #endif

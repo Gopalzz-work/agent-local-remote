@@ -9,19 +9,22 @@
 #include <unistd.h>
 
 #include "common/limits.h"
+#include "platform/copy.h"
 
-enum { PROGRAM_MODE = 0755 };
+enum { PROGRAM_MODE = 0755, SCRIPT_MODE = 0644 };
 
 static struct {
     char installed[ALR_MAX_PATH_BYTES];
-    char new_file[ALR_MAX_PATH_BYTES];
+    char script[ALR_MAX_PATH_BYTES];
+    char new_files[ALR_NEW_FILES][ALR_MAX_PATH_BYTES];
     char old_file[ALR_MAX_PATH_BYTES];
     int output;
+    enum alr_new_file writes;
 } files = {.output = -1};
 
-static bool set_path(char *path, const char *end)
+static bool set_path(char *path, const char *start, const char *end)
 {
-    const int length = snprintf(path, ALR_MAX_PATH_BYTES, "%s%s", files.installed, end);
+    const int length = snprintf(path, ALR_MAX_PATH_BYTES, "%s%s", start, end);
     return length > 0 && (size_t)length < ALR_MAX_PATH_BYTES;
 }
 
@@ -33,7 +36,10 @@ bool alr_program_file_start(void)
         return false;
     }
     files.installed[length] = '\0';
-    return set_path(files.new_file, ".update") && set_path(files.old_file, ".old") &&
+    return alr_copy_source("setup.sh", files.script, sizeof files.script) &&
+           set_path(files.new_files[ALR_NEW_PROGRAM], files.installed, ".update") &&
+           set_path(files.new_files[ALR_NEW_SCRIPT], files.script, ".update") &&
+           set_path(files.old_file, files.installed, ".old") &&
            access(files.installed, X_OK) == 0; /* A deleted program has another text here. */
 }
 
@@ -42,9 +48,9 @@ const char *alr_program_file_installed(void)
     return files.installed;
 }
 
-const char *alr_program_file_new(void)
+const char *alr_program_file_new(enum alr_new_file file)
 {
-    return files.new_file;
+    return files.new_files[file];
 }
 
 const char *alr_program_file_system(void)
@@ -56,11 +62,12 @@ const char *alr_program_file_system(void)
 #endif
 }
 
-bool alr_program_file_open(void)
+bool alr_program_file_open(enum alr_new_file file)
 {
     assert(files.output == -1);
-    alr_program_file_discard();
-    files.output = open(files.new_file, O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC, S_IRUSR | S_IWUSR);
+    (void)unlink(files.new_files[file]); /* A missing file is normal. If it stays, the next line fails. */
+    files.writes = file;
+    files.output = open(files.new_files[file], O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC, S_IRUSR | S_IWUSR);
     return files.output != -1;
 }
 
@@ -80,7 +87,7 @@ bool alr_program_file_write(const uint8_t *data, size_t size)
 bool alr_program_file_close(void)
 {
     /* The mode of open depends on the umask. */
-    const bool good = fchmod(files.output, PROGRAM_MODE) == 0 && fsync(files.output) == 0;
+    const bool good = fchmod(files.output, files.writes == ALR_NEW_PROGRAM ? PROGRAM_MODE : SCRIPT_MODE) == 0 && fsync(files.output) == 0;
     const bool closed = close(files.output) == 0;
     files.output = -1;
     return good && closed;
@@ -92,7 +99,9 @@ void alr_program_file_discard(void)
         (void)close(files.output); /* The file is deleted now. */
         files.output = -1;
     }
-    (void)unlink(files.new_file); /* A missing file is normal. If it stays, the next open fails. */
+    for (size_t i = 0; i < ALR_NEW_FILES; i++) {
+        (void)unlink(files.new_files[i]); /* A missing file is normal. If it stays, the next open deletes it. */
+    }
 }
 
 /* A power failure must not lose the new name. */
@@ -123,7 +132,7 @@ bool alr_program_file_replace(void)
     if (link(files.installed, files.old_file) != 0) {
         return false;
     }
-    if (rename(files.new_file, files.installed) != 0) {
+    if (rename(files.new_files[ALR_NEW_PROGRAM], files.installed) != 0) {
         (void)unlink(files.old_file); /* The installed program did not change. */
         return false;
     }
@@ -141,4 +150,13 @@ bool alr_program_file_restore(void)
 void alr_program_file_keep(void)
 {
     (void)unlink(files.old_file); /* If it stays, the next update deletes it. */
+}
+
+bool alr_program_file_replace_script(void)
+{
+    if (access(files.script, F_OK) != 0) {
+        alr_program_file_discard();
+        return true;
+    }
+    return rename(files.new_files[ALR_NEW_SCRIPT], files.script) == 0;
 }

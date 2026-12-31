@@ -22,12 +22,12 @@ endif()
 # The Setup Kit and the installed Target Tool.
 if(WIN32)
   target_sources(alr_platform PRIVATE
-    platform/account_windows.c platform/copy_windows.c platform/service_windows.c
+    platform/account_windows.c platform/copy_windows.c platform/service_windows.c platform/uninstall_windows.c
     platform/terminal_run.c platform/terminal_run_windows.c)
   target_link_libraries(alr_platform PRIVATE secur32 userenv wtsapi32)
 else()
   target_sources(alr_platform PRIVATE
-    platform/account_linux.c platform/copy_linux.c platform/service_linux.c
+    platform/account_linux.c platform/copy_linux.c platform/service_linux.c platform/uninstall_linux.c
     platform/terminal_run.c platform/terminal_run_linux.c)
 endif()
 # The update of the Target Tool.
@@ -60,17 +60,21 @@ target_link_libraries(alr_tls PUBLIC alr_options alr_openssl)
 
 # The connection between two PCs, and the keys that have access.
 add_library(alr_secure STATIC
-  access/file_hash.c access/identity.c access/login.c access/password.c access/scram.c link/secure.c)
+  access/identity.c access/login.c access/password.c access/scram.c link/secure.c)
+target_sources(alr_secure PRIVATE access/file_hash.c access/trust_list.c)
 target_link_libraries(alr_secure PUBLIC alr_link alr_tls)
 
 add_executable(alr
   cli/client.c cli/cmd_connect.c cli/cmd_copy.c cli/cmd_delete.c cli/cmd_edit.c cli/cmd_find.c cli/cmd_job.c cli/cmd_kit.c cli/cmd_ping.c cli/cmd_read.c
   cli/cmd_run.c cli/cmd_setup.c cli/cmd_stop.c cli/cmd_write.c cli/json.c cli/log.c cli/main.c cli/output.c
   cli/run_arguments.c)
+target_sources(alr PRIVATE cli/cmd_access.c)
 target_link_libraries(alr PRIVATE alr_copy)
 
 add_executable(alr-broker broker/broker.c broker/login.c broker/main.c broker/operations.c broker/relays.c broker/setup.c broker/targets.c)
 target_sources(alr-broker PRIVATE broker/updates.c)
+# The window for a new Tools Password sends its request as the CLI does.
+target_sources(alr-broker PRIVATE broker/new_password.c cli/client.c)
 target_link_libraries(alr-broker PRIVATE alr_secure)
 
 add_executable(alr-target
@@ -80,6 +84,7 @@ add_executable(alr-target
   target/pattern.c target/replace.c target/requests.c target/server.c
   target/set_password.c target/text.c target/version.c target/visit.c)
 target_sources(alr-target PRIVATE target/op_update.c target/update_run.c)
+target_sources(alr-target PRIVATE target/controllers.c target/op_access.c)
 target_link_libraries(alr-target PRIVATE alr_copy alr_secure)
 
 # "alr kit" copies this folder. A release adds the programs for the other systems.

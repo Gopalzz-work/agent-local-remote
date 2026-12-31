@@ -4,7 +4,7 @@ import { appendFileSync, copyFileSync, existsSync, mkdirSync, readFileSync, read
 import { dirname, join } from "node:path";
 import { Client, hello, open, packet, result, Type } from "./broker_client";
 import { Gate, program, Rig, run } from "./rig";
-import { controller as makeController, exe, type Kind, NEXT, OLD, STRICT, system, versionFile } from "./versions";
+import { controller as makeController, exe, type Kind, NEXT, OLD, script, STRICT, system, versionFile } from "./versions";
 
 // A copy of the Target Tool runs, so that an update does not change the build folder.
 const UPDATE = 70;
@@ -65,12 +65,15 @@ async function brokerLog(cli = rig.cli) {
 async function sendUpdate(version: string, content: Uint8Array, hash = createHash("sha256").update(content).digest()) {
   await rig.alr("ping", rig.address); // It starts the Broker.
   const client = await Client.connect(rig.endpoint);
-  const head = new Uint8Array(40);
-  new DataView(head.buffer).setBigUint64(0, BigInt(content.length));
-  head.set(hash, 8);
+  const head = new Uint8Array(80);
+  const text = new TextEncoder().encode("a script");
+  [[content, hash] as const, [text, createHash("sha256").update(text).digest()] as const].forEach(([file, sum], i) => {
+    new DataView(head.buffer).setBigUint64(i * 40, BigInt(file.length));
+    head.set(sum, i * 40 + 8);
+  });
   client.send(hello(), open(1, UPDATE, rig.address, new TextEncoder().encode(version)));
   client.send(packet(Type.data, head, { stream: 1 }));
-  client.send(packet(Type.data, content.subarray(0, 16384), { stream: 1 }), packet(Type.end, undefined, { stream: 1 }));
+  client.send(packet(Type.data, new Uint8Array([...content, ...text]), { stream: 1 }), packet(Type.end, undefined, { stream: 1 }));
   const answer = await client.next((one) => one.type === Type.result && one.stream === 1);
   client.close();
   return result(answer!);
@@ -162,7 +165,8 @@ test("the update waits for a command of another Controller, and a Job continues"
   expect(await installed()).toBe(OLD);
   writeFileSync(commandFile, "");
   expect(await command).toMatchObject({ code: 0, out: "released\n" });
-  await until(async () => (await installed()) === NEXT);
+  // Windows gives the old file another name first, so the program can be missing for a moment.
+  await until(async () => existsSync(rig.targetProgram) && (await installed().catch(() => "")) === NEXT);
   await until(async () => (await second("job", "list", rig.address)).out.includes("runs"));
   writeFileSync(jobFile, "");
   expect(await second("job", "wait", rig.address, job)).toMatchObject({ code: 0 });
@@ -175,10 +179,13 @@ for (const mode of ["ends", "hang"]) {
     await rig.stopTarget();
     rig.targetEnv = { ALR_TEST_BROKEN: mode };
     await rig.startTarget();
+    const copy = join(dirname(rig.targetProgram), script);
+    writeFileSync(copy, "old");
     rig.cli = controller("next", "broken");
     expect(await rig.alr("run", rig.address, "echo works")).toMatchObject({ code: 0, out: expect.stringMatching(/^works/) });
     expect(await installed()).toBe(OLD);
-    expect(files()).toEqual([exe("alr-target")]);
+    expect(files()).toEqual([exe("alr-target"), script]);
+    expect(readFileSync(copy, "utf8")).toBe("old");
     const reason = "update: This version did not start on the Target before, so the old version came back.\n";
     expect(await brokerLog()).toBe(reason);
     // The next connection does not stop the Target Tool again for the same program.
@@ -191,6 +198,8 @@ for (const mode of ["ends", "hang"]) {
     rig.cli = controller("next");
     expect((await rig.alr("ping", rig.address)).code).toBe(0);
     expect(await installed()).toBe(NEXT);
+    // The removal needs the script of the version that is installed.
+    expect(readFileSync(copy, "utf8")).toEndWith("# next\n");
   }, 180_000);
 }
 
@@ -199,7 +208,7 @@ test("without a program for the system of the Target, the old version continues"
   rmSync(join(dirname(rig.cli), "kit"), { recursive: true });
   expect((await rig.alr("ping", rig.address)).code).toBe(0);
   expect(await installed()).toBe(OLD);
-  expect(await brokerLog()).toBe(`update: The folder kit beside alr has no program for the system ${system}.\n`);
+  expect(await brokerLog()).toBe(`update: The folder kit beside alr has no program or no setup script for the system ${system}.\n`);
 }, 120_000);
 
 test("a newer alr replaces the Broker of an older one, but not while another program uses it", async () => {

@@ -5,6 +5,7 @@
 #include <string.h>
 #include <wchar.h>
 
+#include "platform/copy.h"
 #include "platform/platform.h"
 #include "platform/windows_common.h"
 
@@ -12,10 +13,11 @@ enum { RETRY_MS = 50 };
 
 static struct {
     wchar_t installed[ALR_MAX_PATH_BYTES];
-    wchar_t new_file[ALR_MAX_PATH_BYTES];
+    wchar_t script[ALR_MAX_PATH_BYTES];
+    wchar_t new_files[ALR_NEW_FILES][ALR_MAX_PATH_BYTES];
     wchar_t old_file[ALR_MAX_PATH_BYTES];
     char installed_text[ALR_MAX_PATH_BYTES];
-    char new_text[ALR_MAX_PATH_BYTES];
+    char new_texts[ALR_NEW_FILES][ALR_MAX_PATH_BYTES];
     HANDLE output;
 } files = {.output = INVALID_HANDLE_VALUE};
 
@@ -58,12 +60,23 @@ static void delete_old_files(void)
     (void)FindClose(search); /* It was only for reading. */
 }
 
+static bool set_script_paths(void)
+{
+    char script[ALR_MAX_PATH_BYTES];
+    char *text = files.new_texts[ALR_NEW_SCRIPT];
+    return alr_copy_source("setup.ps1", script, sizeof script) &&
+           alr_copy_source("setup.update.ps1", text, ALR_MAX_PATH_BYTES) &&
+           alr_windows_wide(script, files.script, ALR_MAX_PATH_BYTES) &&
+           alr_windows_wide(text, files.new_files[ALR_NEW_SCRIPT], ALR_MAX_PATH_BYTES);
+}
+
 bool alr_program_file_start(void)
 {
     const DWORD length = GetModuleFileNameW(NULL, files.installed, ALR_MAX_PATH_BYTES);
-    if (length == 0 || length >= ALR_MAX_PATH_BYTES || !set_path(files.new_file, L".update.exe") ||
+    if (length == 0 || length >= ALR_MAX_PATH_BYTES || !set_script_paths() ||
+        !set_path(files.new_files[ALR_NEW_PROGRAM], L".update.exe") ||
         !alr_windows_narrow(files.installed, files.installed_text, sizeof files.installed_text) ||
-        !alr_windows_narrow(files.new_file, files.new_text, sizeof files.new_text)) {
+        !alr_windows_narrow(files.new_files[ALR_NEW_PROGRAM], files.new_texts[ALR_NEW_PROGRAM], ALR_MAX_PATH_BYTES)) {
         files.installed_text[0] = '\0';
         return false;
     }
@@ -76,9 +89,9 @@ const char *alr_program_file_installed(void)
     return files.installed_text;
 }
 
-const char *alr_program_file_new(void)
+const char *alr_program_file_new(enum alr_new_file file)
 {
-    return files.new_text;
+    return files.new_texts[file];
 }
 
 const char *alr_program_file_system(void)
@@ -86,11 +99,11 @@ const char *alr_program_file_system(void)
     return "windows-x64";
 }
 
-bool alr_program_file_open(void)
+bool alr_program_file_open(enum alr_new_file file)
 {
     assert(files.output == INVALID_HANDLE_VALUE);
-    alr_program_file_discard();
-    files.output = CreateFileW(files.new_file, GENERIC_WRITE, 0, NULL, CREATE_NEW, FILE_ATTRIBUTE_NORMAL, NULL);
+    (void)DeleteFileW(files.new_files[file]); /* A missing file is normal. If it stays, the next line fails. */
+    files.output = CreateFileW(files.new_files[file], GENERIC_WRITE, 0, NULL, CREATE_NEW, FILE_ATTRIBUTE_NORMAL, NULL);
     return files.output != INVALID_HANDLE_VALUE;
 }
 
@@ -115,7 +128,9 @@ void alr_program_file_discard(void)
         (void)CloseHandle(files.output); /* The file is deleted now. */
         files.output = INVALID_HANDLE_VALUE;
     }
-    (void)DeleteFileW(files.new_file); /* A missing file is normal. If it stays, the next open fails. */
+    for (size_t i = 0; i < ALR_NEW_FILES; i++) {
+        (void)DeleteFileW(files.new_files[i]); /* A missing file is normal. If it stays, the next open deletes it. */
+    }
 }
 
 /* A virus scanner can use a new file for a short time. */
@@ -136,7 +151,7 @@ bool alr_program_file_replace(void)
     if (!new_old_name() || !move(files.installed, files.old_file)) {
         return false;
     }
-    if (!move(files.new_file, files.installed)) {
+    if (!move(files.new_files[ALR_NEW_PROGRAM], files.installed)) {
         (void)move(files.old_file, files.installed); /* The caller finds a missing program at the next start. */
         return false;
     }
@@ -146,7 +161,7 @@ bool alr_program_file_replace(void)
 bool alr_program_file_restore(void)
 {
     /* The new program can be in use for a moment after its end. It gets the place of the new file again. */
-    if (!move(files.installed, files.new_file)) {
+    if (!move(files.installed, files.new_files[ALR_NEW_PROGRAM])) {
         return false;
     }
     const bool good = move(files.old_file, files.installed);
@@ -157,4 +172,14 @@ bool alr_program_file_restore(void)
 void alr_program_file_keep(void)
 {
     /* This process runs the old program, so the next Target Tool deletes the file. */
+}
+
+bool alr_program_file_replace_script(void)
+{
+    if (GetFileAttributesW(files.script) == INVALID_FILE_ATTRIBUTES) {
+        alr_program_file_discard();
+        return true;
+    }
+    return MoveFileExW(files.new_files[ALR_NEW_SCRIPT], files.script,
+                       MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH) != 0;
 }

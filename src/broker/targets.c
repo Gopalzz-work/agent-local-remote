@@ -4,7 +4,10 @@
 #include <string.h>
 
 #include "access/identity.h"
+#include "access/trust_list.h"
+#include "common/bytes.h"
 #include "platform/io.h"
+#include "platform/platform.h"
 
 /* A canceled request keeps its stream until the Target answers. */
 enum { SPARE_STREAMS = 32 };
@@ -48,6 +51,8 @@ static bool connect(struct alr_target *target, const struct alr_address *address
 {
     struct alr_io *io = alr_io_connect_tcp(address->host, address->port);
     target->connection++;
+    target->introduced = false;
+    target->ended = false;
     return io != NULL &&
            alr_secure_open(&target->secure, io, &tls, streams, sizeof streams / sizeof streams[0], now);
 }
@@ -115,6 +120,48 @@ static bool reconnect(struct alr_target *target, uint64_t now)
     return alr_update_try_now(&target->update, now) && connect(target, &target->address, now);
 }
 
+bool alr_target_forget(const struct alr_target *target)
+{
+    assert(target != NULL);
+    uint8_t id[ALR_TLS_KEY_ID_BYTES];
+    return alr_tls_peer_id(&target->secure.tls, id) && alr_untrust(state_folder, ALR_TRUSTED_TARGETS, id);
+}
+
+/* Gives the Target the name of this PC, so that a person can find it in the list of Controllers. It is the first
+ * request on each connection, and its result is not important. An old Target Tool does not know it. */
+static void introduce(struct alr_target *target)
+{
+    enum { OPERATION_BYTES = 2 };
+    uint8_t content[OPERATION_BYTES + ALR_MAX_ADDRESS_BYTES];
+    char *name = (char *)content + OPERATION_BYTES;
+    target->introduced = true;
+    alr_put_u16(content, ALR_OPERATION_INTRODUCE);
+    if (!alr_platform_computer_name(name, ALR_MAX_ADDRESS_BYTES)) {
+        return;
+    }
+    struct alr_stream *stream = alr_stream_open(&target->secure.link, content, OPERATION_BYTES + strlen(name));
+    if (stream != NULL) {
+        alr_stream_release(stream);
+    }
+}
+
+/* The connection is over. */
+static bool step_closed(struct alr_target *target, uint64_t now)
+{
+    if (target->secure.io == NULL) {
+        return alr_update_reconnects(&target->update) && reconnect(target, now);
+    }
+    /* The last result and the end can come together. So the requests get one more turn. */
+    if (target->ended) {
+        alr_secure_close(&target->secure);
+        alr_update_disconnected(&target->update);
+    } else if (target->update.stream != NULL) {
+        (void)alr_update_work(&target->update, &target->secure.link, now); /* This is a change in each case. */
+    }
+    target->ended = true;
+    return true;
+}
+
 bool alr_targets_step(uint64_t now)
 {
     bool moved = false;
@@ -128,17 +175,16 @@ bool alr_targets_step(uint64_t now)
             check_key(target, now);
             moved = true;
         }
-        if (target->secure.phase == ALR_SECURE_CLOSED && target->secure.io != NULL) {
-            alr_secure_close(&target->secure);
-            alr_update_disconnected(&target->update);
+        if (target->secure.phase == ALR_SECURE_READY && !target->introduced) {
+            introduce(target);
             moved = true;
-        } else if (target->secure.phase == ALR_SECURE_CLOSED && alr_update_reconnects(&target->update)) {
-            moved = reconnect(target, now) || moved;
         }
         if (target->secure.phase == ALR_SECURE_READY) {
             moved = alr_update_work(&target->update, &target->secure.link, now) || moved;
+        } else if (target->secure.phase == ALR_SECURE_CLOSED) {
+            moved = step_closed(target, now) || moved;
         }
-        if (alr_target_lost(target) && target->users == 0) {
+        if (alr_target_lost(target) && target->secure.io == NULL && target->users == 0) {
             target->used = false;
         }
     }

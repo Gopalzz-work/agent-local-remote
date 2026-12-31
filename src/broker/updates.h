@@ -35,6 +35,8 @@ struct alr_update {
     uint64_t next_try;
     uint32_t tries;
     bool new_connection; /* This is the connection after the restart. */
+    bool script_follows; /* The setup script is the next file. */
+    char script[ALR_MAX_PATH_BYTES];
     size_t block_size;
     uint8_t block[ALR_BLOCK_BYTES];
     char problem[ALR_MAX_UPDATE_PROBLEM_BYTES]; /* Why the Target has an old version, or "". */

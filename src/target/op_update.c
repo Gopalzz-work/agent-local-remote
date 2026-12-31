@@ -32,6 +32,7 @@ static struct {
     bool waits_sent;
     bool complete;
     size_t head_used;
+    size_t file; /* enum alr_new_file: the one that comes in now. */
     uint64_t left;
     uint64_t deadline;
     struct alr_successor trial;
@@ -74,74 +75,108 @@ bool alr_update_start(struct alr_request *request, const uint8_t *arguments, siz
     update.waits_sent = false;
     update.complete = false;
     update.head_used = 0;
+    update.file = 0;
     update.left = 0;
     update.trial.running = false;
     alr_copy(update.version, version, sizeof version);
     return true;
 }
 
-static bool read_head(struct alr_request *request)
+static const uint8_t *file_head(size_t file)
 {
-    update.left = alr_get_u64(update.head);
-    if (update.left == 0 || update.left > ALR_MAX_PROGRAM_BYTES) {
-        return fail(request, "The size of the new program is wrong.");
-    }
-    if (alr_update_failed_before(alr_server_folder(), update.head + ALR_UPDATE_SIZE_BYTES)) {
-        return fail(request, "This version did not start on the Target before, so the old version came back.");
-    }
-    if (!alr_program_file_open()) {
+    return update.head + file * ALR_UPDATE_FILE_BYTES;
+}
+
+static bool open_file(struct alr_request *request)
+{
+    update.left = alr_get_u64(file_head(update.file));
+    if (!alr_program_file_open((enum alr_new_file)update.file)) {
         return fail(request, "The Target Tool cannot write in the folder of its program.");
     }
     return true;
+}
+
+static bool read_head(struct alr_request *request)
+{
+    for (size_t i = 0; i < ALR_NEW_FILES; i++) {
+        const uint64_t size = alr_get_u64(file_head(i));
+        if (size == 0 || size > ALR_MAX_PROGRAM_BYTES) {
+            return fail(request, "The size of the new program is wrong.");
+        }
+    }
+    if (alr_update_failed_before(alr_server_folder(), file_head(ALR_NEW_PROGRAM) + ALR_UPDATE_SIZE_BYTES)) {
+        return fail(request, "This version did not start on the Target before, so the old version came back.");
+    }
+    return open_file(request);
+}
+
+static bool receive_head(struct alr_request *request, const struct alr_chunk *chunk)
+{
+    const size_t space = sizeof update.head - update.head_used;
+    const size_t part = chunk->size < space ? chunk->size : space;
+    alr_copy(update.head + update.head_used, chunk->data, part);
+    update.head_used += part;
+    alr_stream_consume(request->stream, part);
+    return update.head_used < sizeof update.head || read_head(request);
+}
+
+static bool receive_file(struct alr_request *request, const struct alr_chunk *chunk)
+{
+    static const char full[] = "The Target cannot save the new program. Its disk is possibly full.";
+    const size_t part = chunk->size < update.left ? chunk->size : (size_t)update.left;
+    if (update.file == ALR_NEW_FILES) {
+        return fail(request, "The new program is longer than its size.");
+    }
+    if (!alr_program_file_write(chunk->data, part)) {
+        return fail(request, full);
+    }
+    update.left -= part;
+    alr_stream_consume(request->stream, part);
+    if (update.left > 0) {
+        return true;
+    }
+    if (!alr_program_file_close()) {
+        return fail(request, full);
+    }
+    update.file++;
+    return update.file == ALR_NEW_FILES || open_file(request);
 }
 
 static bool receive(struct alr_request *request)
 {
     struct alr_chunk chunk;
     if (alr_stream_peek(request->stream, &chunk)) {
-        if (update.head_used < sizeof update.head) {
-            const size_t space = sizeof update.head - update.head_used;
-            const size_t part = chunk.size < space ? chunk.size : space;
-            alr_copy(update.head + update.head_used, chunk.data, part);
-            update.head_used += part;
-            alr_stream_consume(request->stream, part);
-            return update.head_used < sizeof update.head || read_head(request);
-        }
-        if (chunk.size > update.left) {
-            return fail(request, "The new program is longer than its size.");
-        }
-        if (!alr_program_file_write(chunk.data, chunk.size)) {
-            return fail(request, "The Target cannot save the new program. Its disk is possibly full.");
-        }
-        update.left -= chunk.size;
-        alr_stream_consume(request->stream, chunk.size);
-        return true;
+        return update.head_used < sizeof update.head ? receive_head(request, &chunk) : receive_file(request, &chunk);
     }
     if (!alr_stream_ended(request->stream)) {
         return false;
     }
-    if (update.head_used < sizeof update.head || update.left > 0) {
+    if (update.file < ALR_NEW_FILES) {
         return fail(request, "The new program is not complete.");
-    }
-    if (!alr_program_file_close()) {
-        return fail(request, "The Target cannot save the new program. Its disk is possibly full.");
     }
     update.phase = PHASE_CHECK;
     return true;
 }
 
 /* The hash is the one of the file on the disk, and not of the received data. */
+static bool hash_is_correct(size_t file)
+{
+    uint8_t hash[ALR_FILE_HASH_BYTES];
+    uint64_t size = 0;
+    _Static_assert(ALR_UPDATE_SIZE_BYTES + ALR_FILE_HASH_BYTES == ALR_UPDATE_FILE_BYTES, "A file has two fields.");
+    _Static_assert((int)ALR_NEW_FILES * (int)ALR_UPDATE_FILE_BYTES == (int)ALR_UPDATE_HEAD_BYTES, "The head has two files.");
+    return alr_file_hash(alr_program_file_new((enum alr_new_file)file), hash, &size) &&
+           size == alr_get_u64(file_head(file)) &&
+           memcmp(hash, file_head(file) + ALR_UPDATE_SIZE_BYTES, sizeof hash) == 0;
+}
+
 static bool check(struct alr_request *request)
 {
     static const char *const arguments[] = {"--version", NULL};
-    uint8_t hash[ALR_FILE_HASH_BYTES];
-    uint64_t size = 0;
-    _Static_assert(ALR_UPDATE_SIZE_BYTES + ALR_FILE_HASH_BYTES == ALR_UPDATE_HEAD_BYTES, "The head has two fields.");
-    if (!alr_file_hash(alr_program_file_new(), hash, &size) || size != alr_get_u64(update.head) ||
-        memcmp(hash, update.head + ALR_UPDATE_SIZE_BYTES, sizeof hash) != 0) {
+    if (!hash_is_correct(ALR_NEW_PROGRAM) || !hash_is_correct(ALR_NEW_SCRIPT)) {
         return fail(request, "The hash of the new program is wrong.");
     }
-    if (!alr_successor_start(&update.trial, alr_program_file_new(), arguments)) {
+    if (!alr_successor_start(&update.trial, alr_program_file_new(ALR_NEW_PROGRAM), arguments)) {
         return fail(request, "The new program does not start on this Target.");
     }
     update.deadline = alr_platform_now_ms() + ALR_UPDATE_START_MS;
