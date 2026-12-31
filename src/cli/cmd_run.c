@@ -17,6 +17,7 @@ static const char usage[] =
     "  --shell <shell>     another shell: a name or a path, for example cmd, pwsh or sh\n"
     "  --cwd <folder>      the working folder. The default is the home folder\n"
     "  --env <NAME=VALUE>  an environment variable. It can occur many times\n"
+    "  --root              run as root, and not as the person who did the setup (only Linux)\n"
     "  --stdin             send the standard input of alr. Without it, the input is empty\n"
     "\n"
     "The exit code is the exit code of the command. 255 is an error of alr. If the command itself\n"

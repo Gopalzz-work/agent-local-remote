@@ -23,6 +23,8 @@ struct alr_process_options {
     const char *const *environment;
     /* NULL: the home folder. A relative path starts there too. */
     const char *folder;
+    /* Only on Linux: run as root, and not as the person who did the setup. */
+    bool root;
 };
 
 enum alr_process_stream { ALR_PROCESS_STDIN, ALR_PROCESS_STDOUT, ALR_PROCESS_STDERR, ALR_PROCESS_STREAMS };
@@ -61,9 +63,9 @@ void alr_process_close(struct alr_process *process);
  * not start. The list of the arguments ends with NULL. */
 struct alr_io *alr_process_detach(const char *const *arguments);
 
-/* alr-target calls it first. On Windows, alr_process_start uses this program a second time as a small
- * process between the Target Tool and the command. True: this is that process, it ended its work, and
- * main must return <code>. */
-bool alr_process_launcher(int *code);
+/* alr-target calls it first. alr_process_start uses this program a second time. On Windows it is a small
+ * process between the Target Tool and the command. On Linux it takes the place of the login shell, and then
+ * the command takes its place. True: this is that process, it ended its work, and main must return <code>. */
+bool alr_process_launcher(int argc, char *const argv[], int *code);
 
 #endif

@@ -41,6 +41,9 @@ static bool add_field(struct alr_run_options *options, uint8_t tag, const char *
     case ALR_RUN_ENVIRONMENT:
         return equals != NULL && equals != value &&
                append(options->environment, &options->environment_count, value);
+    case ALR_RUN_ROOT:
+        options->process.root = true;
+        return value[0] == '\0';
     default:
         return false;
     }

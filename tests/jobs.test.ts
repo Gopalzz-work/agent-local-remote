@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
 import { createHash } from "node:crypto";
 import { existsSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
-import { hostname } from "node:os";
+import { hostname, userInfo } from "node:os";
 import { join } from "node:path";
 import { Client, hello, open, result, Type } from "./broker_client";
 import { Gate, Rig, run } from "./rig";
@@ -131,6 +131,22 @@ test("a Job has the options of a command, and a failed start leaves nothing", as
   });
   expect((await list()).lines.length).toBe(1);
   await until(() => readdirSync(join(rig.target, "jobs")).length === 1);
+});
+
+test("a Job keeps the user account of the commands, and --root", async () => {
+  if (!windows) {
+    await stopTarget();
+    // As in account.test.ts: the holder must also use this account, and it must not give the variable to the command.
+    Object.assign(rig.targetEnv, { ALR_ACCOUNT: userInfo().username, HOME: "/wrong" });
+    await startTarget();
+    const number = await start('echo "$HOME|$ALR_ACCOUNT"');
+    expect((await job("read", number, "--follow")).out).toBe(userInfo().homedir + "|\n");
+  }
+  if (windows || userInfo().uid !== 0) {
+    const root = await job("start", "--root", "exit 0");
+    expect(root.code).toBe(255);
+    expect(root.err).toContain(windows ? "Windows has no root" : "The Target Tool does not run as root");
+  }
 });
 
 test("a wait can have a limit", async () => {

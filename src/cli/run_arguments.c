@@ -52,6 +52,11 @@ bool alr_run_arguments(const struct alr_arguments *arguments, struct alr_run_fie
             i++;
             continue;
         }
+        if (strcmp(values[i], "--root") == 0) {
+            put_field(fields, ALR_RUN_ROOT, "");
+            i++;
+            continue;
+        }
         if (i + 1 >= arguments->count || !put_option(fields, values[i], values[i + 1])) {
             return false;
         }
