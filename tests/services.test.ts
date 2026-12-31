@@ -118,6 +118,20 @@ test.if(enabled)("the JSON object has the new state of the service", async () =>
   await expectState(await change("stop", main), "stopped");
 });
 
+test.if(enabled)("a Script starts, restarts and stops the service", async () => {
+  const source = `const one = service(${JSON.stringify(main)});
+    const all = [await one.start(), await one.restart(), await one.stop()];
+    console.log(JSON.stringify(all));`;
+  const { code, out, err } = await rig.alrInput(source, "script", rig.address);
+  expect({ code, err }).toEqual({ code: 0, err: "" });
+  const common = { name: main, start: "manual", title: "alr test service" };
+  const [first, second, last] = JSON.parse(out);
+  expect(first).toEqual({ ...common, state: "running", process: expect.any(Number) });
+  expect(second).toEqual({ ...common, state: "running", process: expect.any(Number) });
+  expect(second.process).not.toBe(first.process);
+  expect(last).toEqual({ ...common, state: "stopped", process: null });
+});
+
 test.if(enabled)("a service that cannot start gives an error", async () => {
   if (windows) await system(["sc.exe", "config", main, "start=", "disabled"]);
   else await system(["systemctl", "mask", main]);
