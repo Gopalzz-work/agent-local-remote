@@ -4,7 +4,7 @@
 #include <string.h>
 
 #include "common/bytes.h"
-#include "common/version.h"
+#include "common/release.h"
 
 /* Received data is in a ring. Each part starts with its channel and its size. */
 enum { PART_HEADER_BYTES = 4, HELLO_FIXED_BYTES = 4, RESULT_FIXED_BYTES = 8 };
@@ -19,7 +19,6 @@ _Static_assert((unsigned int)PART_HEADER_BYTES <= ALR_PACKET_HEADER_BYTES, "The 
 _Static_assert(ALR_LINK_SPARE_BYTES >
                    2U * (ALR_PACKET_HEADER_BYTES + RESULT_FIXED_BYTES + ALR_MAX_RESULT_TEXT_BYTES),
                "A result must fit after a data packet.");
-_Static_assert(sizeof ALR_VERSION <= ALR_MAX_VERSION_BYTES, "The version is too long for HELLO.");
 
 void alr_link_open(struct alr_link *link, bool opens, struct alr_stream *pool, size_t pool_size)
 {
@@ -28,6 +27,7 @@ void alr_link_open(struct alr_link *link, bool opens, struct alr_stream *pool, s
     link->pool_size = pool_size;
     link->opens = opens;
     link->hello_received = false;
+    link->version[0] = '\0';
     link->admitted = false;
     link->pong_due = false;
     link->pong_received = false;
@@ -103,7 +103,8 @@ static bool put_result(struct alr_link *link, uint32_t stream, const struct alr_
 void alr_link_hello(struct alr_link *link, bool admit)
 {
     assert(link != NULL && link->out_end == 0);
-    const size_t length = strlen(ALR_VERSION);
+    const char *version = alr_release();
+    const size_t length = strlen(version);
     const struct alr_packet packet = packet_of(ALR_PACKET_HELLO, 0, HELLO_FIXED_BYTES + length);
     uint8_t *content = put_packet(link, &packet, 0);
     if (content == NULL) {
@@ -111,7 +112,7 @@ void alr_link_hello(struct alr_link *link, bool admit)
     }
     alr_put_u32(content, 0);
     content[0] = admit ? 1 : 0;
-    alr_copy(content + HELLO_FIXED_BYTES, ALR_VERSION, length);
+    alr_copy(content + HELLO_FIXED_BYTES, version, length);
 }
 
 void alr_link_ping(struct alr_link *link)
@@ -404,12 +405,17 @@ bool alr_stream_ended(const struct alr_stream *stream)
 
 static const char *on_hello(struct alr_link *link, const struct alr_packet *packet, const uint8_t *content)
 {
-    (void)packet; /* The version text after the fixed bytes is for later versions. */
     if (link->hello_received) {
         return "The other side sent HELLO two times.";
     }
     link->hello_received = true;
     link->admitted = content[0] == 1;
+    /* A text that is not a version has no effect. See alr_release_newer. */
+    const size_t length = packet->size - HELLO_FIXED_BYTES;
+    if (length < sizeof link->version) {
+        alr_copy(link->version, content + HELLO_FIXED_BYTES, length);
+        link->version[length] = '\0';
+    }
     return NULL;
 }
 

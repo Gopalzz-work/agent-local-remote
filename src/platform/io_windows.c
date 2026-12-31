@@ -68,7 +68,10 @@ static bool news;
 static bool start(size_t count)
 {
     WSADATA data;
-    streams = alr_start_memory(count, sizeof *streams);
+    /* After an update, the old process starts this module a second time. */
+    if (streams == NULL) {
+        streams = alr_start_memory(count, sizeof *streams);
+    }
     if (streams == NULL || WSAStartup(MAKEWORD(2, 2), &data) != 0) {
         return false;
     }

@@ -135,6 +135,11 @@ bool alr_platform_start_background(const char *program, const char *argument)
     return done == child && WIFEXITED(status) && WEXITSTATUS(status) == EXIT_SUCCESS;
 }
 
+uint32_t alr_platform_process_id(void)
+{
+    return (uint32_t)getpid();
+}
+
 bool alr_platform_errors_to_file(const char *path)
 {
     return freopen(path, "w", stderr) != NULL && setvbuf(stderr, NULL, _IONBF, 0) == 0;

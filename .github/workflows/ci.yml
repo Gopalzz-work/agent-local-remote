@@ -88,6 +88,8 @@ jobs:
             build/linux-musl/bin/alr
             build/linux-musl/bin/alr-broker
             build/linux-musl/bin/alr-target
+            build/linux-musl/bin/versions/next
+            build/linux-musl/bin/versions/broken
           retention-days: 1
 
       - name: Build and test
@@ -192,6 +194,7 @@ jobs:
             cp "programs/$system/alr-target" "programs/$FOLDER/kit/$system/"
           done
           chmod +x "programs/$FOLDER/alr" "programs/$FOLDER/alr-broker" "programs/$FOLDER/alr-target"
+          chmod +x "programs/$FOLDER/versions/"*/*
           cd tests
           ALR_BIN="../programs/$FOLDER" bun test --timeout 120000 ./install_linux.test.ts
 
