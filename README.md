@@ -50,6 +50,7 @@ A second PC connects in the same way: install the plugin there and type the Tool
 - **The hash of the download protects you only as much as this repo.** A person who can change the repo can change both. Build from source if you do not want to trust it.
 - **Another PC in the network can block new logins.** After 5 wrong passwords, the Target refuses all new Controllers for 1 minute, then longer, up to 1 day. Connected Controllers continue to work. To end the delay, set a new Tools Password: run the setup again at the Target with `-NewPassword` (Windows) or `--new-password` (Linux). A connected Controller can also do it: ask the agent to change the Tools Password.
 - **A removed Controller had full control.** Its Jobs continue, and a program that it installed stays. If you do not trust that PC, also change the Tools Password and examine the Target.
+- **Other accounts of the Target** can possibly read the text of a command while it runs. A variable of `--env` is not in it, but it is visible on this PC while `alr` runs.
 - **False Target**: if you type the Tools Password for a false PC, that PC cannot see it, but can try to guess it later. A long password prevents this. Be careful when the window warns about a different PC.
 - **The account of file operations**: see [this page](plugin/skills/remote-pc/file-account.md).
 
