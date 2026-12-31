@@ -270,6 +270,8 @@ int alr_login_run(const char *folder, const char *target, bool window, bool diff
         return alr_program_error("The key file in the state folder cannot be used.");
     }
     if (!alr_terminal_open()) {
+        alr_tls_context_close(&tls);
+        alr_io_stop();
         return alr_program_error("A person must run this command in a terminal.");
     }
     introduce(target, different);

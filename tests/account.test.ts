@@ -48,6 +48,9 @@ test.if(existsSync(slowStart))("the arguments of no process have the value of a 
   rig.targetEnv.LD_PRELOAD = realpathSync(slowStart);
   await rig.startTarget();
   const command = rig.open("run", rig.address, "--env", "TOKEN=alr-secret", "--exec", "printenv", "TOKEN");
+  // The leak check of a sanitizer build copies the client at its end. The copy has the arguments of the client.
+  const client = readFileSync("/proc/" + command.pid + "/cmdline", "utf8").replaceAll("\0", " ");
+  expect(client).toContain("TOKEN=alr-secret");
   const seen: string[] = [];
   let starts = 0;
   while (command.exitCode === null) {
@@ -55,7 +58,7 @@ test.if(existsSync(slowStart))("the arguments of no process have the value of a 
       let text = "";
       try { text = readFileSync("/proc/" + id + "/cmdline", "utf8").replaceAll("\0", " "); } catch { continue; }
       if (text.includes(" launch ") && text.includes("printenv")) starts++;
-      if (text.includes("alr-secret")) seen.push(text);
+      if (text.includes("alr-secret") && text !== client) seen.push(text);
     }
     await Bun.sleep(5);
   }
