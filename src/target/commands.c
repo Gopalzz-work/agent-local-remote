@@ -33,6 +33,14 @@ struct alr_command {
 
 static struct alr_command *commands; /* ALR_MAX_REQUESTS entries. */
 
+/* A holder that waits for the next command, because the start of a process needs a large part of the time of a
+ * short command. The first command makes it. */
+static struct {
+    struct alr_command *command; /* Its phase is SPARE. NULL: there is none. */
+    bool due;                    /* A command used it, so make a new one. */
+    uint64_t time;               /* Do not wait longer for the end of that command. */
+} spare;
+
 bool alr_commands_open(void)
 {
     commands = alr_start_memory(ALR_MAX_REQUESTS, sizeof *commands);
@@ -56,6 +64,9 @@ static void disconnect(struct alr_command *command)
 static void end(struct alr_command *command, enum alr_command_phase phase)
 {
     disconnect(command);
+    if (command == spare.command) {
+        spare.command = NULL;
+    }
     command->phase = command->left ? ALR_COMMAND_FREE : phase;
 }
 
@@ -66,17 +77,17 @@ static void fail(struct alr_command *command, const char *text)
     end(command, ALR_COMMAND_FAILED);
 }
 
-struct alr_command *alr_command_start(const uint8_t *request, size_t size, const char **error)
+/* Starts a holder with no command. NULL: all entries are in use. */
+static struct alr_command *new_command(void)
 {
     struct alr_command *command = NULL;
     for (size_t i = 0; i < ALR_MAX_REQUESTS && command == NULL; i++) {
         command = commands[i].phase == ALR_COMMAND_FREE ? &commands[i] : NULL;
     }
-    if (command == NULL || size > sizeof command->request - sizeof(uint16_t)) {
-        *error = command == NULL ? "Too many commands run on the Target." : "The command is too long.";
+    if (command == NULL) {
         return NULL;
     }
-    command->phase = ALR_COMMAND_STARTS;
+    command->phase = ALR_COMMAND_SPARE;
     command->left = false;
     command->position = 0;
     command->deadline = alr_platform_now_ms() + ALR_HOLDER_START_MS;
@@ -84,9 +95,6 @@ struct alr_command *alr_command_start(const uint8_t *request, size_t size, const
     command->local.io = NULL;
     command->run = NULL;
     command->job = NULL;
-    alr_put_u16(command->request, ALR_HOLDER_RUN);
-    alr_copy(command->request + sizeof(uint16_t), request, size);
-    command->request_size = sizeof(uint16_t) + size;
     if (!alr_job_new_folder(&command->number, command->folder, sizeof command->folder)) {
         fail(command, "The Target cannot make a folder for the command. Its disk is possibly full.");
     } else if (!alr_holder_start(&command->start, command->folder)) {
@@ -94,6 +102,58 @@ struct alr_command *alr_command_start(const uint8_t *request, size_t size, const
         fail(command, "The Target cannot start a process for the command.");
     }
     return command;
+}
+
+struct alr_command *alr_command_start(const uint8_t *request, size_t size, const char **error)
+{
+    const uint64_t now = alr_platform_now_ms();
+    if (size > sizeof commands->request - sizeof(uint16_t)) {
+        *error = "The command is too long.";
+        return NULL;
+    }
+    if (spare.command != NULL && spare.command->local.io != NULL) {
+        (void)alr_local_step(&spare.command->local); /* It finds a holder that ended. */
+        if (alr_local_failed(&spare.command->local)) {
+            end(spare.command, ALR_COMMAND_FREE);
+        }
+    }
+    struct alr_command *command = spare.command == NULL ? new_command() : spare.command;
+    if (command == NULL) {
+        *error = "Too many commands run on the Target.";
+        return NULL;
+    }
+    spare.command = NULL;
+    spare.due = true;
+    spare.time = now + ALR_SPARE_HOLDER_MS;
+    if (command->phase == ALR_COMMAND_SPARE) {
+        command->phase = ALR_COMMAND_STARTS;
+        command->deadline = now + ALR_HOLDER_START_MS;
+        alr_put_u16(command->request, ALR_HOLDER_RUN);
+        alr_copy(command->request + sizeof(uint16_t), request, size);
+        command->request_size = sizeof(uint16_t) + size;
+    }
+    return command;
+}
+
+void alr_commands_prepare(void)
+{
+    bool busy = false;
+    if (!spare.due || spare.command != NULL) {
+        return;
+    }
+    for (size_t i = 0; i < ALR_MAX_REQUESTS; i++) {
+        busy = busy || commands[i].phase == ALR_COMMAND_STARTS || commands[i].phase == ALR_COMMAND_RUNS;
+    }
+    if (busy && alr_platform_now_ms() < spare.time) {
+        return;
+    }
+    spare.due = false; /* After an error, the next command tries it again. */
+    struct alr_command *command = new_command();
+    if (command != NULL && command->phase == ALR_COMMAND_SPARE) {
+        spare.command = command;
+    } else if (command != NULL) {
+        command->phase = ALR_COMMAND_FREE;
+    }
 }
 
 void alr_command_leave(struct alr_command *command)
@@ -149,6 +209,7 @@ static bool step_start(struct alr_command *command, uint64_t now)
 {
     struct alr_io *io = NULL;
     const char *error = NULL;
+    const bool spares = command->phase == ALR_COMMAND_SPARE;
     const bool moved = alr_holder_start_step(&command->start, &io, &error);
     if (error == NULL && io == NULL && now >= command->deadline) {
         error = "The process of the command did not start in time.";
@@ -156,6 +217,9 @@ static bool step_start(struct alr_command *command, uint64_t now)
     if (error != NULL) {
         (void)alr_store_remove(command->folder); /* The next Target Tool tries it again. */
         fail(command, error);
+        if (spares) {
+            command->phase = ALR_COMMAND_FREE;
+        }
         return true;
     }
     if (io != NULL) {
@@ -172,9 +236,16 @@ static bool step(struct alr_command *command, uint64_t now)
     if (command->start.report != NULL) {
         return step_start(command, now);
     }
+    if (command->phase == ALR_COMMAND_SPARE) {
+        const bool changed = alr_local_step(&command->local);
+        if (alr_local_failed(&command->local)) {
+            end(command, ALR_COMMAND_FREE);
+        }
+        return changed;
+    }
     if (command->run == NULL) {
         command->run = alr_stream_open(&command->local.link, command->request, command->request_size);
-        assert(command->run != NULL); /* The connection is new. */
+        assert(command->run != NULL); /* It is the first stream of the connection. */
     }
     const bool moved = alr_local_step(&command->local);
     read_notes(command);
@@ -200,7 +271,8 @@ bool alr_commands_step(void)
     const uint64_t now = alr_platform_now_ms();
     bool moved = false;
     for (size_t i = 0; i < ALR_MAX_REQUESTS; i++) {
-        if (commands[i].phase == ALR_COMMAND_STARTS || commands[i].phase == ALR_COMMAND_RUNS) {
+        const enum alr_command_phase phase = commands[i].phase;
+        if (phase == ALR_COMMAND_SPARE || phase == ALR_COMMAND_STARTS || phase == ALR_COMMAND_RUNS) {
             moved = step(&commands[i], now) || moved;
         }
     }

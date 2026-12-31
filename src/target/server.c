@@ -202,6 +202,9 @@ static _Noreturn void serve(void)
         moved = alr_commands_step() || moved;
         moved = alr_jobs_step() || moved;
         moved = alr_requests_step() || moved;
+        if (!moved) {
+            alr_commands_prepare();
+        }
         alr_io_wait(moved ? 0 : ALR_LOOP_MS);
     }
 }

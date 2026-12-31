@@ -20,7 +20,7 @@ afterEach(async () => {
   for (const line of await list()) {
     if (line.includes("  runs  ")) await job("stop", line.split(" ")[0]!);
   }
-  await until(() => folders().every((name) => existsSync(join(rig.target, "jobs", name, "result"))));
+  await until(() => folders().every((name) => !has(name, "info") || has(name, "result")));
   await rig.stop();
 });
 
@@ -28,6 +28,9 @@ const run = (...args: string[]) => rig.alr("--full", "run", rig.address, ...args
 const job = (action: string, ...args: string[]) => rig.alr("--full", "job", action, rig.address, ...args);
 const list = async () => (await job("list")).out.split("\n").filter(Boolean);
 const folders = () => readdirSync(join(rig.target, "jobs"));
+const has = (name: string, file: string) => existsSync(join(rig.target, "jobs", name, file));
+/** One process can wait for the next command. Its folder has no output. */
+const onlySpare = () => folders().length <= 1 && !folders().some((name) => has(name, "0"));
 
 async function until(ready: () => boolean | Promise<boolean>, limit = 30_000) {
   const end = Date.now() + limit;
@@ -147,13 +150,13 @@ test("a normal command leaves nothing on the Target and is not in the list", asy
   expect(await list()).toEqual([]);
   child.kill();
   await child.exited;
-  await until(() => folders().length === 0);
+  await until(onlySpare);
 });
 
 test("before the change, a lost connection and the end of the Target Tool stop all processes", async () => {
   gate = new Gate(rig.port);
-  for (const lose of [() => gate!.block(), () => rig.stopTarget()]) {
-    const child = rig.open("run", rig.address === "" ? "" : lose.toString().includes("block") ? gate.address : rig.address, "--exec", ...helper, "tree", "2");
+  for (const [address, lose] of [[gate.address, () => gate!.block()], [rig.address, () => rig.stopTarget()]] as const) {
+    const child = rig.open("run", address, "--exec", ...helper, "tree", "2");
     const reader = child.stdout.getReader();
     let text = "";
     while (text.split("\n").length < 4) text += new TextDecoder().decode((await reader.read()).value);
@@ -163,7 +166,7 @@ test("before the change, a lost connection and the end of the Target Tool stop a
     await until(() => !pids.some(runs));
   }
   await rig.startTarget();
-  await until(() => folders().length === 0);
+  await until(onlySpare);
 });
 
 test("with 32 Jobs a command continues, and it becomes a Job when there is a place", async () => {

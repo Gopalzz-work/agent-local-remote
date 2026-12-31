@@ -13,6 +13,7 @@
 
 enum alr_command_phase {
     ALR_COMMAND_FREE,
+    ALR_COMMAND_SPARE, /* Only for this module: a holder that waits for a command. */
     ALR_COMMAND_STARTS,
     ALR_COMMAND_RUNS,
     /* The end. The caller has all output. */
@@ -27,6 +28,9 @@ struct alr_command;
 bool alr_commands_open(void);
 /* Moves data between this process and the holders. Returns true if something moved. */
 bool alr_commands_step(void);
+/* Starts a holder for the next command, if there is none. Call it when nothing else moves, because the start of a
+ * process stops this process for some milliseconds. */
+void alr_commands_prepare(void);
 
 /* <request> is the content of ALR_HOLDER_RUN after the operation. NULL: there is no space, or it is too long.
  * <error> tells why. */

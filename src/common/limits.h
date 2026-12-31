@@ -32,6 +32,8 @@
 #define ALR_HOLDER_START_MS 30000U
 /* The Target Tool tries again to connect to a Job holder after this time. */
 #define ALR_HOLDER_RETRY_MS 200U
+/* The holder for the next command starts after the end of the last one, or after this time. */
+#define ALR_SPARE_HOLDER_MS 200U
 /* A command that runs longer becomes a Job. */
 #define ALR_COMMAND_TO_JOB_SECONDS 120U
 #define ALR_MAX_LIMIT_SECONDS 4000000U
