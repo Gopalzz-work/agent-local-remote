@@ -21,7 +21,8 @@ void fuzz_hello(struct alr_io *io)
 {
     /* "Access", "can read LZ4", and the version. */
     static const uint8_t content[] = {1, 1, 0, 0, '0', '.', '1', '.', '0'};
-    fuzz_give_packet(io, (struct alr_packet){.type = ALR_PACKET_HELLO, .size = sizeof content, .full_size = sizeof content}, content);
+    fuzz_give_packet(io, (struct alr_packet){.type = ALR_PACKET_HELLO, .size = sizeof content, .full_size = sizeof content},
+                     content);
 }
 
 void fuzz_start(struct alr_io *io, const uint8_t *data, size_t size)
@@ -56,8 +57,9 @@ void fuzz_request(struct alr_io *io, const uint8_t *content, size_t size)
 {
     const uint32_t length = (uint32_t)limited(size);
     io->stream++;
-    fuzz_give_packet(io, (struct alr_packet){.type = ALR_PACKET_OPEN, .stream = io->stream, .size = length, .full_size = length},
-         content);
+    fuzz_give_packet(io, (struct alr_packet){.type = ALR_PACKET_OPEN, .stream = io->stream, .size = length,
+                                             .full_size = length},
+                     content);
 }
 
 void fuzz_data(struct alr_io *io, const uint8_t *data, size_t size)
@@ -66,9 +68,9 @@ void fuzz_data(struct alr_io *io, const uint8_t *data, size_t size)
         return;
     }
     const uint32_t length = (uint32_t)limited(size - 1);
-    fuzz_give_packet(io, (struct alr_packet){.type = ALR_PACKET_DATA, .channel = data[0], .stream = io->stream, .size = length,
-                                 .full_size = length},
-         data + 1);
+    fuzz_give_packet(io, (struct alr_packet){.type = ALR_PACKET_DATA, .channel = data[0], .stream = io->stream,
+                                             .size = length, .full_size = length},
+                     data + 1);
 }
 
 void fuzz_empty(struct alr_io *io, uint8_t type)
