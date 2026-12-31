@@ -11,6 +11,7 @@ struct command {
 };
 
 static const struct command commands[] = {
+    {"job", alr_command_job, "alr job start|list|read|wait|send|stop <target> ..."},
     {"ping", alr_command_ping, "alr ping <target> [--bytes <number>]"},
     {"run", alr_command_run,
      "alr run <target> [<options>] <command>\n"
@@ -47,7 +48,8 @@ int main(int argc, char *argv[])
         if (strcmp(arguments.values[1], commands[i].name) == 0) {
             const struct alr_arguments own = {.count = arguments.count - 2, .values = arguments.values + 2};
             const int code = commands[i].run(&own);
-            const bool usage = code == ALR_EXIT_USAGE && commands[i].run != alr_command_run;
+            const bool usage = code == ALR_EXIT_USAGE && commands[i].run != alr_command_run &&
+                               commands[i].run != alr_command_job;
             return usage ? alr_program_usage(commands[i].usage) : code;
         }
     }

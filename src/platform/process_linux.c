@@ -10,6 +10,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/prctl.h>
+#include <sys/syscall.h>
 #include <sys/types.h>
 #include <sys/wait.h>
 #include <unistd.h>
@@ -19,6 +20,7 @@
 #include "platform/shell.h"
 
 enum { SIGNAL_CODE = 128, STAT_BYTES = 512, KILL_ROUNDS = 5, DECIMAL = 10, POWERSHELL_EXTRA_BYTES = 256 };
+enum { SEPARATE_ARGUMENTS = 4 };
 
 struct alr_process {
     bool used;
@@ -521,6 +523,52 @@ void alr_process_close(struct alr_process *process)
     process->closed = true;
     process->used = process->pid != 0;
     alr_linux_collect();
+}
+
+/* The new process of alr_process_detach. It never returns. */
+static _Noreturn void run_separate(const char *const *arguments, int output)
+{
+    const char *values[SEPARATE_ARGUMENTS + 2] = {"alr-target"};
+    for (size_t i = 0; i < SEPARATE_ARGUMENTS && arguments[i] != NULL; i++) {
+        values[i + 1] = arguments[i];
+    }
+    /* The second fork gives the program to init, so this process never has to wait for it. */
+    const pid_t child = fork();
+    if (child != 0) {
+        _exit(child == -1 ? EXIT_FAILURE : EXIT_SUCCESS);
+    }
+    const int null = open("/dev/null", O_RDWR | O_CLOEXEC);
+    if (setsid() != -1 && chdir("/") == 0 && null != -1 && dup2(null, STDIN_FILENO) != -1 &&
+        dup2(output, STDOUT_FILENO) != -1 && dup2(null, STDERR_FILENO) != -1 && restore_signals() &&
+        /* musl has no function for this system call. */
+        syscall(SYS_close_range, STDERR_FILENO + 1, ~0U, 0U) == 0) {
+        /* This name is correct also after an update replaced the file. */
+        (void)execv("/proc/self/exe", (char *const *)values); /* It returns only after an error. */
+    }
+    _exit(EXIT_FAILURE);
+}
+
+struct alr_io *alr_process_detach(const char *const *arguments)
+{
+    int ends[2] = {-1, -1};
+    int status = 0;
+    if (pipe2(ends, O_CLOEXEC) != 0) {
+        return NULL;
+    }
+    const pid_t child = fork();
+    if (child == 0) {
+        run_separate(arguments, ends[1]);
+    }
+    (void)close(ends[1]); /* The new process has a copy. */
+    pid_t done = child == -1 ? -1 : waitpid(child, &status, 0);
+    while (child != -1 && done == -1 && errno == EINTR) {
+        done = waitpid(child, &status, 0);
+    }
+    if (done == -1 || !WIFEXITED(status) || WEXITSTATUS(status) != EXIT_SUCCESS) {
+        (void)close(ends[0]); /* It was never in use. */
+        return NULL;
+    }
+    return alr_linux_stream(ends[0]);
 }
 
 bool alr_process_launcher(int *code)

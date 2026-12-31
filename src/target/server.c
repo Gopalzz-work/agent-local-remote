@@ -9,6 +9,7 @@
 #include "common/program.h"
 #include "link/secure.h"
 #include "platform/io.h"
+#include "target/jobs.h"
 #include "target/requests.h"
 
 struct server {
@@ -52,6 +53,16 @@ static void check_key(struct alr_secure *secure, uint64_t now)
     }
 }
 
+bool alr_server_controller(const struct alr_link *link, uint8_t id[ALR_TLS_KEY_ID_BYTES])
+{
+    for (size_t i = 0; i < ALR_MAX_CONTROLLERS; i++) {
+        if (&server.controllers[i].link == link) {
+            return alr_tls_peer_id(&server.controllers[i].tls, id);
+        }
+    }
+    return false;
+}
+
 static bool step_controller(struct alr_secure *secure, uint64_t now)
 {
     bool moved = alr_secure_step(secure, now);
@@ -83,6 +94,7 @@ static _Noreturn void serve(void)
                 moved = step_controller(&server.controllers[i], now) || moved;
             }
         }
+        moved = alr_jobs_step() || moved;
         moved = alr_requests_step() || moved;
         alr_io_wait(moved ? 0 : ALR_LOOP_MS);
     }
@@ -100,6 +112,9 @@ int alr_server_run(const struct alr_server_options *options)
     alr_tls_identity_free(&identity);
     if (!ready || !alr_io_start()) {
         return alr_program_error("The Target Tool cannot start its network functions.");
+    }
+    if (!alr_jobs_open(options->folder)) {
+        return alr_program_error("The Target Tool cannot use the folder of the Jobs.");
     }
     uint16_t port = 0;
     server.listener = alr_io_listen_tcp(options->address, options->port, &port);

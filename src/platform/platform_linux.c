@@ -54,6 +54,13 @@ bool alr_platform_environment(const char *name, char *value, size_t size)
     return true;
 }
 
+bool alr_platform_computer_name(char *name, size_t size)
+{
+    /* A name that is too long can have no null character. */
+    name[size - 1] = '\0';
+    return gethostname(name, size - 1) == 0;
+}
+
 bool alr_platform_user_folder(char *path, size_t size)
 {
     char base[ALR_MAX_PATH_BYTES];

@@ -28,6 +28,8 @@ struct alr_process_options {
 enum alr_process_stream { ALR_PROCESS_STDIN, ALR_PROCESS_STDOUT, ALR_PROCESS_STDERR, ALR_PROCESS_STREAMS };
 
 enum alr_process_state {
+    /* The system did not tell yet if the start was possible. */
+    ALR_PROCESS_STARTS,
     ALR_PROCESS_RUNS,
     ALR_PROCESS_ENDED,
     /* It did not start. alr_process_error explains it. */
@@ -53,6 +55,11 @@ const char *alr_process_error(const struct alr_process *process);
 void alr_process_kill(struct alr_process *process);
 /* Frees everything. Processes that still run in the background continue. */
 void alr_process_close(struct alr_process *process);
+
+/* Starts this program again as a separate process. It continues when this process ends. It gets the
+ * arguments, no other open file, and nothing to read. The result is its standard output. NULL: it did
+ * not start. The list of the arguments ends with NULL. */
+struct alr_io *alr_process_detach(const char *const *arguments);
 
 /* alr-target calls it first. On Windows, alr_process_start uses this program a second time as a small
  * process between the Target Tool and the command. True: this is that process, it ended its work, and

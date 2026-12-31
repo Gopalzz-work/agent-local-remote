@@ -22,6 +22,9 @@ void alr_platform_sleep_ms(uint32_t time);
 /* Gives an empty text if the variable does not exist. Returns false if <value> is too small. */
 bool alr_platform_environment(const char *name, char *value, size_t size);
 
+/* The name of this PC. Returns false if <name> is too small. */
+bool alr_platform_computer_name(char *name, size_t size);
+
 /* The default folder for the settings of this user account. */
 bool alr_platform_user_folder(char *path, size_t size);
 

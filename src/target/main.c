@@ -5,6 +5,7 @@
 #include "common/program.h"
 #include "platform/io.h"
 #include "platform/process.h"
+#include "target/holder.h"
 #include "target/server.h"
 
 static const char usage[] = "alr-target run --state <folder> [--address <ip>] [--port <number>]\n"
@@ -46,6 +47,10 @@ int main(int argc, char *argv[])
     }
     if (alr_program_wants_version(&arguments)) {
         return alr_program_version("alr-target");
+    }
+    /* Only for the Target Tool itself. See target/holder.h. */
+    if (arguments.count == 3 && strcmp(arguments.values[1], "hold") == 0) {
+        return alr_holder_run(arguments.values[2]);
     }
     if (arguments.count < 2 || !read_options(&arguments, &options)) {
         return alr_program_usage(usage);
