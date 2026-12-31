@@ -577,8 +577,10 @@ enum alr_process_state alr_process_state(struct alr_process *process, uint32_t *
     const bool ended =
         waitid(P_PID, (id_t)process->pid, &info, WEXITED | WNOHANG | WNOWAIT) == 0 && info.si_pid != 0;
     read_report(process);
-    if (ended && process->ready) {
-        read_report(process); /* The text after READY can come alone. */
+    if (process->ready) {
+        /* The text after READY can come alone. Also, alr_io_wait returns for the end of the report only after
+         * a read that found nothing. */
+        read_report(process);
     }
     if (process->error[0] != '\0') {
         return ALR_PROCESS_FAILED;
