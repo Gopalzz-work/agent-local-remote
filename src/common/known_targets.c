@@ -47,7 +47,10 @@ bool alr_name_valid(const char *text, size_t size)
 
 static char lower(char c)
 {
-    return c >= 'A' && c <= 'Z' ? (char)(c - 'A' + 'a') : c;
+    if (c >= 'A' && c <= 'Z') {
+        return (char)(c - 'A' + 'a');
+    }
+    return c;
 }
 
 /* Upper and lower case are the same in a name. */
