@@ -196,3 +196,12 @@ jobs:
           chmod +x "programs/$FOLDER/alr" "programs/$FOLDER/alr-broker" "programs/$FOLDER/alr-target"
           cd tests
           ALR_BIN="../programs/$FOLDER" bun test --timeout 120000 ./install_linux.test.ts
+
+      # The Target is a container with an SSH server. The runner is the Controller.
+      - name: Install the Target Tool through SSH
+        env:
+          ALR_SSH_TESTS: 1
+          FOLDER: ${{ matrix.folder }}
+        run: |
+          cd tests
+          ALR_BIN="../programs/$FOLDER" bun test --timeout 120000 ./setup_ssh.test.ts

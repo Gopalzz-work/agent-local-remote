@@ -3,6 +3,7 @@
 #include "access/identity.h"
 #include "broker/broker.h"
 #include "broker/login.h"
+#include "broker/setup.h"
 #include "common/limits.h"
 #include "common/program.h"
 
@@ -45,5 +46,11 @@ int main(int argc, char *argv[])
     if (arguments.count == 3 && strcmp(arguments.values[1], "login-window") == 0) {
         return alr_login_run(folder, arguments.values[2], true);
     }
-    return alr_program_usage("alr-broker run | key | login <target> | --version");
+    /* "alr setup" uses setup-window. */
+    if (arguments.count > 2 && (strcmp(arguments.values[1], "setup") == 0 ||
+                                strcmp(arguments.values[1], "setup-window") == 0)) {
+        const struct alr_arguments own = {.count = arguments.count - 2, .values = arguments.values + 2};
+        return alr_setup_run(&own, strcmp(arguments.values[1], "setup-window") == 0);
+    }
+    return alr_program_usage("alr-broker run | key | login <target> | setup [<user>@]<host> | --version");
 }

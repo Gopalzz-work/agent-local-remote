@@ -24,16 +24,18 @@ endif()
 # The Setup Kit and the installed Target Tool.
 if(WIN32)
   target_sources(alr_platform PRIVATE
-    platform/account_windows.c platform/copy_windows.c platform/service_windows.c)
+    platform/account_windows.c platform/copy_windows.c platform/service_windows.c
+    platform/terminal_run.c platform/terminal_run_windows.c)
   target_link_libraries(alr_platform PRIVATE secur32 userenv wtsapi32)
 else()
   target_sources(alr_platform PRIVATE
-    platform/account_linux.c platform/copy_linux.c platform/service_linux.c)
+    platform/account_linux.c platform/copy_linux.c platform/service_linux.c
+    platform/terminal_run.c platform/terminal_run_linux.c)
 endif()
 target_include_directories(alr_platform PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}")
 target_link_libraries(alr_platform PUBLIC alr_options)
 
-add_library(alr_common STATIC common/address.c common/fields.c common/program.c)
+add_library(alr_common STATIC common/address.c common/fields.c common/program.c common/setup_options.c)
 target_include_directories(alr_common PUBLIC "${CMAKE_CURRENT_BINARY_DIR}/generated")
 target_link_libraries(alr_common PUBLIC alr_platform)
 
@@ -57,11 +59,11 @@ target_link_libraries(alr_secure PUBLIC alr_link alr_tls)
 
 add_executable(alr
   cli/client.c cli/cmd_connect.c cli/cmd_copy.c cli/cmd_delete.c cli/cmd_edit.c cli/cmd_find.c cli/cmd_job.c cli/cmd_kit.c cli/cmd_ping.c cli/cmd_read.c
-  cli/cmd_run.c cli/cmd_stop.c cli/cmd_system.c cli/cmd_write.c cli/json.c cli/log.c cli/main.c cli/output.c
+  cli/cmd_run.c cli/cmd_setup.c cli/cmd_stop.c cli/cmd_system.c cli/cmd_write.c cli/json.c cli/log.c cli/main.c cli/output.c
   cli/run_arguments.c)
 target_link_libraries(alr PRIVATE alr_copy)
 
-add_executable(alr-broker broker/broker.c broker/login.c broker/main.c broker/operations.c broker/relays.c broker/targets.c)
+add_executable(alr-broker broker/broker.c broker/login.c broker/main.c broker/operations.c broker/relays.c broker/setup.c broker/targets.c)
 target_link_libraries(alr-broker PRIVATE alr_secure)
 
 add_executable(alr-target

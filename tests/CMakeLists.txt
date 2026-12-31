@@ -49,7 +49,7 @@ target_link_libraries(folder_check PRIVATE alr_platform)
 if(ALR_BUN_TESTS)
   find_program(ALR_BUN NAMES bun REQUIRED)
   foreach(file IN ITEMS ping run jobs files folders folder_race copy output broker other_user login account kit setup_windows
-      install_linux system services)
+      setup_ssh install_linux system services)
     add_test(NAME bun.${file}
       COMMAND "${CMAKE_COMMAND}" -E env "ALR_BIN=$<TARGET_FILE_DIR:alr>"
         "${ALR_BUN}" test --timeout 60000 "./${file}.test.ts"
