@@ -17,6 +17,7 @@
 
 #include "common/limits.h"
 #include "common/operations.h"
+#include "link/compress.h"
 #include "link/packet.h"
 
 struct alr_link;
@@ -39,6 +40,7 @@ struct alr_stream {
     bool canceled;
     bool has_result;
     uint8_t part_channel;
+    struct alr_compressor compressor;
     uint8_t data[ALR_STREAM_WINDOW_BYTES];
 };
 
@@ -48,6 +50,8 @@ struct alr_link {
     bool opens;            /* This side opens the streams. */
     bool hello_received;
     bool admitted;         /* The other side said that it knows this side. */
+    bool compression;      /* This side can send and receive compressed packets. */
+    bool compresses;       /* The other side can read them too, so this side sends them. */
     bool pong_due;
     bool pong_received;
     char version[ALR_MAX_VERSION_BYTES]; /* Of the other side, after its HELLO. "": it sent none. */
@@ -72,6 +76,10 @@ void alr_link_open(struct alr_link *link, bool opens, struct alr_stream *pool, s
 /* Frees all streams of the link. */
 void alr_link_close(struct alr_link *link);
 
+/* Without this call, the link sends no compressed packet and refuses each one that it receives. Call it before
+ * alr_link_hello. HELLO tells it to the other side. An older version does not say that it can read compressed
+ * packets, so it never gets one. */
+void alr_link_allow_compression(struct alr_link *link);
 /* The first packet of each side. <admit> tells the other side if this side knows it. */
 void alr_link_hello(struct alr_link *link, bool admit);
 void alr_link_ping(struct alr_link *link);

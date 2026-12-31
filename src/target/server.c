@@ -9,6 +9,7 @@
 #include "access/identity.h"
 #include "common/program.h"
 #include "link/secure.h"
+#include "platform/files.h"
 #include "platform/io.h"
 #include "platform/program_file.h"
 #include "platform/service.h"
@@ -140,6 +141,29 @@ static bool accept_controllers(uint64_t now)
     return true;
 }
 
+/* If this file exists, compression is off. */
+static bool compression_file(char path[ALR_MAX_PATH_BYTES])
+{
+    return alr_path_join(server.folder, "no_compression", path, ALR_MAX_PATH_BYTES);
+}
+
+bool alr_server_compression(void)
+{
+    char path[ALR_MAX_PATH_BYTES];
+    uint8_t content = 0;
+    size_t size = 0;
+    return compression_file(path) && alr_file_read(path, &content, sizeof content, &size) == ALR_FILE_MISSING;
+}
+
+bool alr_server_set_compression(bool on)
+{
+    char path[ALR_MAX_PATH_BYTES];
+    if (!compression_file(path)) {
+        return false;
+    }
+    return on ? alr_file_remove(path) : alr_file_write(path, (const uint8_t *)"\n", 1);
+}
+
 /* The only place that gives a Controller access. The key must be in the list, with no exception. A login
  * can only add a key to the list. */
 static void check_key(size_t place, uint64_t now)
@@ -164,6 +188,9 @@ static void check_key(size_t place, uint64_t now)
         return;
     }
     controller->known = true;
+    if (!alr_server_compression()) {
+        alr_secure_no_compression(&controller->secure);
+    }
     alr_secure_admit(&controller->secure);
     alr_controllers_connected(id);
 }

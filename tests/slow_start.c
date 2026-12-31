@@ -29,7 +29,8 @@ int ppoll(struct pollfd *files, unsigned long count, const struct timespec *limi
         void *symbol;
         wait_function function;
     } real;
-    real.symbol = dlsym((void *)-1L, "ppoll"); /* RTLD_NEXT */
+    /* The value of RTLD_NEXT. NOLINTNEXTLINE(performance-no-int-to-ptr) */
+    real.symbol = dlsym((void *)-1L, "ppoll");
     const int result = real.function(files, count, limit, mask);
     (void)nanosleep(&delay, NULL); /* A shorter delay is not a problem. */
     return result;

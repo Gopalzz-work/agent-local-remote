@@ -47,6 +47,7 @@ struct alr_secure {
     bool refused;       /* The other side does not know the key of this side. */
     bool asked;         /* A sign of life must come before <deadline>. */
     bool output_ended;
+    bool no_compression;
     uint64_t deadline;
     uint64_t last_received;
     size_t in_start;
@@ -64,8 +65,10 @@ bool alr_secure_open(struct alr_secure *secure, struct alr_io *io, const struct 
                      struct alr_stream *pool, size_t pool_size, uint64_t now);
 /* Returns true if something moved or changed. */
 bool alr_secure_step(struct alr_secure *secure, uint64_t now);
-/* This side knows the key of the other side. */
+/* This side knows the key of the other side. Compression is on, except after alr_secure_no_compression. */
 void alr_secure_admit(struct alr_secure *secure);
+/* Turns compression off in both directions. Call it before alr_secure_admit. */
+void alr_secure_no_compression(struct alr_secure *secure);
 /* This side does not know the key. It tells this to the other side and stops. */
 void alr_secure_refuse(struct alr_secure *secure, const char *reason, uint64_t now);
 /* Starts the exchange of login messages. alr_tls_is_login must be true. */

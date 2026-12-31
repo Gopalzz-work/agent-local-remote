@@ -20,6 +20,9 @@ bool alr_write_open(void);
 bool alr_ping_start(struct alr_request *request, const uint8_t *arguments, size_t size);
 bool alr_ping_step(struct alr_request *request);
 
+/* op_compression.c */
+bool alr_compression_start(struct alr_request *request, const uint8_t *arguments, size_t size);
+
 /* op_access.c */
 bool alr_introduce_start(struct alr_request *request, const uint8_t *arguments, size_t size);
 bool alr_controllers_op_start(struct alr_request *request, const uint8_t *arguments, size_t size);
