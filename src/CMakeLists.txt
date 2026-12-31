@@ -3,17 +3,17 @@ configure_file(common/version.h.in "${CMAKE_CURRENT_BINARY_DIR}/generated/common
 # The only code that can use operating system headers and conditions.
 if(WIN32)
   add_library(alr_platform STATIC
-    platform/disk.c platform/disk_windows.c platform/files_windows.c platform/io_windows.c
+    platform/disk.c platform/disk_windows.c platform/files_windows.c platform/folder_windows.c platform/io_windows.c
     platform/network.c platform/network_windows.c platform/platform_windows.c
     platform/process_windows.c platform/records_windows.c
-    platform/shell.c platform/terminal_windows.c)
-  target_link_libraries(alr_platform PRIVATE advapi32 bcrypt iphlpapi mswsock shell32 ws2_32)
+    platform/shell.c platform/walk.c platform/terminal_windows.c)
+  target_link_libraries(alr_platform PRIVATE advapi32 bcrypt iphlpapi mswsock ntdll shell32 ws2_32)
 else()
   add_library(alr_platform STATIC
-    platform/disk.c platform/disk_linux.c platform/files_linux.c platform/io_linux.c
+    platform/disk.c platform/disk_linux.c platform/files_linux.c platform/folder_linux.c platform/io_linux.c
     platform/network.c platform/network_linux.c platform/platform_linux.c
     platform/process_linux.c platform/records_linux.c
-    platform/shell.c platform/terminal_linux.c)
+    platform/shell.c platform/walk.c platform/terminal_linux.c)
   # For the user of a local connection (struct ucred), accept4 and flock.
   target_compile_definitions(alr_platform PRIVATE _GNU_SOURCE)
 endif()
