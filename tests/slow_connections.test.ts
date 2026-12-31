@@ -78,18 +78,25 @@ test("a Controller that does not read or send its data does not stop the work of
   for (let i = 0; i < 12; i++) {
     client.send(open(++stream, Operation.put, rig.address, text(join(rig.root, `copy${i}`))));
   }
-  const refused = await client.next((packet) => packet.type === Type.result);
-  expect(result(refused!)).toEqual({
-    status: 4, code: 0, text: "4 copies of this Controller run on the Target. Wait until one ends.",
-  });
+  // Requests that arrive together can start in any order. So each of the 12 copies can be one of the 4 that run.
+  const waiting = new Set(Array.from({ length: 12 }, (_, i) => 13 + i));
+  while (waiting.size > 4) {
+    const refused = (await client.next((packet) => packet.type === Type.result))!;
+    expect(result(refused)).toEqual({
+      status: 4, code: 0, text: "4 copies of this Controller run on the Target. Wait until one ends.",
+    });
+    expect(waiting.delete(refused.stream)).toBe(true);
+  }
 
   const found = await run("alr", ["find", rig.address, folder, "s*.txt"], env);
   expect(found).toEqual({ code: 0, out: "small.txt\n", err: "" });
   const pushed = await run("alr", ["push", rig.address, join(folder, "small.txt"), join(rig.root, "new.txt")], env);
   expect(pushed).toMatchObject({ code: 0, err: "" });
 
-  // The first slow copy still waits for its data.
-  client.send(packet(Type.cancel, undefined, { stream: 13 }));
-  expect(result((await client.next((one) => one.type === Type.result && one.stream === 13))!).status).toBe(5);
+  // The 4 slow copies still wait for their data.
+  for (const stream of waiting) client.send(packet(Type.cancel, undefined, { stream }));
+  for (const stream of waiting) {
+    expect(result((await client.next((one) => one.type === Type.result && one.stream === stream))!).status).toBe(5);
+  }
   client.close();
 }, 90_000);
