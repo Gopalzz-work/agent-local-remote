@@ -6,37 +6,38 @@
 #include "target/operations_list.h"
 #include "target/visit.h"
 
+/* GET changes data on the Controller. INTRODUCE finishes at its start, and its result is not important. */
 static const struct alr_operation operations[] = {
-    {ALR_OPERATION_PING, alr_ping_start, alr_ping_step, NULL},
-    {ALR_OPERATION_READ, alr_read_start, alr_read_step, alr_read_stop},
-    {ALR_OPERATION_WRITE, alr_write_start, alr_write_step, alr_write_stop},
-    {ALR_OPERATION_EDIT, alr_edit_start, alr_edit_step, alr_edit_stop},
-    {ALR_OPERATION_LIST, alr_list_start, alr_find_step, alr_find_stop},
-    {ALR_OPERATION_FIND, alr_find_start, alr_find_step, alr_find_stop},
-    {ALR_OPERATION_SEARCH, alr_search_start, alr_search_step, alr_search_stop},
-    {ALR_OPERATION_MOVE, alr_move_start, NULL, NULL}, /* It finishes at the start. */
-    {ALR_OPERATION_DELETE, alr_delete_start, alr_delete_step, alr_delete_stop},
-    {ALR_OPERATION_PUT, alr_put_start, alr_put_step, alr_copy_stop},
-    {ALR_OPERATION_GET, alr_get_start, alr_get_step, alr_copy_stop},
-    {ALR_OPERATION_COMPRESSION, alr_compression_start, NULL, NULL}, /* It finishes at the start. */
-    {ALR_OPERATION_RUN, alr_run_start, alr_run_step, alr_run_stop},
-    {ALR_OPERATION_JOB_START, alr_job_start_start, alr_job_start_step, alr_job_op_stop},
-    {ALR_OPERATION_JOB_LIST, alr_job_list_start, alr_job_list_step, alr_job_op_stop},
-    {ALR_OPERATION_JOB_READ, alr_job_read_start, alr_job_read_step, alr_job_op_stop},
-    {ALR_OPERATION_JOB_WAIT, alr_job_wait_start, alr_job_wait_step, alr_job_op_stop},
-    {ALR_OPERATION_JOB_SEND, alr_job_send_start, alr_job_send_step, alr_job_op_stop},
-    {ALR_OPERATION_JOB_STOP, alr_job_stop_start, alr_job_wait_step, alr_job_op_stop},
-    {ALR_OPERATION_INTRODUCE, alr_introduce_start, NULL, NULL},
-    {ALR_OPERATION_CONTROLLERS, alr_controllers_op_start, alr_controllers_op_step, NULL},
-    {ALR_OPERATION_REMOVE_CONTROLLER, alr_remove_controller_start, NULL, NULL},
-    {ALR_OPERATION_SET_PASSWORD, alr_set_password_start, NULL, NULL},
-    {ALR_OPERATION_LEAVE, alr_leave_start, NULL, NULL},
-    {ALR_OPERATION_SYSTEM_INFO, alr_system_start, alr_system_step, alr_system_stop},
-    {ALR_OPERATION_PROCESSES, alr_system_start, alr_system_step, alr_system_stop},
-    {ALR_OPERATION_STOP_PROCESS, alr_system_start, alr_system_step, alr_system_stop},
-    {ALR_OPERATION_SERVICES, alr_system_start, alr_system_step, alr_system_stop},
-    {ALR_OPERATION_SERVICE, alr_system_start, alr_system_step, alr_system_stop},
-    {ALR_OPERATION_UPDATE, alr_update_start, alr_update_step, alr_update_stop},
+    {ALR_OPERATION_PING, false, alr_ping_start, alr_ping_step, NULL},
+    {ALR_OPERATION_READ, false, alr_read_start, alr_read_step, alr_read_stop},
+    {ALR_OPERATION_WRITE, true, alr_write_start, alr_write_step, alr_write_stop},
+    {ALR_OPERATION_EDIT, true, alr_edit_start, alr_edit_step, alr_edit_stop},
+    {ALR_OPERATION_LIST, false, alr_list_start, alr_find_step, alr_find_stop},
+    {ALR_OPERATION_FIND, false, alr_find_start, alr_find_step, alr_find_stop},
+    {ALR_OPERATION_SEARCH, false, alr_search_start, alr_search_step, alr_search_stop},
+    {ALR_OPERATION_MOVE, true, alr_move_start, NULL, NULL}, /* It finishes at the start. */
+    {ALR_OPERATION_DELETE, true, alr_delete_start, alr_delete_step, alr_delete_stop},
+    {ALR_OPERATION_PUT, true, alr_put_start, alr_put_step, alr_copy_stop},
+    {ALR_OPERATION_GET, true, alr_get_start, alr_get_step, alr_copy_stop},
+    {ALR_OPERATION_COMPRESSION, true, alr_compression_start, NULL, NULL}, /* It finishes at the start. */
+    {ALR_OPERATION_RUN, true, alr_run_start, alr_run_step, alr_run_stop},
+    {ALR_OPERATION_JOB_START, true, alr_job_start_start, alr_job_start_step, alr_job_op_stop},
+    {ALR_OPERATION_JOB_LIST, false, alr_job_list_start, alr_job_list_step, alr_job_op_stop},
+    {ALR_OPERATION_JOB_READ, false, alr_job_read_start, alr_job_read_step, alr_job_op_stop},
+    {ALR_OPERATION_JOB_WAIT, false, alr_job_wait_start, alr_job_wait_step, alr_job_op_stop},
+    {ALR_OPERATION_JOB_SEND, true, alr_job_send_start, alr_job_send_step, alr_job_op_stop},
+    {ALR_OPERATION_JOB_STOP, true, alr_job_stop_start, alr_job_wait_step, alr_job_op_stop},
+    {ALR_OPERATION_INTRODUCE, false, alr_introduce_start, NULL, NULL},
+    {ALR_OPERATION_CONTROLLERS, false, alr_controllers_op_start, alr_controllers_op_step, NULL},
+    {ALR_OPERATION_REMOVE_CONTROLLER, true, alr_remove_controller_start, NULL, NULL},
+    {ALR_OPERATION_SET_PASSWORD, true, alr_set_password_start, NULL, NULL},
+    {ALR_OPERATION_LEAVE, true, alr_leave_start, NULL, NULL},
+    {ALR_OPERATION_SYSTEM_INFO, false, alr_system_start, alr_system_step, alr_system_stop},
+    {ALR_OPERATION_PROCESSES, false, alr_system_start, alr_system_step, alr_system_stop},
+    {ALR_OPERATION_STOP_PROCESS, true, alr_system_start, alr_system_step, alr_system_stop},
+    {ALR_OPERATION_SERVICES, false, alr_system_start, alr_system_step, alr_system_stop},
+    {ALR_OPERATION_SERVICE, true, alr_system_start, alr_system_step, alr_system_stop},
+    {ALR_OPERATION_UPDATE, false, alr_update_start, alr_update_step, alr_update_stop},
 };
 
 bool alr_operations_open(void)

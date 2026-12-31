@@ -11,6 +11,10 @@ static struct alr_request requests[ALR_MAX_REQUESTS];
 /* The request that gets the first turn. It changes, so that no request is always the last one. */
 static size_t first;
 static bool refuses;
+static bool holds;
+
+static const char not_started[] =
+    "The Target Tool starts a new version now. The operation did not start. Try it again.";
 
 /* False if the Target Tool does not start new requests of this Controller. The result is then ready. */
 static bool permitted(struct alr_request *request)
@@ -18,8 +22,7 @@ static bool permitted(struct alr_request *request)
     char text[ALR_MAX_RESULT_TEXT_BYTES];
     const char *version = request->stream->link->version;
     if (refuses) {
-        alr_request_finish(request, ALR_STATUS_RESTARTS, 0,
-                           "The Target Tool starts a new version now. The operation did not start. Try it again.");
+        alr_request_finish(request, ALR_STATUS_RESTARTS, 0, not_started);
         return false;
     }
     if (alr_release_newer(alr_release_oldest_controller(), version)) {
@@ -39,7 +42,9 @@ static void start(struct alr_request *request, struct alr_stream *stream)
     struct alr_chunk content;
     request->stream = stream;
     request->operation = NULL;
+    request->changes = false;
     request->finished = false;
+    request->held = false;
     if (!alr_stream_peek(stream, &content) || content.size < sizeof(uint16_t)) {
         alr_request_finish(request, ALR_STATUS_BAD_REQUEST, 0, "The request is empty.");
         return;
@@ -49,12 +54,17 @@ static void start(struct alr_request *request, struct alr_stream *stream)
         return;
     }
     const struct alr_operation *operation = alr_operation_find(alr_get_u16(content.data));
+    if (operation != NULL && operation->changes && holds) {
+        request->held = true; /* The content stays in the stream. */
+        return;
+    }
     if (operation == NULL) {
         alr_request_finish(request, ALR_STATUS_UNKNOWN_OPERATION, 0,
                            "The Target Tool does not know this operation. It is possibly too old.");
     } else {
         /* One start function can serve more than one operation. */
         request->operation = operation;
+        request->changes = operation->changes;
         if (!operation->start(request, content.data + sizeof(uint16_t), content.size - sizeof(uint16_t))) {
             request->operation = NULL;
             if (!request->finished) {
@@ -97,6 +107,13 @@ static bool step(struct alr_request *request)
     if (!request->finished && alr_stream_canceled(request->stream)) {
         alr_request_finish(request, ALR_STATUS_CANCELED, 0, "The request was canceled.");
     }
+    if (!request->finished && request->held) {
+        if (holds) {
+            return false;
+        }
+        start(request, request->stream);
+        return true;
+    }
     if (!request->finished) {
         assert(request->operation != NULL);
         return request->operation->step(request);
@@ -132,19 +149,33 @@ void alr_requests_drop_others(const struct alr_link *link, const struct alr_stre
     }
 }
 
-bool alr_requests_only(const struct alr_request *request)
+bool alr_requests_busy(void)
 {
     for (size_t i = 0; i < ALR_MAX_REQUESTS; i++) {
-        if (requests[i].stream != NULL && &requests[i] != request) {
-            return false;
+        if (requests[i].stream != NULL && requests[i].changes) {
+            return true;
         }
     }
-    return true;
+    return false;
+}
+
+void alr_requests_hold(bool hold)
+{
+    holds = hold;
 }
 
 void alr_requests_refuse(void)
 {
+    assert(!alr_requests_busy());
     refuses = true;
+    for (size_t i = 0; i < ALR_MAX_REQUESTS; i++) {
+        if (requests[i].stream != NULL && !requests[i].finished) {
+            alr_request_finish(&requests[i], ALR_STATUS_RESTARTS, 0,
+                               requests[i].held ? not_started
+                                                : "The Target Tool starts a new version now. The operation stopped before "
+                                                  "its end and changed nothing. Try it again.");
+        }
+    }
 }
 
 void alr_requests_drop(const struct alr_link *link)

@@ -8,8 +8,8 @@
  *   Target    channel SYSTEM: the folder of its system in the Setup Kit, for example "linux-x64"
  *   Broker    channel 0: for the program and then for the setup script of this system: its size (8) and its
  *             SHA-256 hash (32). Then the program, the script, and END
- *   Target    channel WAITS, 1 byte: the new version is correct, but another request still runs. So the Broker can
- *             send its other requests, and the old version does them
+ *   Target    channel WAITS, 1 byte: the new version is correct, but a command or a change of data did not end in
+ *             ALR_UPDATE_HOLD_MS. So the Broker can send its other requests, and the old version does them
  *   RESULT    OK: the Target Tool starts the new program now, and all its connections end
  *             another status: the old version continues, and the text has the reason */
 

@@ -143,6 +143,12 @@
 #define ALR_UPDATE_START_MS 20000U
 /* From the last result of the old version until it ends. In this time, new requests get a clear error. */
 #define ALR_UPDATE_DRAIN_MS 500U
+/* A new version is ready, but commands or changes of data still run. New ones wait for ALR_UPDATE_HOLD_MS, so that
+ * short commands that overlap cannot delay the update without end. If a longer command runs, new ones start again for
+ * ALR_UPDATE_PAUSE_MS. After ALR_UPDATE_WAIT_SECONDS the update ends, and the next connection tries it again. */
+#define ALR_UPDATE_HOLD_MS 10000U
+#define ALR_UPDATE_PAUSE_MS 60000U
+#define ALR_UPDATE_WAIT_SECONDS 600U
 /* The Broker tries to connect again in this time. It includes a new version that does not start, and the return
  * to the old one. */
 #define ALR_UPDATE_RESTART_MS 60000U

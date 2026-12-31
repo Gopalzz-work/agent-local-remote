@@ -11,6 +11,7 @@ const UPDATE = 70;
 
 let rig: Rig;
 let gates: Gate[] = [];
+let others: (() => Promise<unknown>)[] = [];
 
 beforeEach(async () => {
   rig = await Rig.start();
@@ -23,6 +24,7 @@ beforeEach(async () => {
 
 afterEach(async () => {
   gates.splice(0).forEach((gate) => gate.close());
+  for (const stop of others.splice(0)) await stop();
   await rig.stop();
 }, 60_000);
 
@@ -34,6 +36,7 @@ async function secondController(cli: string) {
   const key = await run("alr-broker", ["key"], env);
   copyFileSync(join(rig.controller, "trusted_targets"), join(env.ALR_STATE_DIR, "trusted_targets"));
   appendFileSync(join(rig.target, "trusted_controllers"), key.out);
+  others.push(() => run(cli, ["stop"], env));
   return (...args: string[]) => run(cli, args, env);
 }
 
@@ -189,6 +192,78 @@ test("the update waits for a command of another Controller, and a Job continues"
   expect(await second("job", "wait", rig.address, job)).toMatchObject({ code: 0 });
   expect((await second("job", "read", rig.address, job)).out).toContain("released");
   expect((await second("stop")).code).toBe(0);
+}, 120_000);
+
+const RESTARTS = "The Target Tool starts a new version now.";
+
+test("clients that wait for a Job do not block the update, and they get a clear error", async () => {
+  const file = join(rig.root, "end job");
+  const second = await secondController(controller("next"));
+  const job = (await rig.alr("job", "start", rig.address, ...waiter(file))).out.trim();
+  const clients = [["job", "wait", rig.address, job], ["job", "read", rig.address, job, "--follow"]].map((args) => rig.alr(...args));
+  await Bun.sleep(1000);
+  expect((await second("ping", rig.address)).code).toBe(0);
+  expect(await installed()).toBe(NEXT);
+  for (const client of clients) {
+    expect(await client).toEqual({ code: 255, out: "", err: `error: ${RESTARTS} The operation stopped before its end and changed nothing. Try it again.\n` });
+  }
+  writeFileSync(file, "");
+  expect(await second("job", "wait", rig.address, job)).toMatchObject({ code: 0 });
+  expect((await second("job", "read", rig.address, job)).out).toContain("released");
+  expect((await second("stop")).code).toBe(0);
+}, 120_000);
+
+test("commands that always overlap do not block the update, and none of them is lost", async () => {
+  const second = await secondController(controller("next"));
+  const commands: ReturnType<Rig["alr"]>[] = [];
+  let updated = false;
+  const feed = (async () => {
+    for (let i = 0; i < 60 && !updated; i++) {
+      commands.push(rig.alr("run", rig.address, "--exec", process.execPath, "-e", "await Bun.sleep(2000); console.log('done')"));
+      await Bun.sleep(500);
+    }
+  })();
+  await Bun.sleep(1500);
+  const ping = await second("ping", rig.address);
+  const version = await installed();
+  updated = true;
+  await feed;
+  expect(ping.code).toBe(0);
+  expect(version).toBe(NEXT);
+  const results = await Promise.all(commands);
+  for (const { code, out, err } of results) {
+    // The command ran completely, or it did not start.
+    if (code === 0) expect(out).toBe("done\n");
+    else expect({ code, out, err }).toEqual({ code: 255, out: "", err: `error: ${RESTARTS} The operation did not start. Try it again.\n` });
+  }
+  expect(results.some(({ code }) => code === 0)).toBeTrue();
+  expect((await second("stop")).code).toBe(0);
+}, 120_000);
+
+test("a long command holds the update and new commands back only for a limited time", async () => {
+  const file = join(rig.root, "end");
+  await rig.stopTarget();
+  rig.targetEnv = { ALR_UPDATE_WAIT_SECONDS: "13" };
+  await rig.startTarget();
+  const second = await secondController(controller("next"));
+  const long = rig.alr("run", rig.address, ...waiter(file));
+  await until(async () => (await rig.alr("--full", "ps", rig.address)).out.includes("existsSync"));
+  const first = second("run", rig.address, "echo new");
+  await Bun.sleep(2000);
+  const start = Date.now();
+  expect(await rig.alr("run", rig.address, "echo old")).toMatchObject({ code: 0, out: expect.stringMatching(/^old/), err: "" });
+  expect(Date.now() - start).toBeGreaterThan(3000);
+  expect(Date.now() - start).toBeLessThan(15_000);
+  expect(await first).toMatchObject({ code: 0, out: expect.stringMatching(/^new/), err: "" });
+  // After the end of the wait, the old version continues with no hold.
+  await Bun.sleep(5000);
+  expect(files()).toEqual([exe("alr-target")]);
+  writeFileSync(file, "");
+  expect(await long).toMatchObject({ code: 0, out: "released\n" });
+  expect(await installed()).toBe(OLD);
+  expect((await second("stop")).code).toBe(0);
+  const log = join(rig.root, "second", "broker-error.log");
+  expect(readFileSync(log, "utf8")).toBe("update: Other commands did not end in time, so the old version continues. The next connection tries the update again.\n");
 }, 120_000);
 
 for (const mode of ["ends", "hang"]) {

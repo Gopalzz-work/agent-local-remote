@@ -4,6 +4,7 @@
 
 #include "access/file_hash.h"
 #include "common/bytes.h"
+#include "common/program.h"
 #include "common/release.h"
 #include "common/update.h"
 #include "platform/platform.h"
@@ -16,12 +17,14 @@
 
 /* Receives a new version of the Target Tool. The packets are in common/update.h. */
 
+enum { NUMBER_BYTES = 16, MS_IN_SECOND = 1000 };
+
 enum phase {
     PHASE_RECEIVE,
     PHASE_CHECK,
     /* The new file prints its version. So a damaged file, or one for another system, never gets into use. */
     PHASE_TRY,
-    /* Everything is ready. Other requests still run. */
+    /* Everything is ready. Commands or changes of data still run. */
     PHASE_WAIT
 };
 
@@ -31,10 +34,12 @@ static struct {
     bool system_sent;
     bool waits_sent;
     bool complete;
+    bool holds; /* PHASE_WAIT: new commands and changes wait. */
     size_t head_used;
     size_t file; /* enum alr_new_file: the one that comes in now. */
     uint64_t left;
     uint64_t deadline;
+    uint64_t next_change; /* PHASE_WAIT: the hold starts or ends. */
     struct alr_successor trial;
     char version[ALR_MAX_VERSION_BYTES];
     uint8_t head[ALR_UPDATE_HEAD_BYTES];
@@ -74,6 +79,7 @@ bool alr_update_start(struct alr_request *request, const uint8_t *arguments, siz
     update.system_sent = false;
     update.waits_sent = false;
     update.complete = false;
+    update.holds = false;
     update.head_used = 0;
     update.file = 0;
     update.left = 0;
@@ -184,6 +190,25 @@ static bool check(struct alr_request *request)
     return true;
 }
 
+/* A test can set a shorter time. */
+static uint32_t wait_seconds(void)
+{
+    char text[NUMBER_BYTES];
+    uint32_t seconds = 0;
+    return alr_platform_environment("ALR_UPDATE_WAIT_SECONDS", text, sizeof text) &&
+                   alr_parse_number(text, 1, ALR_UPDATE_WAIT_SECONDS, &seconds)
+               ? seconds
+               : ALR_UPDATE_WAIT_SECONDS;
+}
+
+/* Starts the hold, or ends it. */
+static void change_hold(void)
+{
+    update.holds = !update.holds;
+    update.next_change = alr_platform_now_ms() + (update.holds ? ALR_UPDATE_HOLD_MS : ALR_UPDATE_PAUSE_MS);
+    alr_requests_hold(update.holds);
+}
+
 static bool try_program(struct alr_request *request)
 {
     char expected[ALR_SUCCESSOR_LINE_BYTES];
@@ -197,19 +222,31 @@ static bool try_program(struct alr_request *request)
         return fail(request, "The new program does not start on this Target, or it has another version.");
     }
     update.phase = PHASE_WAIT;
+    update.deadline = alr_platform_now_ms() + ((uint64_t)wait_seconds() * MS_IN_SECOND);
+    change_hold();
     return true;
 }
 
 static bool wait_for_others(struct alr_request *request)
 {
     static const uint8_t mark = 1;
-    if (alr_requests_only(request)) {
+    const uint64_t now = alr_platform_now_ms();
+    if (!alr_requests_busy()) {
         update.complete = true;
         alr_request_finish(request, ALR_STATUS_OK, 0, "");
         alr_server_update();
         return true;
     }
-    if (!update.waits_sent) {
+    if (now >= update.deadline) {
+        return fail(request, "Other commands did not end in time, so the old version continues. The next connection tries "
+                             "the update again.");
+    }
+    if (now >= update.next_change) {
+        change_hold();
+        return true;
+    }
+    /* In the hold, the Broker of the new version also keeps its requests back. So they need no second try. */
+    if (!update.holds && !update.waits_sent) {
         update.waits_sent = alr_stream_send(request->stream, ALR_UPDATE_WAITS, &mark, sizeof mark) > 0;
         return update.waits_sent;
     }
@@ -244,5 +281,6 @@ void alr_update_stop(struct alr_request *request)
     if (!update.complete) {
         alr_program_file_discard();
     }
+    alr_requests_hold(false);
     update.owner = NULL;
 }

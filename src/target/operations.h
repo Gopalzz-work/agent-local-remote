@@ -23,11 +23,16 @@ struct alr_request {
     const struct alr_operation *operation;
     struct alr_stream *stream;
     bool finished;
+    bool changes; /* See struct alr_operation. It stays until the result is sent. */
+    bool held; /* It starts after the hold. See alr_requests_hold. */
     struct alr_result result;
 };
 
 struct alr_operation {
     uint16_t id;
+    /* It runs a command, or it changes data. An update waits for its end. An update stops each other operation, and the
+     * Controller can try that one again. */
+    bool changes;
     /* Starts the work. <arguments> is valid only during this call. It comes from outside, so check it.
      * False means that the arguments are wrong. Then <stop> is not called. */
     bool (*start)(struct alr_request *request, const uint8_t *arguments, size_t size);

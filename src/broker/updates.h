@@ -3,7 +3,7 @@
 
 /* Gives an older Target Tool the program of this version. The programs for all systems are in the folder "kit"
  * beside this program. The requests to the Target wait until the new version answers. They do not wait if
- * another request on the Target must end first, and after a problem: then the old version does them. */
+ * a long command on the Target must end first, and after a problem: then the old version does them. */
 
 #include <stdbool.h>
 #include <stddef.h>
