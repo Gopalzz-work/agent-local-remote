@@ -69,6 +69,7 @@ struct alr_target *alr_target_join(const struct alr_address *address, uint64_t n
     target->users = 1;
     target->unknown = false;
     target->introduced = false;
+    target->ended = false;
     return target;
 }
 
@@ -134,7 +135,11 @@ bool alr_targets_step(uint64_t now)
             moved = true;
         }
         if (target->secure.phase == ALR_SECURE_CLOSED && target->secure.io != NULL) {
-            alr_secure_close(&target->secure);
+            /* The last result and the end can come together. So the requests get one more turn. */
+            if (target->ended) {
+                alr_secure_close(&target->secure);
+            }
+            target->ended = true;
             moved = true;
         }
         if (target->secure.phase == ALR_SECURE_CLOSED && target->users == 0) {

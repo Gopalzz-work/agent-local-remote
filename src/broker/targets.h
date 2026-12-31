@@ -15,6 +15,7 @@ struct alr_target {
     uint32_t users;
     struct alr_address address;
     bool used;
+    bool ended; /* The connection is over. The requests can still take a result that came just before. */
     bool introduced; /* The Target got the name of this PC. */
     bool unknown; /* The Controller does not know its key. */
 };

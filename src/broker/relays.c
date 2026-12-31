@@ -196,6 +196,9 @@ static bool step(struct relay *relay)
         return true;
     }
     if (relay->target->secure.phase == ALR_SECURE_CLOSED) {
+        if (relay->remote != NULL && relay->target->secure.io != NULL && alr_stream_result(relay->remote) != NULL) {
+            return transfer(relay);
+        }
         finish_lost(relay);
         return true;
     }
