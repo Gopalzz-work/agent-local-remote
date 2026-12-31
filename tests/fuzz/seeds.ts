@@ -48,6 +48,9 @@ save("login", "ask", 0, `p=tls-exporter,,n=alr,r=${nonce}`);
 save("login", "answer", 1, `c=${"A".repeat(64)},r=${nonce}${nonce},p=${"A".repeat(43)}=`);
 save("login", "challenge", 3, `${nonce},s=c3Nzc3Nzc3Nzc3Nzc3Nzcw==,i=600000`);
 save("login", "signature", 4, `v=${"A".repeat(43)}=`);
+save("login", "answer-changed", 6, 150, "x");
+save("login", "answer-correct", 6);
+save("login", "signature-changed", 7, 9, "x");
 save("login", "base64", 5, "c3Nzc3Nzc3Nzc3Nzc3Nzcw==");
 
 // tls: the options, then commands.

@@ -8,7 +8,18 @@
 #include "secrets.h"
 #include "world.h"
 
-enum message { ASK, ANSWER, CHALLENGE, CHALLENGE_WITH_NONCE, SIGNATURE, BASE64, MESSAGES };
+/* CHANGED: the correct text with changes, as pairs of position and value. */
+enum message {
+    ASK,
+    ANSWER,
+    CHALLENGE,
+    CHALLENGE_WITH_NONCE,
+    SIGNATURE,
+    BASE64,
+    ANSWER_CHANGED,
+    SIGNATURE_CHANGED,
+    MESSAGES
+};
 
 int LLVMFuzzerInitialize(const int *argc, char ***argv);
 int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size);
@@ -33,6 +44,16 @@ int LLVMFuzzerInitialize(const int *argc, char ***argv)
     return 0;
 }
 
+static void change(struct alr_login_text *text, const uint8_t *changes, size_t size)
+{
+    const size_t length = strlen(text->data);
+    for (size_t i = 0; i + 1 < size; i += 2) {
+        if (changes[i + 1] != 0) {
+            text->data[changes[i] % length] = (char)changes[i + 1];
+        }
+    }
+}
+
 static void base64(const char *text)
 {
     uint8_t bytes[ALR_MAX_SALT_BYTES];
@@ -45,7 +66,7 @@ static void base64(const char *text)
 }
 
 /* The Target reads messages of a hostile Controller. */
-static void read_answer(const struct alr_login_text *in)
+static void read_answer(const struct alr_login_text *text, bool changes)
 {
     static struct alr_login target;
     static struct alr_login controller;
@@ -57,10 +78,14 @@ static void read_answer(const struct alr_login_text *in)
                      alr_login_challenge(&target, binding, &verifier, &first, &challenge) &&
                      alr_login_answer(&controller, FUZZ_PASSWORD, &challenge, &correct),
                  "A correct login does not work.");
-    const bool same = strcmp(in->data, correct.data) == 0;
-    const enum alr_login_check result = alr_login_accept(&target, in, &out);
+    struct alr_login_text in = changes ? correct : *text;
+    if (changes) {
+        change(&in, (const uint8_t *)text->data, strlen(text->data));
+    }
+    const bool same = strcmp(in.data, correct.data) == 0;
+    const enum alr_login_check result = alr_login_accept(&target, &in, &out);
     fuzz_require((result == ALR_LOGIN_CORRECT) == same, "The result of the password check is wrong.");
-    fuzz_require(result == ALR_LOGIN_BAD_MESSAGE || alr_login_answer_complete(&target, in), "An answer was not counted.");
+    fuzz_require(result == ALR_LOGIN_BAD_MESSAGE || alr_login_answer_complete(&target, &in), "An answer was not counted.");
 }
 
 /* The Controller reads messages of a hostile Target. */
@@ -83,7 +108,7 @@ static void read_challenge(const struct alr_login_text *in, bool with_nonce)
     }
 }
 
-static void read_signature(const struct alr_login_text *in)
+static void read_signature(const struct alr_login_text *changed, bool changes)
 {
     static struct alr_login target;
     static struct alr_login controller;
@@ -94,7 +119,11 @@ static void read_signature(const struct alr_login_text *in)
                      alr_login_answer(&controller, FUZZ_PASSWORD, &next, &text) &&
                      alr_login_accept(&target, &text, &next) == ALR_LOGIN_CORRECT,
                  "A correct login does not work.");
-    fuzz_require(alr_login_confirm(&controller, in) == (strcmp(in->data, next.data) == 0), "The signature check is wrong.");
+    struct alr_login_text in = changes ? next : *changed;
+    if (changes) {
+        change(&in, (const uint8_t *)changed->data, strlen(changed->data));
+    }
+    fuzz_require(alr_login_confirm(&controller, &in) == (strcmp(in.data, next.data) == 0), "The signature check is wrong.");
 }
 
 int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size)
@@ -116,14 +145,16 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size)
         (void)alr_login_challenge(&login, binding, &verifier, &in, &out); /* Each result is correct. */
         break;
     case ANSWER:
-        read_answer(&in);
+    case ANSWER_CHANGED:
+        read_answer(&in, data[0] % MESSAGES == ANSWER_CHANGED);
         break;
     case CHALLENGE:
     case CHALLENGE_WITH_NONCE:
         read_challenge(&in, data[0] % MESSAGES == CHALLENGE_WITH_NONCE);
         break;
     case SIGNATURE:
-        read_signature(&in);
+    case SIGNATURE_CHANGED:
+        read_signature(&in, data[0] % MESSAGES == SIGNATURE_CHANGED);
         break;
     default:
         base64(in.data);
