@@ -22,7 +22,7 @@ const char *alr_disk_text(enum alr_disk_status status)
     case ALR_DISK_RIGHTS:
         return "The new file cannot get the owner and the permissions of the old one. The old file did not change.";
     case ALR_DISK_CHANGED:
-        return "The file changed during the operation.";
+        return "The file changed after it was read. Read it again.";
     case ALR_DISK_FAILED:
     default:
         return "The system reported an error for the file.";

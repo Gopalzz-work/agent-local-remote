@@ -14,8 +14,8 @@ export async function run(
   name: string, args: string[], env: Record<string, string> = {}, input?: string | Uint8Array,
 ): Promise<Result> {
   const child = Bun.spawn([program(name), ...args], {
-    env: { ...process.env, ...env }, stdin: input === undefined ? "ignore" : Buffer.from(input), stdout: "pipe",
-    stderr: "pipe", timeout: 60_000,
+    env: { ...process.env, ...env }, stdin: input === undefined ? "ignore" : new Blob([input as BlobPart]),
+    stdout: "pipe", stderr: "pipe", timeout: 60_000,
   });
   const [out, err, code] = await Promise.all([
     new Response(child.stdout).text(), new Response(child.stderr).text(), child.exited,
@@ -80,7 +80,7 @@ export class Rig {
     return run("alr", args, this.env);
   }
 
-  /** Runs alr with a standard input. */
+  /** alr with a standard input. */
   alrInput(input: string | Uint8Array, ...args: string[]) {
     return run("alr", args, this.env, input);
   }

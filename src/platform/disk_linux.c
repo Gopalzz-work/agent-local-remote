@@ -254,9 +254,13 @@ enum alr_disk_status alr_disk_replace_start(const char *path, struct alr_disk_re
     }
     if (status == ALR_DISK_OK) {
         replace->exists = true;
+        replace->mode = (uint32_t)(old.st_mode & (mode_t)MODE_BITS);
         status = create_temporary(replace, PRIVATE_MODE);
     }
-    return status == ALR_DISK_OK ? copy_rights(replace->path, &old, replace->descriptor) : status;
+    if (status != ALR_DISK_OK || replace->descriptor < 0) {
+        return status;
+    }
+    return copy_rights(replace->path, &old, replace->descriptor);
 }
 
 void alr_disk_replace_expect(struct alr_disk_replace *replace, const struct alr_disk_stamp *stamp)
@@ -294,8 +298,10 @@ static bool is_expected(const struct alr_disk_replace *replace)
 enum alr_disk_status alr_disk_replace_commit(struct alr_disk_replace *replace)
 {
     if (replace->open) {
-        /* Without fsync, a power failure can leave an empty file at the path. */
-        const bool saved = fsync(replace->descriptor) == 0;
+        /* A write removes the set-user-ID bit, so the mode is set again. Without fsync, a power failure can
+         * leave an empty file at the path. */
+        const bool saved = (!replace->exists || fchmod(replace->descriptor, (mode_t)replace->mode) == 0) &&
+                           fsync(replace->descriptor) == 0;
         const int error = errno;
         const bool closed = close(replace->descriptor) == 0;
         replace->open = false;

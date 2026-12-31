@@ -49,7 +49,7 @@ static int write_file(const char *target, const char *path)
     struct alr_stream *stream =
         alr_client_request(ALR_OPERATION_WRITE, target, (const uint8_t *)path, strlen(path));
     if (stream == NULL) {
-        return EXIT_FAILURE;
+        return ALR_EXIT_ERROR;
     }
     const struct alr_result *result = alr_stream_result(stream);
     while (result == NULL) {
@@ -66,7 +66,7 @@ static int write_file(const char *target, const char *path)
         return alr_client_report(result);
     }
     const int printed = printf("wrote %" PRIu64 " bytes, version %s\n", content.bytes, result->text);
-    return printed > 0 && fflush(stdout) == 0 ? EXIT_SUCCESS : EXIT_FAILURE;
+    return printed > 0 && fflush(stdout) == 0 ? EXIT_SUCCESS : ALR_EXIT_ERROR;
 }
 
 int alr_command_write(const struct alr_arguments *arguments)
@@ -74,7 +74,7 @@ int alr_command_write(const struct alr_arguments *arguments)
     if (arguments->count != 2 || arguments->values[0][0] == '\0') {
         return ALR_EXIT_USAGE;
     }
-    const int code = alr_client_open() ? write_file(arguments->values[0], arguments->values[1]) : EXIT_FAILURE;
+    const int code = alr_client_open() ? write_file(arguments->values[0], arguments->values[1]) : ALR_EXIT_ERROR;
     alr_client_close();
     return code;
 }

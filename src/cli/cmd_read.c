@@ -60,7 +60,7 @@ static int read_file(const char *target, const char *path, const struct range *r
     alr_copy(arguments + RANGE_BYTES, path, length);
     struct alr_stream *stream = alr_client_request(ALR_OPERATION_READ, target, arguments, RANGE_BYTES + length);
     if (stream == NULL) {
-        return EXIT_FAILURE;
+        return ALR_EXIT_ERROR;
     }
     bool written = true;
     const struct alr_result *result = alr_stream_result(stream);
@@ -94,7 +94,7 @@ int alr_command_read(const struct alr_arguments *arguments)
     if ((arguments->count != 2 && !with_range) || arguments->values[0][0] == '\0') {
         return ALR_EXIT_USAGE;
     }
-    const int code = alr_client_open() ? read_file(arguments->values[0], arguments->values[1], &range) : EXIT_FAILURE;
+    const int code = alr_client_open() ? read_file(arguments->values[0], arguments->values[1], &range) : ALR_EXIT_ERROR;
     alr_client_close();
     return code;
 }

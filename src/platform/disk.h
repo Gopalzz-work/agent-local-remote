@@ -64,6 +64,7 @@ void alr_disk_close(struct alr_disk_file *file);
 struct alr_disk_replace {
     void *handle;
     int descriptor;
+    uint32_t mode; /* Linux: the permissions of the old file. */
     bool open;
     bool exists;   /* There is an old file. */
     bool expected; /* <stamp> is valid. */

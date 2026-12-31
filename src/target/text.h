@@ -13,6 +13,12 @@ enum alr_encoding { ALR_ENCODING_BYTES, ALR_ENCODING_UTF16_LE, ALR_ENCODING_UTF1
 /* <mark> is the size of the byte order mark. */
 enum alr_encoding alr_text_encoding(const uint8_t *data, size_t size, size_t *mark);
 
+/* One unit of a UTF-16 text. */
+uint32_t alr_text_unit(enum alr_encoding encoding, const uint8_t *data);
+
+/* Reads one character. Returns its size, or 0 if it is not correct UTF-8. */
+size_t alr_utf8_read(const uint8_t *data, size_t size, uint32_t *code);
+
 /* Changes the parts of a file to UTF-8, from the start to the end. It starts with zeros. */
 struct alr_decoder {
     bool started;

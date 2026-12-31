@@ -308,7 +308,7 @@ enum alr_disk_status alr_disk_replace_start(const char *path, struct alr_disk_re
     } else if (!real_path(old, wide, replace->path)) {
         status = ALR_DISK_BAD_PATH;
     } else {
-        status = create_temporary(replace, data.dwFileAttributes & KEPT_ATTRIBUTES);
+        status = create_temporary(replace, data.dwFileAttributes & (DWORD)KEPT_ATTRIBUTES);
     }
     if (status == ALR_DISK_OK) {
         status = copy_rights(old, replace->handle);

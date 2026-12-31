@@ -15,18 +15,18 @@
 enum { RANGE_BYTES = 8 };
 
 struct reading {
-    struct alr_disk_file file;
     struct alr_version version;
+    uint64_t line;  /* The line of the next character. The first one is 1. */
+    uint64_t bytes; /* From the file. */
+    size_t start;   /* The part of <text> that must go out. */
+    size_t end;
     struct alr_decoder decoder;
+    struct alr_disk_file file;
     uint32_t first;
     uint32_t last;
-    uint64_t line;     /* The line of the next character. The first one is 1. */
-    uint64_t bytes;    /* From the file. */
     bool line_is_open; /* The last line has no line end. */
     bool large;
     bool finished;
-    size_t start; /* The part of <text> that must go out. */
-    size_t end;
     uint8_t text[ALR_DECODED_BYTES(ALR_BLOCK_BYTES)];
 };
 

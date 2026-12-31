@@ -22,11 +22,39 @@ enum alr_encoding alr_text_encoding(const uint8_t *data, size_t size, size_t *ma
     return ALR_ENCODING_BYTES;
 }
 
-static uint32_t unit_at(enum alr_encoding encoding, const uint8_t *data)
+uint32_t alr_text_unit(enum alr_encoding encoding, const uint8_t *data)
 {
     const uint32_t first = alr_get_byte(data, 0);
     const uint32_t second = alr_get_byte(data, 1);
     return encoding == ALR_ENCODING_UTF16_LE ? (second << 8U) | first : (first << 8U) | second;
+}
+
+size_t alr_utf8_read(const uint8_t *data, size_t size, uint32_t *code)
+{
+    static const uint32_t smallest[] = {0, 0, 0x80U, 0x800U, PAIR_FIRST};
+    const uint32_t first = data[0];
+    if (first < 0x80U) {
+        *code = first;
+        return 1;
+    }
+    if (first < 0xC2U || first > 0xF4U) {
+        return 0;
+    }
+    const size_t length = first < 0xE0U ? 2 : (first < 0xF0U ? 3 : 4);
+    if (length > size) {
+        return 0;
+    }
+    uint32_t value = first & (0x7FU >> length);
+    for (size_t i = 1; i < length; i++) {
+        const uint32_t next = data[i];
+        if ((next & 0xC0U) != 0x80U) {
+            return 0;
+        }
+        value = (value << 6U) | (next & 0x3FU);
+    }
+    *code = value;
+    const bool surrogate = value >= HIGH_FIRST && value <= LOW_LAST;
+    return value < smallest[length] || value > 0x10FFFFU || surrogate ? 0 : length;
 }
 
 static size_t put_utf8(uint32_t code, uint8_t *output)
@@ -59,7 +87,7 @@ static size_t decode_waiting(struct alr_decoder *decoder, bool last, uint8_t *ou
     if (decoder->waiting < 2) {
         return 0;
     }
-    const uint32_t unit = unit_at(decoder->encoding, decoder->part);
+    const uint32_t unit = alr_text_unit(decoder->encoding, decoder->part);
     if (unit < HIGH_FIRST || unit > LOW_LAST) {
         decoder->waiting = 0;
         return put_utf8(unit, output);
@@ -68,7 +96,7 @@ static size_t decode_waiting(struct alr_decoder *decoder, bool last, uint8_t *ou
         return 0;
     }
     if (unit < LOW_FIRST && decoder->waiting == sizeof decoder->part) {
-        const uint32_t low = unit_at(decoder->encoding, decoder->part + 2);
+        const uint32_t low = alr_text_unit(decoder->encoding, decoder->part + 2);
         if (low >= LOW_FIRST && low <= LOW_LAST) {
             decoder->waiting = 0;
             return put_utf8(PAIR_FIRST + ((unit - HIGH_FIRST) << 10U) + (low - LOW_FIRST), output);

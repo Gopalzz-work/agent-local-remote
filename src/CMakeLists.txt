@@ -31,13 +31,13 @@ target_link_libraries(alr_tls PUBLIC alr_options alr_openssl)
 add_library(alr_secure STATIC access/identity.c link/secure.c)
 target_link_libraries(alr_secure PUBLIC alr_link alr_tls)
 
-add_executable(alr cli/client.c cli/cmd_ping.c cli/cmd_read.c cli/cmd_stop.c cli/cmd_write.c cli/main.c)
+add_executable(alr cli/client.c cli/cmd_edit.c cli/cmd_ping.c cli/cmd_read.c cli/cmd_stop.c cli/cmd_write.c cli/main.c)
 target_link_libraries(alr PRIVATE alr_link)
 
 add_executable(alr-broker broker/broker.c broker/main.c broker/operations.c broker/relays.c broker/targets.c)
 target_link_libraries(alr-broker PRIVATE alr_secure)
 
 add_executable(alr-target
-  target/main.c target/op_ping.c target/op_read.c target/op_write.c target/operations.c target/requests.c
-  target/server.c target/text.c target/version.c)
+  target/main.c target/op_edit.c target/op_ping.c target/op_read.c target/op_write.c target/operations.c
+  target/replace.c target/requests.c target/server.c target/text.c target/version.c)
 target_link_libraries(alr-target PRIVATE alr_secure)
