@@ -12,6 +12,10 @@ enum alr_operation_id {
     ALR_OPERATION_PING = 1,
     /* See common/run.h. */
     ALR_OPERATION_RUN = 10,
+    /* Files. 16 to 31 are for the operations of files and folders. */
+    ALR_OPERATION_READ = 16,
+    ALR_OPERATION_WRITE = 17,
+    ALR_OPERATION_EDIT = 18,
 
     /* Operations of the Broker. See broker/operations.c. The request has no Target. */
     ALR_OPERATION_STOP_BROKER = 0x8001
