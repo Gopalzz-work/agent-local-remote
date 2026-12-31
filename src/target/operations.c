@@ -30,6 +30,11 @@ static const struct alr_operation operations[] = {
     {ALR_OPERATION_REMOVE_CONTROLLER, alr_remove_controller_start, NULL, NULL},
     {ALR_OPERATION_SET_PASSWORD, alr_set_password_start, NULL, NULL},
     {ALR_OPERATION_LEAVE, alr_leave_start, NULL, NULL},
+    {ALR_OPERATION_SYSTEM_INFO, alr_system_start, alr_system_step, alr_system_stop},
+    {ALR_OPERATION_PROCESSES, alr_system_start, alr_system_step, alr_system_stop},
+    {ALR_OPERATION_STOP_PROCESS, alr_system_start, alr_system_step, alr_system_stop},
+    {ALR_OPERATION_SERVICES, alr_system_start, alr_system_step, alr_system_stop},
+    {ALR_OPERATION_SERVICE, alr_system_start, alr_system_step, alr_system_stop},
     {ALR_OPERATION_UPDATE, alr_update_start, alr_update_step, alr_update_stop},
 };
 

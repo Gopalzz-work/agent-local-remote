@@ -98,4 +98,9 @@ void alr_update_stop(struct alr_request *request);
 bool alr_request_path(struct alr_request *request, const uint8_t *data, size_t size,
                       char path[ALR_MAX_FILE_PATH_BYTES]);
 
+/* op_system.c, for all operations of common/system.h */
+bool alr_system_start(struct alr_request *request, const uint8_t *arguments, size_t size);
+bool alr_system_step(struct alr_request *request);
+void alr_system_stop(struct alr_request *request);
+
 #endif

@@ -35,6 +35,18 @@
 /* A command that runs longer becomes a Job. */
 #define ALR_COMMAND_TO_JOB_SECONDS 120U
 
+/* System data, processes and services. A longer text is cut. The sizes include the null character. */
+#define ALR_MAX_SYSTEM_TEXT_BYTES 384U
+#define ALR_MAX_COMMAND_TEXT_BYTES 1024U
+/* Windows permits 256 characters. */
+#define ALR_MAX_SERVICE_NAME_BYTES 257U
+#define ALR_MAX_LISTED_SERVICES 4096U
+#define ALR_MAX_LISTED_DISKS 256U
+/* Linux: after this time, a process that ignores SIGTERM gets SIGKILL. */
+#define ALR_STOP_PROCESS_MS 5000U
+/* Windows: the time for a service to start or to stop. On Linux, systemd has its own limit. */
+#define ALR_CHANGE_SERVICE_MS 60000U
+
 /* Files. A copy has no size limit. */
 #define ALR_MAX_EDIT_FILE_BYTES 16777216U
 /* The old text and the new text of an edit together. */
@@ -202,6 +214,6 @@
 /* A file with full output is deleted this time after its last change: 1 day. */
 #define ALR_OUTPUT_KEEP_SECONDS 86400U
 /* Values in the member "data" of the JSON output. */
-#define ALR_MAX_OUTPUT_DATA 8U
+#define ALR_MAX_OUTPUT_DATA 16U
 
 #endif

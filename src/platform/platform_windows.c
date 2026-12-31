@@ -34,6 +34,22 @@ bool alr_windows_narrow(const wchar_t *wide, char *text, size_t size)
                                                   (int)size, NULL, NULL) > 0;
 }
 
+void alr_windows_text(const wchar_t *wide, char *text, size_t size)
+{
+    /* One UTF-16 unit has 3 bytes at most in UTF-8. So a text of this length always fits. */
+    const size_t limit = (size - 1) / 3;
+    size_t length = wcslen(wide);
+    if (length > limit && WideCharToMultiByte(CP_UTF8, 0, wide, -1, text, (int)size, NULL, NULL) == 0) {
+        length = limit;
+        if (length > 0 && IS_HIGH_SURROGATE(wide[length - 1])) {
+            length--;
+        }
+    }
+    const int written =
+        length == 0 ? 0 : WideCharToMultiByte(CP_UTF8, 0, wide, (int)length, text, (int)size - 1, NULL, NULL);
+    text[written < 0 ? 0 : written] = '\0';
+}
+
 static bool token_user(HANDLE token, union token_user *result)
 {
     DWORD size = 0;
@@ -146,6 +162,13 @@ bool alr_platform_environment(const char *name, char *value, size_t size)
     }
     const DWORD length = GetEnvironmentVariableW(wide_name, wide_value, ALR_MAX_PATH_BYTES);
     return length < ALR_MAX_PATH_BYTES && alr_windows_narrow(wide_value, value, size);
+}
+
+bool alr_platform_own_program(char *path, size_t size)
+{
+    wchar_t wide[ALR_MAX_PATH_BYTES];
+    const DWORD length = GetModuleFileNameW(NULL, wide, ALR_MAX_PATH_BYTES);
+    return length > 0 && length < ALR_MAX_PATH_BYTES && alr_windows_narrow(wide, path, size);
 }
 
 bool alr_platform_current_folder(char *path, size_t size)

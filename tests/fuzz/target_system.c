@@ -20,11 +20,11 @@ struct alr_process {
 
 static struct alr_process processes[PROCESSES];
 
-/* A program that prints one line and reads its input to the end. */
+/* A program that prints one line and reads its input to the end. The helper of the system operations (own_account) has
+ * no input, so it ends immediately. */
 struct alr_process *alr_process_start(const struct alr_process_options *options)
 {
     static const uint8_t line[] = "output\n";
-    (void)options;
     for (size_t i = 0; i < PROCESSES; i++) {
         struct alr_process *process = &processes[i];
         if (process->used) {
@@ -32,7 +32,7 @@ struct alr_process *alr_process_start(const struct alr_process_options *options)
         }
         process->used = true;
         process->streams[ALR_PROCESS_STDERR] = NULL;
-        process->streams[ALR_PROCESS_STDIN] = fuzz_connect(FUZZ_PIPE);
+        process->streams[ALR_PROCESS_STDIN] = options->own_account ? NULL : fuzz_connect(FUZZ_PIPE);
         process->streams[ALR_PROCESS_STDOUT] = fuzz_connect(FUZZ_PIPE);
         if (process->streams[ALR_PROCESS_STDOUT] != NULL) {
             fuzz_give(process->streams[ALR_PROCESS_STDOUT], line, sizeof line - 1);

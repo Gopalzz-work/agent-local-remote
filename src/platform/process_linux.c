@@ -495,7 +495,8 @@ struct alr_process *alr_process_start(const struct alr_process_options *options)
         return NULL;
     }
     struct pipes pipes = {{-1, -1, -1}, {-1, -1, -1}, -1, -1};
-    const char *problem = alr_account_find(options->root, &account);
+    account.own = options->own_account;
+    const char *problem = account.own ? NULL : alr_account_find(options->root, &account);
     if (problem != NULL) {
         set_error(process, problem);
     } else if (!build_environment(account.own ? options->environment : account.variables, account.own)) {

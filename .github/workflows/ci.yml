@@ -36,6 +36,8 @@ jobs:
     env:
       # The runner permits sudo with no password. The tests use it to be another user.
       ALR_SUDO_TESTS: ${{ startsWith(matrix.os, 'ubuntu') && '1' || '' }}
+      # Permits the tests to install, start and stop their own services on the runner.
+      ALR_SERVICE_TESTS: '1'
       # A copy of more than 4 GB. One system is sufficient, because it needs some minutes and 9 GB.
       ALR_LARGE_TESTS: ${{ matrix.os == 'ubuntu-26.04' && matrix.preset == 'linux-gcc' && '1' || '' }}
     steps:

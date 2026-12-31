@@ -145,6 +145,36 @@ only("root is an option for one command and needs no sudo", async () => {
   expect(await alr("run", address, "id -u")).toMatchObject({ out: (await good("id", "-u", PERSON)) });
 });
 
+only("processes and services use the rights of the service, not of the person", async () => {
+  const processes = await alr("--full", "ps", address);
+  expect(processes).toMatchObject({ code: 0, err: "" });
+  const helpers = processes.out.split("\n").filter((line) => line.includes("/proc/self/exe system "));
+  expect(helpers.length).toBe(1);
+  expect(helpers[0]!.split("\t")[2]).toBe("root");
+
+  // The person cannot do this without root.
+  await good("sh", "-c", "printf '[Service]\\nExecStart=/bin/sleep infinity\\n' > /run/systemd/system/alr-test-rights.service");
+  await good("systemctl", "daemon-reload");
+  try {
+    expect((await alr("run", address, "systemctl --no-ask-password start alr-test-rights")).code).not.toBe(0);
+    for (const [action, state] of [["start", "running"], ["restart", "running"], ["stop", "stopped"]]) {
+      const result = await alr("service", address, action!, "alr-test-rights");
+      expect(result).toMatchObject({ code: 0, err: "" });
+      expect(result.out).toContain(`\nalr-test-rights\t${state}\t`);
+    }
+  } finally {
+    await sudo("systemctl", "stop", "alr-test-rights");
+    await sudo("rm", "/run/systemd/system/alr-test-rights.service");
+    await sudo("systemctl", "daemon-reload");
+  }
+  for (const action of ["stop", "restart"]) {
+    const { code, err } = await alr("service", address, action, "alr-target");
+    expect(code).toBe(255);
+    expect(err).toContain("This service is the Target Tool");
+  }
+  expect((await alr("ping", address)).code).toBe(0);
+});
+
 only("only root can change the program, the settings and the service", async () => {
   for (const path of ["/opt/alr", "/opt/alr/bin", PROGRAM, UNIT, STATE]) {
     expect((await good("stat", "-c", "%U:%G", path)).trim()).toBe("root:root");
@@ -258,6 +288,12 @@ only("a newer Controller updates the service, a Job continues, and a version tha
   await next("stop");
   expect(await next("run", place, "id -un")).toEqual({ code: 0, out: `${PERSON}\n`, err: "" });
   expect(await version()).toBe(`alr-target ${NEXT}`);
+  // The service has the process number of the first process, and not of the new version.
+  for (const action of ["stop", "restart"]) {
+    const refused = await next("service", place, action, "alr-target");
+    expect({ code: refused.code, err: refused.err }).toEqual({ code: 255, err: expect.stringContaining("This service is the Target Tool") });
+  }
+  expect((await next("ping", place)).code).toBe(0);
   // systemd saw no change.
   expect(await service()).toBe(before);
   expect(await next("job", "wait", place, job)).toMatchObject({ code: 0 });

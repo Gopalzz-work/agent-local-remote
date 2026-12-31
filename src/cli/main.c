@@ -63,6 +63,11 @@ static const struct command commands[] = {
      "alr search <target> <folder or file> <text> [--files <pattern>] [--ignore-case]"},
     {"setup", alr_command_setup, true, ALR_SETUP_USAGE},
     {"stop", alr_command_stop, false, "alr stop"},
+    {"info", alr_command_info, true, "alr info <target>"},
+    {"ps", alr_command_ps, true, "alr ps <target>"},
+    {"kill", alr_command_kill, true, "alr kill <target> <process id>"},
+    {"services", alr_command_services, true, "alr services <target>"},
+    {"service", alr_command_service, true, "alr service <target> start|stop|restart <name>"},
     {"targets", alr_command_targets, false, "alr targets"},
     {"write", alr_command_write, true, "alr write <target> <path>   (the content comes from standard input)"},
 };

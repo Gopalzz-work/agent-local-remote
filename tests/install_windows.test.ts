@@ -104,6 +104,29 @@ step("a Controller connects, and commands run as the person with administrator r
   expect(await alr("run", address, "[Console]::Error.Write('e'); [Console]::In.ReadToEnd(); exit 7")).toMatchObject({ code: 7, err: "e" });
 });
 
+step("processes and services use the rights of the service, not of the person", async () => {
+  const fields = (out: string, name: string, field: string) => {
+    const [head, ...lines] = out.trimEnd().split("\n").map((line) => line.split("\t"));
+    return lines.find((line) => line[head!.indexOf("name")] === name)?.[head!.indexOf(field)];
+  };
+  const processes = await alr("--full", "ps", address);
+  expect(processes).toMatchObject({ code: 0, err: "" });
+  // The helper is a process of the system. A command of the agent is a process of the person.
+  expect(fields(processes.out, "alr-target.exe", "user")).toBe("NT AUTHORITY\\SYSTEM");
+  const helpers = processes.out.split("\n").filter((line) => line.includes(" system ") && line.includes("alr-target.exe"));
+  expect(helpers.length).toBeGreaterThan(0);
+  for (const line of helpers) expect(line).toContain("NT AUTHORITY\\SYSTEM");
+
+  const services = await alr("--full", "services", address);
+  expect(fields(services.out, "alr", "state")).toBe("running");
+  for (const action of ["stop", "restart"]) {
+    const { code, err } = await alr("service", address, action, "alr");
+    expect(code).toBe(255);
+    expect(err).toContain("This service is the Target Tool");
+  }
+  expect((await alr("ping", address)).code).toBe(0);
+});
+
 step("a second setup changes the port and keeps the access list", async () => {
   await command("Stop-Service alr; Remove-NetFirewallRule -Name alr-target; Set-Content \"$env:ProgramFiles\\alr\\alr-target.exe\" 'damaged'");
   expect(await setup("", "-Port", "47999")).toMatchObject({ code: 0, err: "" });
@@ -152,6 +175,12 @@ step("a newer Controller updates the service, a Job continues, and a version tha
   expect(await next("run", address, "'works'")).toMatchObject({ code: 0, out: "works\r\n" });
   expect(await version()).toBe(`alr-target ${NEXT}`);
   expect(await command("Get-Content \"$env:ProgramFiles\\alr\\setup.ps1\" -Tail 1")).toBe("# next");
+  // The service has the process number of the first process, and not of the new version.
+  for (const action of ["stop", "restart"]) {
+    const refused = await next("service", address, action, "alr");
+    expect({ code: refused.code, err: refused.err }).toEqual({ code: 255, err: expect.stringContaining("This service is the Target Tool") });
+  }
+  expect((await next("ping", address)).code).toBe(0);
   // The service manager saw no change.
   expect(await service()).toBe(before);
   expect(await next("job", "wait", address, job)).toMatchObject({ code: 0 });

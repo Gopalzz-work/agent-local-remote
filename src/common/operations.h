@@ -35,6 +35,12 @@ enum alr_operation_id {
     ALR_OPERATION_REMOVE_CONTROLLER = 46,
     ALR_OPERATION_SET_PASSWORD = 47,
     ALR_OPERATION_LEAVE = 48,
+    /* 60 to 69: see common/system.h. */
+    ALR_OPERATION_SYSTEM_INFO = 60,
+    ALR_OPERATION_PROCESSES = 61,
+    ALR_OPERATION_STOP_PROCESS = 62,
+    ALR_OPERATION_SERVICES = 63,
+    ALR_OPERATION_SERVICE = 64,
 
     /* Copies of files and folders. See common/copy.h. 50 to 59 are for them. */
     ALR_OPERATION_PUT = 50,
