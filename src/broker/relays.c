@@ -93,7 +93,10 @@ static void finish_lost(struct relay *relay)
     enum alr_status status = relay->remote == NULL ? ALR_STATUS_NO_CONNECTION : ALR_STATUS_CONNECTION_LOST;
     if (target->secure.refused) {
         status = ALR_STATUS_ACCESS_REFUSED;
-        reason = "The Target does not know the key of this Controller.";
+        reason = "The Target does not know the key of this Controller. Use alr connect.";
+    } else if (target->unknown) {
+        status = ALR_STATUS_UNKNOWN_TARGET;
+        reason = "The Controller does not know the key of this Target. Use alr connect.";
     }
     /* A text that is too long is cut. */
     (void)snprintf(text, sizeof text, "%s%s%s:%u: %s", brackets ? "[" : "", target->address.host,

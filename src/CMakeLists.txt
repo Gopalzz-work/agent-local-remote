@@ -4,14 +4,14 @@ configure_file(common/version.h.in "${CMAKE_CURRENT_BINARY_DIR}/generated/common
 if(WIN32)
   add_library(alr_platform STATIC
     platform/files_windows.c platform/io_windows.c platform/platform_windows.c
-    platform/process_windows.c platform/services_windows.c platform/shell.c
-    platform/system_windows.c)
+    platform/network.c platform/network_windows.c platform/process_windows.c
+    platform/services_windows.c platform/shell.c platform/system_windows.c platform/terminal_windows.c)
   target_link_libraries(alr_platform PRIVATE advapi32 bcrypt iphlpapi mswsock ntdll shell32 ws2_32)
 else()
   add_library(alr_platform STATIC
     platform/files_linux.c platform/io_linux.c platform/platform_linux.c
-    platform/process_linux.c platform/services_linux.c platform/shell.c
-    platform/system_linux.c)
+    platform/network.c platform/network_linux.c platform/process_linux.c
+    platform/services_linux.c platform/shell.c platform/system_linux.c platform/terminal_linux.c)
   # For the user of a local connection (struct ucred), accept4 and flock.
   target_compile_definitions(alr_platform PRIVATE _GNU_SOURCE)
 endif()
@@ -32,15 +32,19 @@ target_include_directories(alr_tls PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}")
 target_link_libraries(alr_tls PUBLIC alr_options alr_openssl)
 
 # The connection between two PCs, and the keys that have access.
-add_library(alr_secure STATIC access/identity.c link/secure.c)
+add_library(alr_secure STATIC
+  access/identity.c access/login.c access/password.c access/scram.c link/secure.c)
 target_link_libraries(alr_secure PUBLIC alr_link alr_tls)
 
-add_executable(alr cli/client.c cli/cmd_ping.c cli/cmd_run.c cli/cmd_stop.c cli/cmd_system.c cli/main.c)
+add_executable(alr
+  cli/client.c cli/cmd_connect.c cli/cmd_ping.c cli/cmd_run.c cli/cmd_stop.c cli/cmd_system.c
+  cli/main.c)
 target_link_libraries(alr PRIVATE alr_link)
 
-add_executable(alr-broker broker/broker.c broker/main.c broker/operations.c broker/relays.c broker/targets.c)
+add_executable(alr-broker broker/broker.c broker/login.c broker/main.c broker/operations.c broker/relays.c broker/targets.c)
 target_link_libraries(alr-broker PRIVATE alr_secure)
 
-add_executable(alr-target target/main.c target/op_ping.c target/op_run.c target/op_system.c target/operations.c
-  target/requests.c target/server.c target/system_helper.c)
+add_executable(alr-target
+  target/login_delay.c target/logins.c target/main.c target/op_ping.c target/op_run.c target/op_system.c
+  target/operations.c target/requests.c target/server.c target/set_password.c target/system_helper.c)
 target_link_libraries(alr-target PRIVATE alr_secure)

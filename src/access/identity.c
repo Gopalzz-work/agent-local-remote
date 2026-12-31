@@ -5,7 +5,9 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "common/bytes.h"
 #include "common/limits.h"
+#include "common/program.h"
 #include "platform/files.h"
 
 enum { HEX_CHARS = 2 * ALR_TLS_KEY_ID_BYTES };
@@ -89,6 +91,42 @@ bool alr_trusted(const char *folder, const char *list, const uint8_t id[ALR_TLS_
     return false;
 }
 
+static bool add_line(const char *path, const uint8_t id[ALR_TLS_KEY_ID_BYTES])
+{
+    static uint8_t text[ALR_MAX_TRUST_FILE_BYTES];
+    char hex[HEX_CHARS + 1];
+    size_t size = 0;
+    const enum alr_file_status status = alr_file_read(path, text, sizeof text, &size);
+    /* The last line of a file that a person wrote can have no end. */
+    if (status == ALR_FILE_FAILED || sizeof text - size < HEX_CHARS + 2) {
+        return false;
+    }
+    if (size > 0 && text[size - 1] != '\n') {
+        text[size] = '\n';
+        size++;
+    }
+    write_hex(id, hex);
+    alr_copy(text + size, hex, HEX_CHARS);
+    text[size + HEX_CHARS] = '\n';
+    return alr_file_write(path, text, size + HEX_CHARS + 1);
+}
+
+bool alr_trust(const char *folder, const char *list, const uint8_t id[ALR_TLS_KEY_ID_BYTES])
+{
+    assert(folder != NULL && list != NULL && id != NULL);
+    char path[ALR_MAX_PATH_BYTES];
+    char lock_path[ALR_MAX_PATH_BYTES];
+    struct alr_lock lock;
+    if (!alr_path_join(folder, list, path, sizeof path) ||
+        !alr_path_join(folder, "trust.lock", lock_path, sizeof lock_path) ||
+        !alr_file_lock(lock_path, ALR_TRUST_LOCK_MS, &lock)) {
+        return false;
+    }
+    const bool trusted = alr_trusted(folder, list, id) || add_line(path, id);
+    alr_file_unlock(&lock);
+    return trusted;
+}
+
 int alr_identity_print(const char *folder)
 {
     struct alr_tls_identity identity;
@@ -96,13 +134,13 @@ int alr_identity_print(const char *folder)
     char hex[HEX_CHARS + 1];
     if (!alr_identity_open(folder, &identity)) {
         (void)fprintf(stderr, "error: The key file in %s cannot be used.\n", folder);
-        return EXIT_FAILURE; /* The exit code reports the error, also when stderr is closed. */
+        return ALR_EXIT_ERROR; /* The exit code reports the error, also when stderr is closed. */
     }
     const bool known = alr_tls_identity_id(&identity, id);
     alr_tls_identity_free(&identity);
     if (!known) {
-        return EXIT_FAILURE;
+        return ALR_EXIT_ERROR;
     }
     write_hex(id, hex);
-    return printf("%s\n", hex) > 0 && fflush(stdout) == 0 ? EXIT_SUCCESS : EXIT_FAILURE;
+    return printf("%s\n", hex) > 0 && fflush(stdout) == 0 ? EXIT_SUCCESS : ALR_EXIT_ERROR;
 }

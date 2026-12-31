@@ -15,6 +15,7 @@
 #include "common/bytes.h"
 #include "common/limits.h"
 #include "platform/files.h"
+#include "platform/program_path.h"
 
 bool alr_platform_start(int argc, char *const argv[], struct alr_arguments *arguments)
 {
@@ -67,7 +68,7 @@ bool alr_platform_user_folder(char *path, size_t size)
            alr_path_join(base, ".local/state/alr", path, size);
 }
 
-static bool sibling_path(const char *program, char *path, size_t size)
+bool alr_program_path(const char *program, char *path, size_t size)
 {
     char self[ALR_MAX_PATH_BYTES];
     const ssize_t length = readlink("/proc/self/exe", self, sizeof self - 1);
@@ -101,7 +102,7 @@ static bool detach(void)
 bool alr_platform_start_background(const char *program, const char *argument)
 {
     char path[ALR_MAX_PATH_BYTES];
-    if (!sibling_path(program, path, sizeof path) || access(path, X_OK) != 0) {
+    if (!alr_program_path(program, path, sizeof path) || access(path, X_OK) != 0) {
         return false;
     }
     const pid_t child = fork();

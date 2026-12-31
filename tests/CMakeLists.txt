@@ -29,10 +29,22 @@ foreach(case IN ITEMS
   alr_test(tls.${case} "-DCOMMAND=$<TARGET_FILE:tls_check>\;${case}" -DEXIT=0)
 endforeach()
 
+add_executable(scram_check scram_check.c)
+target_link_libraries(scram_check PRIVATE alr_secure)
+foreach(case IN ITEMS standard_example same_connection other_connection)
+  alr_test(scram.${case} "-DCOMMAND=$<TARGET_FILE:scram_check>\;${case}" -DEXIT=0)
+endforeach()
+
+# login.test.ts uses these programs.
+add_executable(network_check network_check.c)
+target_link_libraries(network_check PRIVATE alr_common)
+add_executable(false_target false_target.c)
+target_link_libraries(false_target PRIVATE alr_secure)
+
 # These tests use the programs as an agent does: through the Broker and TLS to a Target Tool on this PC.
 if(ALR_BUN_TESTS)
   find_program(ALR_BUN NAMES bun REQUIRED)
-  foreach(file IN ITEMS ping run broker other_user system services)
+  foreach(file IN ITEMS ping run broker other_user login system services)
     add_test(NAME bun.${file}
       COMMAND "${CMAKE_COMMAND}" -E env "ALR_BIN=$<TARGET_FILE_DIR:alr>"
         "${ALR_BUN}" test --timeout 60000 "./${file}.test.ts"

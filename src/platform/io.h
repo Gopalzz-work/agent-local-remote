@@ -18,6 +18,9 @@ enum alr_io_status {
     ALR_IO_CLOSED
 };
 
+/* An IPv6 address, or an IPv4 address in the form ::ffff:a.b.c.d. */
+#define ALR_IO_ADDRESS_BYTES 16U
+
 struct alr_io;
 
 bool alr_io_start(void);
@@ -25,6 +28,8 @@ void alr_io_stop(void);
 
 /* A numeric IPv4 or IPv6 address. */
 bool alr_io_address_valid(const char *address);
+/* The bytes of such an address. */
+bool alr_io_address_read(const char *address, uint8_t bytes[ALR_IO_ADDRESS_BYTES]);
 
 /* These functions return NULL if the stream is not possible or if all ALR_MAX_IO streams are in use.
  * With port 0 the system selects a port. <actual> gets the port. */
@@ -39,8 +44,11 @@ struct alr_io *alr_io_connect_local(const char *name);
 /* The standard input of this program, for one call. NULL if there is none. */
 struct alr_io *alr_io_open_stdin(void);
 
-/* Returns NULL if no new connection waits. */
+/* Returns NULL if no new connection waits. A TCP connection from an address outside the local network is
+ * closed immediately, and the caller never gets it. */
 struct alr_io *alr_io_accept(struct alr_io *listener);
+/* The address of the other side of a TCP connection that this side accepted. */
+void alr_io_peer(const struct alr_io *io, uint8_t address[ALR_IO_ADDRESS_BYTES]);
 
 /* OK after a new connection is complete. */
 enum alr_io_status alr_io_connected(struct alr_io *io);

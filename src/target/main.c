@@ -6,17 +6,19 @@
 #include "platform/io.h"
 #include "platform/process.h"
 #include "target/server.h"
+#include "target/set_password.h"
 #include "target/system_helper.h"
 
 static const char usage[] = "alr-target run --state <folder> [--address <ip>] [--port <number>]\n"
+                            "       alr-target password --state <folder>\n"
                             "       alr-target key --state <folder>\n"
                             "       alr-target --version";
 
 /* Each option has one value. */
 static bool read_options(const struct alr_arguments *arguments, struct alr_server_options *options)
 {
-    /* The default is this PC only, until the Target Tool can check for the local network. */
-    *options = (struct alr_server_options){.address = "127.0.0.1", .port = (uint16_t)ALR_DEFAULT_PORT};
+    /* All IPv4 addresses of this PC. The server refuses each PC outside the local network. */
+    *options = (struct alr_server_options){.address = "0.0.0.0", .port = (uint16_t)ALR_DEFAULT_PORT};
     for (int i = 2; i + 1 < arguments->count; i += 2) {
         const char *name = arguments->values[i];
         const char *value = arguments->values[i + 1];
@@ -56,6 +58,9 @@ int main(int argc, char *argv[])
     }
     if (strcmp(arguments.values[1], "run") == 0) {
         return alr_server_run(&options);
+    }
+    if (strcmp(arguments.values[1], "password") == 0) {
+        return alr_set_password(options.folder);
     }
     if (strcmp(arguments.values[1], "key") == 0) {
         return alr_identity_print(options.folder);

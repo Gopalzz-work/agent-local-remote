@@ -9,64 +9,157 @@
 #include "common/program.h"
 #include "link/secure.h"
 #include "platform/io.h"
+#include "target/logins.h"
 #include "target/requests.h"
+
+enum { PLACES = ALR_LOGIN_PLACES, ACCEPTS_PER_PASS = 4 };
+
+/* One connection. It is a guest until its key is known. */
+struct controller {
+    struct alr_secure secure; /* This place is free if its io is NULL. */
+    bool known;
+    uint64_t number; /* A guest with a smaller number is older. */
+    uint8_t peer[ALR_IO_ADDRESS_BYTES];
+};
 
 struct server {
     const char *folder;
     struct alr_io *listener;
     struct alr_tls_context tls;
-    /* An entry is free if its io is NULL. */
-    struct alr_secure controllers[ALR_MAX_CONTROLLERS];
+    uint64_t last_number;
+    struct controller controllers[PLACES];
 };
 
 static struct server server;
 static struct alr_stream streams[ALR_MAX_REQUESTS];
 
-static bool accept_controllers(uint64_t now)
+static void close_controller(size_t place)
 {
-    bool accepted = false;
-    for (size_t i = 0; i < ALR_MAX_CONTROLLERS; i++) {
-        if (server.controllers[i].io != NULL) {
+    struct controller *controller = &server.controllers[place];
+    alr_requests_drop(&controller->secure.link);
+    alr_logins_close(place);
+    alr_secure_close(&controller->secure);
+}
+
+/* The connections that are guests, or that are not. */
+static size_t count(bool known)
+{
+    size_t found = 0;
+    for (size_t i = 0; i < PLACES; i++) {
+        found += server.controllers[i].secure.io != NULL && server.controllers[i].known == known ? 1U : 0U;
+    }
+    return found;
+}
+
+static size_t guests_from(const uint8_t peer[ALR_IO_ADDRESS_BYTES])
+{
+    size_t found = 0;
+    for (size_t i = 0; i < PLACES; i++) {
+        const struct controller *other = &server.controllers[i];
+        found += other->secure.io != NULL && !other->known && memcmp(other->peer, peer, sizeof other->peer) == 0
+                     ? 1U
+                     : 0U;
+    }
+    return found;
+}
+
+/* The oldest guest from the address that has the most guests. So one PC that opens many connections
+ * takes only its own places. */
+static size_t guest_to_close(void)
+{
+    size_t selected = 0;
+    size_t most = 0;
+    for (size_t i = 0; i < PLACES; i++) {
+        const struct controller *guest = &server.controllers[i];
+        if (guest->secure.io == NULL || guest->known) {
             continue;
         }
+        const size_t same = guests_from(guest->peer);
+        if (same > most || (same == most && guest->number < server.controllers[selected].number)) {
+            selected = i;
+            most = same;
+        }
+    }
+    assert(most > 0); /* The caller found guests. */
+    return selected;
+}
+
+/* There is always a place for a new connection. Known Controllers never lose theirs. */
+static size_t find_place(void)
+{
+    if (count(false) >= ALR_MAX_GUESTS) {
+        const size_t place = guest_to_close();
+        close_controller(place);
+        return place;
+    }
+    size_t place = 0;
+    while (place < PLACES - 1 && server.controllers[place].secure.io != NULL) {
+        place++;
+    }
+    assert(server.controllers[place].secure.io == NULL);
+    return place;
+}
+
+static bool accept_controllers(uint64_t now)
+{
+    for (size_t i = 0; i < ACCEPTS_PER_PASS; i++) {
         struct alr_io *io = alr_io_accept(server.listener);
         if (io == NULL) {
-            break;
+            return i > 0;
         }
-        accepted = true;
-        if (!alr_secure_open(&server.controllers[i], io, &server.tls, streams, ALR_MAX_REQUESTS, now)) {
+        struct controller *controller = &server.controllers[find_place()];
+        controller->known = false;
+        server.last_number++;
+        controller->number = server.last_number;
+        alr_io_peer(io, controller->peer);
+        if (!alr_secure_open(&controller->secure, io, &server.tls, streams, ALR_MAX_REQUESTS, now)) {
+            controller->secure.io = NULL;
             (void)fprintf(stderr, "error: A new connection got no memory.\n"); /* Only for the log. */
         }
     }
-    return accepted;
+    return true;
 }
 
-/* The only place that gives a Controller access. The key must be in the list, with no exception. */
-static void check_key(struct alr_secure *secure, uint64_t now)
+/* The only place that gives a Controller access. The key must be in the list, with no exception. A login
+ * can only add a key to the list. */
+static void check_key(size_t place, uint64_t now)
 {
     uint8_t id[ALR_TLS_KEY_ID_BYTES];
-    if (alr_tls_peer_id(&secure->tls, id) && alr_trusted(server.folder, ALR_TRUSTED_CONTROLLERS, id)) {
-        alr_secure_admit(secure);
-    } else {
-        alr_secure_refuse(secure, "The key of the Controller is not in the list.", now);
+    struct controller *controller = &server.controllers[place];
+    if (alr_tls_is_login(&controller->secure.tls)) {
+        alr_logins_open(place, &controller->secure);
+        return;
     }
+    if (!alr_tls_peer_id(&controller->secure.tls, id) ||
+        !alr_trusted(server.folder, ALR_TRUSTED_CONTROLLERS, id)) {
+        alr_secure_refuse(&controller->secure, "The key of the Controller is not in the list.", now);
+        return;
+    }
+    if (count(true) >= ALR_MAX_CONTROLLERS) {
+        alr_secure_stop(&controller->secure, "Too many Controllers are connected.", now);
+        return;
+    }
+    controller->known = true;
+    alr_secure_admit(&controller->secure);
 }
 
-static bool step_controller(struct alr_secure *secure, uint64_t now)
+static bool step_controller(size_t place, uint64_t now)
 {
+    struct alr_secure *secure = &server.controllers[place].secure;
     bool moved = alr_secure_step(secure, now);
     if (secure->phase == ALR_SECURE_CHECK_KEY) {
-        check_key(secure, now);
+        check_key(place, now);
         moved = true;
     }
+    moved = alr_logins_step(place, secure, now) || moved;
     if (secure->phase == ALR_SECURE_READY) {
         moved = alr_requests_accept(&secure->link) || moved;
     }
-    if (secure->phase == ALR_SECURE_STOPPING || secure->phase == ALR_SECURE_CLOSED) {
+    if (secure->phase == ALR_SECURE_STOPPING) {
         alr_requests_drop(&secure->link);
     }
     if (secure->phase == ALR_SECURE_CLOSED) {
-        alr_secure_close(secure);
+        close_controller(place);
         moved = true;
     }
     return moved;
@@ -78,9 +171,9 @@ static _Noreturn void serve(void)
     for (;;) {
         const uint64_t now = alr_platform_now_ms();
         bool moved = accept_controllers(now);
-        for (size_t i = 0; i < ALR_MAX_CONTROLLERS; i++) {
-            if (server.controllers[i].io != NULL) {
-                moved = step_controller(&server.controllers[i], now) || moved;
+        for (size_t i = 0; i < PLACES; i++) {
+            if (server.controllers[i].secure.io != NULL) {
+                moved = step_controller(i, now) || moved;
             }
         }
         moved = alr_requests_step() || moved;
@@ -96,6 +189,10 @@ int alr_server_run(const struct alr_server_options *options)
     if (!alr_identity_open(options->folder, &identity)) {
         return alr_program_error("The key file in the state folder cannot be used.");
     }
+    if (!alr_logins_start(options->folder, alr_platform_now_ms())) {
+        /* Known Controllers can still connect. */
+        (void)fprintf(stderr, "error: The file login_delay cannot be used, so each login is refused.\n");
+    }
     const bool ready = alr_tls_context_open(&server.tls, ALR_TLS_TARGET, &identity);
     alr_tls_identity_free(&identity);
     if (!ready || !alr_io_start()) {
@@ -107,7 +204,7 @@ int alr_server_run(const struct alr_server_options *options)
         return alr_program_error("The address or the port cannot be used.");
     }
     if (printf("ready on port %u\n", (unsigned int)port) < 0 || fflush(stdout) != 0) {
-        return EXIT_FAILURE;
+        return ALR_EXIT_ERROR;
     }
     serve();
 }

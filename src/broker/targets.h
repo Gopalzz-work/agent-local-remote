@@ -15,6 +15,7 @@ struct alr_target {
     uint32_t users;
     struct alr_address address;
     bool used;
+    bool unknown; /* The Controller does not know its key. */
 };
 
 /* <folder> stays in use. */

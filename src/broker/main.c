@@ -2,6 +2,7 @@
 
 #include "access/identity.h"
 #include "broker/broker.h"
+#include "broker/login.h"
 #include "common/limits.h"
 #include "common/program.h"
 
@@ -37,5 +38,12 @@ int main(int argc, char *argv[])
     if (arguments.count == 2 && strcmp(arguments.values[1], "key") == 0) {
         return alr_identity_print(folder);
     }
-    return alr_program_usage("alr-broker run | key | --version");
+    /* "alr connect" uses login-window. */
+    if (arguments.count == 3 && strcmp(arguments.values[1], "login") == 0) {
+        return alr_login_run(folder, arguments.values[2], false);
+    }
+    if (arguments.count == 3 && strcmp(arguments.values[1], "login-window") == 0) {
+        return alr_login_run(folder, arguments.values[2], true);
+    }
+    return alr_program_usage("alr-broker run | key | login <target> | --version");
 }
