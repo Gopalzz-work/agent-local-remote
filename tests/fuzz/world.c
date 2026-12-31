@@ -23,7 +23,7 @@ enum { LANDLOCK_VERSION = 3, LAST_RIGHT = 14 };
 enum { LAST_TURNS = 400 };
 
 static const struct fuzz_program *program;
-static char root[] = "/tmp/alr-fuzz-XXXXXX";
+static char root[] = "/dev/shm/alr-fuzz-XXXXXX";
 static sem_t start_input;
 static sem_t input_ended;
 static uint8_t input[INPUT_BYTES];
@@ -208,7 +208,7 @@ static void *work(void *unused)
 
 void fuzz_open(const struct fuzz_program *new_program)
 {
-    pthread_t thread;
+    pthread_t thread = 0;
     program = new_program;
     owner = getpid();
     fuzz_require(mkdtemp(root) != NULL && atexit(remove_root) == 0, "The folder cannot be made.");

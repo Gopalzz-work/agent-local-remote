@@ -59,7 +59,7 @@ save("tls", "changed", 4, command(0, 0, u16(40), 1), command(0));
 save("tls", "bytes", 0, command(1, 0, [22, 3, 1, 0, 5, 1, 0, 0, 1, 3]));
 
 // target
-const root = "/tmp/alr-fuzz-000000/w";
+const root = "/dev/shm/alr-fuzz-000000/w";
 const known = 0x11;
 const [CONNECT, BYTES, PACKET, REQUEST, DATA, END, CANCEL, CLOSE, STUCK, TIME, ASK, ANSWER, LOGIN] = Array(13).keys() as Iterable<number>;
 const request = (operation: number, ...content: Part[]) => command(REQUEST!, 0, u16(operation), ...content);

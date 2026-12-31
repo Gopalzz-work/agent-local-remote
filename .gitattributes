@@ -1,2 +1,4 @@
 # Each checkout gives the same bytes on Windows and Linux.
 * text=auto eol=lf
+# The inputs of the fuzz tests are bytes, not text.
+tests/fuzz/inputs/** -text

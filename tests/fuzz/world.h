@@ -13,7 +13,7 @@
 
 /* Each path in an input starts with FUZZ_INPUT_ROOT. It is replaced by the folder of this process, which has a name
  * of the same length. */
-#define FUZZ_INPUT_ROOT "/tmp/alr-fuzz-000000"
+#define FUZZ_INPUT_ROOT "/dev/shm/alr-fuzz-000000"
 
 struct fuzz_command {
     uint8_t kind;
@@ -44,9 +44,9 @@ void fuzz_time_passes(uint64_t time_ms);
 
 /* Files for prepare and reset. An error ends the fuzz test. */
 void fuzz_require(bool correct, const char *text);
-void fuzz_path(char *path, size_t size, const char *root, const char *name);
-void fuzz_file(const char *root, const char *name, const void *data, size_t size);
-/* Deletes the folder with everything in it. */
-void fuzz_remove(const char *root, const char *name);
+void fuzz_path(char *path, size_t size, const char *folder, const char *name);
+void fuzz_file(const char *folder, const char *name, const void *data, size_t size);
+/* Deletes the file or the folder with everything in it. */
+void fuzz_remove(const char *folder, const char *name);
 
 #endif

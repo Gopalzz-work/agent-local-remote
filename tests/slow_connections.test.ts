@@ -5,12 +5,12 @@ import { Client, hello, open, packet, result, Type } from "./broker_client";
 import { program, Rig, run } from "./rig";
 
 // A slow or incomplete connection must not take a place that another Controller needs.
-const Files = { find: 33, put: 50 };
+const Operation = { search: 34, put: 50 };
 const PASSWORD = "correct horse battery";
 let rig: Rig;
 let other: Record<string, string> | undefined;
 afterEach(async () => {
-  if (other) await run("alr", ["stop"], other);
+  if (other) expect(await run("alr", ["stop"], other)).toMatchObject({ code: 0, err: "" });
   other = undefined;
   await rig.stop();
 });
@@ -48,7 +48,7 @@ test("connections that send a part of the first message do not stop a Controller
   const timer = setInterval(() => sockets.forEach((socket) => socket.write(new Uint8Array([1]))), 100);
   try {
     expect((await rig.alr("ping", rig.address)).code).toBe(0);
-    await rig.alr("stop");
+    expect((await rig.alr("stop")).code).toBe(0);
     expect((await rig.alr("ping", rig.address)).code).toBe(0);
     const env = await otherController({ trust: false });
     expect(await type("alr", ["connect", rig.address], env, PASSWORD)).toEqual({ code: 0, err: "" });
@@ -61,30 +61,31 @@ test("connections that send a part of the first message do not stop a Controller
 test("a Controller that does not read or send its data does not stop the work of another one", async () => {
   rig = await Rig.start();
   const env = await otherController({ trust: true });
-  const folder = join(rig.root, "many");
+  const folder = join(rig.root, "files");
   mkdirSync(folder);
-  // The list is longer than all buffers of one request.
-  for (let i = 0; i < 4000; i++) writeFileSync(join(folder, `${"n".repeat(90)}${i}.txt`), "");
+  // The found lines are longer than all buffers of one request.
+  writeFileSync(join(folder, "large.txt"), `${"n".repeat(200)}\n`.repeat(10_000));
+  writeFileSync(join(folder, "small.txt"), "text");
   await rig.alr("ping", rig.address);
   const client = await Client.connect(rig.endpoint);
   client.send(hello());
   const text = (value: string) => new TextEncoder().encode(value);
   let stream = 0;
-  // The client gives no credit for the lists, and sends nothing for the copies.
+  // The client gives no credit for the searches, and sends nothing for the copies.
   for (let i = 0; i < 12; i++) {
-    client.send(open(++stream, Files.find, rig.address, new Uint8Array([0, 1, ...text("*"), ...text(folder)])));
+    client.send(open(++stream, Operation.search, rig.address, new Uint8Array([0, 0, 1, ...text("n"), 0, 0, ...text(folder)])));
   }
   for (let i = 0; i < 12; i++) {
-    client.send(open(++stream, Files.put, rig.address, text(join(rig.root, `copy${i}`))));
+    client.send(open(++stream, Operation.put, rig.address, text(join(rig.root, `copy${i}`))));
   }
   const refused = await client.next((packet) => packet.type === Type.result);
   expect(result(refused!)).toEqual({
     status: 4, code: 0, text: "4 copies of this Controller run on the Target. Wait until one ends.",
   });
 
-  const found = await run("alr", ["find", rig.address, folder, "*7.txt"], env);
-  expect([found.code, found.err]).toEqual([0, ""]);
-  const pushed = await run("alr", ["push", rig.address, join(folder, `${"n".repeat(90)}1.txt`), join(rig.root, "new.txt")], env);
+  const found = await run("alr", ["find", rig.address, folder, "s*.txt"], env);
+  expect(found).toEqual({ code: 0, out: "small.txt\n", err: "" });
+  const pushed = await run("alr", ["push", rig.address, join(folder, "small.txt"), join(rig.root, "new.txt")], env);
   expect(pushed).toMatchObject({ code: 0, err: "" });
 
   // The first slow copy still waits for its data.

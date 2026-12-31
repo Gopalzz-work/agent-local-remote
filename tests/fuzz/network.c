@@ -108,10 +108,12 @@ bool alr_io_address_read(const char *address, uint8_t bytes[ALR_IO_ADDRESS_BYTES
     return inet_pton(AF_INET, address, bytes + IPV4_START) == 1 || inet_pton(AF_INET6, address, bytes) == 1;
 }
 
-bool alr_io_address_valid(const char *address)
+bool alr_io_address_standard(char *address, size_t size)
 {
     uint8_t bytes[ALR_IO_ADDRESS_BYTES];
-    return alr_io_address_read(address, bytes);
+    return alr_io_address_read(address, bytes) && (strchr(address, ':') != NULL
+                                                       ? inet_ntop(AF_INET6, bytes, address, (socklen_t)size)
+                                                       : inet_ntop(AF_INET, bytes + IPV4_START, address, (socklen_t)size)) != NULL;
 }
 
 struct alr_io *alr_io_listen_tcp(const char *address, uint16_t port, uint16_t *actual)

@@ -1,0 +1,9 @@
+# The names __wrap_* and __real_* come from the linker option --wrap. The structs of the replaced TLS module hide their
+# own type behind the types of OpenSSL.
+InheritParentConfig: true
+Checks: >-
+  -bugprone-reserved-identifier,
+  -cert-dcl37-c,
+  -cert-dcl51-cpp,
+  -bugprone-casting-through-void,
+  -clang-analyzer-optin.performance.Padding

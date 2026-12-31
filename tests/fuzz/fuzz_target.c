@@ -113,8 +113,8 @@ static void reset(const char *root)
     make_files(root);
     fuzz_remove(root, "state/login_delay");
     fuzz_remove(root, "state/no_compression");
-    for (uint8_t i = 1; i <= KNOWN_KEYS; i++) {
-        add_key(keys, sizeof keys, i);
+    for (int i = 1; i <= KNOWN_KEYS; i++) {
+        add_key(keys, sizeof keys, (uint8_t)i);
     }
     fuzz_file(root, "state/" ALR_TRUSTED_CONTROLLERS, keys, strlen(keys));
     fuzz_require(alr_password_write(state, &verifier), "The password cannot be saved.");
@@ -127,9 +127,9 @@ static void reset(const char *root)
 static void check(const char *root)
 {
     (void)root;
-    for (uint8_t i = 0; i <= UNKNOWN_KEY; i++) {
+    for (int i = 0; i <= UNKNOWN_KEY; i++) {
         uint8_t id[ALR_TLS_KEY_ID_BYTES];
-        fuzz_key(i, id);
+        fuzz_key((uint8_t)i, id);
         fuzz_require(fuzz_key_has_access[i] || !alr_trusted(state, ALR_TRUSTED_CONTROLLERS, id),
                      "A key got access without the password.");
     }
