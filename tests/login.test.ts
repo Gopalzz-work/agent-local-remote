@@ -186,8 +186,9 @@ test("a terminal does not show the password, and stdin and stdout never have it"
     terminal: {
       cols: 120, rows: 30,
       data(terminal, bytes) {
-        screen += new TextDecoder().decode(bytes);
-        if ((screen.match(/: /g) ?? []).length > 2 - answers.length && answers.length > 0) terminal.write(`${answers.shift()}\r`);
+        // Windows can send a space as a move of the cursor.
+        screen += new TextDecoder().decode(bytes).replaceAll("\x1b[1C", " ");
+        if (answers.length > 0 && screen.split(": ").length > 3 - answers.length) terminal.write(`${answers.shift()}\r`);
       },
     },
   });
