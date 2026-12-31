@@ -68,7 +68,9 @@ const char *alr_pattern_parse(struct alr_pattern *pattern, const uint8_t *data, 
     alr_copy(text, data, size);
     text[size] = '\0';
     for (size_t i = 0; i < size && alr_folder_windows_names(); i++) {
-        text[i] = text[i] == '\\' ? '/' : text[i];
+        if (text[i] == '\\') {
+            text[i] = '/';
+        }
     }
     if (text[0] == '/' || strchr(text, ':') != NULL) {
         return "The pattern must start at the folder, for example src/**/*.c, and not with a full path.";
@@ -90,7 +92,11 @@ const char *alr_pattern_parse(struct alr_pattern *pattern, const uint8_t *data, 
 static size_t next_character(const char *text, uint32_t *code)
 {
     const uint8_t *data = (const uint8_t *)text;
-    const size_t size = alr_utf8_read(data, strnlen(text, 4), code);
+    size_t length = 0;
+    while (length < 4 && data[length] != 0) {
+        length++;
+    }
+    const size_t size = alr_utf8_read(data, length, code);
     if (size == 0) {
         *code = data[0];
         return 1;

@@ -80,6 +80,23 @@ test("a link that replaces a folder during the visit is not followed", async () 
   outsideStays();
 });
 
+// A mount needs its own namespace, so nothing changes on this PC.
+const namespace = process.env.ALR_SUDO_TESTS ? ["sudo", "-n", "unshare", "-m"] : ["unshare", "-r", "-m"];
+const canMount = !windows && Bun.spawnSync([...namespace, "mount", "-t", "tmpfs", "none", "/mnt"]).exitCode === 0;
+
+test.if(canMount)("a folder that is mounted in the folder is not deleted", async () => {
+  mkdirSync(join(victim, "disk"));
+  mkdirSync(join(victim, "bind"));
+  const script = `mount -t tmpfs none "$1/disk" && touch "$1/disk/keep" && mount --bind "$2" "$1/bind" &&
+    yes "" | "$3" "$1"; ls "$1/disk"`;
+  const child = Bun.spawnSync([...namespace, "sh", "-c", script, "sh", victim, outside, program("folder_check")]);
+  const out = child.stdout.toString();
+  expect(out.split("\n").filter((line) => line === "failed: Another disk is mounted in the folder.").length).toBe(2);
+  expect(out).toEndWith("end\nkeep\n");
+  expect(existsSync(join(victim, "sub"))).toBe(false);
+  outsideStays();
+});
+
 test.if(windows)("a folder that becomes a junction during the visit is not followed", async () => {
   const steps = await remove("entry victim/sub/a.txt", () => {
     const sub = join(victim, "sub");

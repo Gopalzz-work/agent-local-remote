@@ -145,7 +145,7 @@ static void report(const struct search *search, const uint8_t *line, size_t size
     const char *path = search->visit->walk.path;
     const size_t length = strlen(path);
     uint8_t *record = alr_visit_record(search->visit, ALR_SEARCH_HEADER_BYTES + length + (end - start));
-    record[0] = (uint8_t)((start > 0 || search->start_is_cut ? ALR_FOUND_CUT_START : 0) |
+    record[0] = (uint8_t)((start > 0 || search->start_is_cut ? ALR_FOUND_CUT_START : 0) +
                           (end < size || is_open ? ALR_FOUND_CUT_END : 0));
     alr_put_u32(record + 1, search->line);
     alr_put_u16(record + 5, (uint16_t)length);

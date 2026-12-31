@@ -3,6 +3,7 @@
 #include <assert.h>
 #include <errno.h>
 #include <fcntl.h>
+#include <linux/openat2.h>
 #include <limits.h>
 #include <stdio.h>
 #include <string.h>
@@ -247,14 +248,33 @@ static bool is_calculated(int descriptor)
     return false;
 }
 
+/* Opens the current entry, if it is a real folder. For a deletion, the kernel also refuses a mounted folder. A
+ * comparison of the disks is not sufficient, because a bind mount can show a folder of the same disk. */
+static int open_child(const struct alr_folder *folder, enum alr_folder_use use)
+{
+    const int flags = O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC | O_NONBLOCK;
+    if (use == ALR_FOLDER_DELETE) {
+        const struct open_how how = {.flags = (uint64_t)(uint32_t)flags,
+                                     .resolve = RESOLVE_NO_XDEV | RESOLVE_NO_SYMLINKS};
+        const long descriptor = syscall(SYS_openat2, folder->descriptor, name_of(folder), &how, sizeof how);
+        /* Linux before 5.6 and some containers do not have this call. */
+        if (descriptor >= 0 || (errno != ENOSYS && errno != EPERM)) {
+            return (int)descriptor;
+        }
+    }
+    return openat(folder->descriptor, name_of(folder), flags);
+}
+
 enum alr_disk_status alr_folder_enter(struct alr_folder *folder, enum alr_folder_use use, struct alr_folder *child)
 {
     assert(folder->open);
     /* O_NOFOLLOW: a link that replaced the folder gives an error. */
-    const int descriptor = openat(folder->descriptor, name_of(folder),
-                                  O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC | O_NONBLOCK);
+    const int descriptor = open_child(folder, use);
     if (descriptor == -1 && (errno == ENOTDIR || errno == ELOOP)) {
         return ALR_DISK_CHANGED;
+    }
+    if (descriptor == -1 && errno == EXDEV) {
+        return ALR_DISK_MOUNT;
     }
     enum alr_disk_status status = take(child, descriptor);
     if (status == ALR_DISK_OK && child->volume != folder->volume) {

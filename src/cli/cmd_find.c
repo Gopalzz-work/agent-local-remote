@@ -155,9 +155,9 @@ static bool print_search(struct line *line, const uint8_t *record, size_t size)
     (void)snprintf(number, sizeof number, ":%" PRIu32 ":", alr_get_u32(record + 1));
     put_name(line, path, length);
     put_text(line, number);
-    put_text(line, (flags & ALR_FOUND_CUT_START) != 0 ? "..." : "");
+    put_text(line, (flags & (uint32_t)ALR_FOUND_CUT_START) != 0 ? "..." : "");
     put(line, path + length, size - ALR_SEARCH_HEADER_BYTES - length);
-    put_text(line, (flags & ALR_FOUND_CUT_END) != 0 ? "..." : "");
+    put_text(line, (flags & (uint32_t)ALR_FOUND_CUT_END) != 0 ? "..." : "");
     return true;
 }
 
