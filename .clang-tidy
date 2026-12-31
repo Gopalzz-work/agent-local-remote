@@ -1,0 +1,60 @@
+---
+# SEI CERT C and the adjusted Power of 10 rules, for C11. A clean run is not proof of compliance.
+#
+# Power of 10 rule -> check
+#   1  no setjmp, no recursion      portability-restrict-system-includes, misc-no-recursion
+#      no goto                      No check works for C (avoid-goto is for C++ only). A source scan must find it.
+#   2  loops with a fixed limit     bugprone-infinite-loop finds some cases. Review the others.
+#   3  no heap after start          bugprone-unsafe-functions. Start code can use NOLINTNEXTLINE with a reason.
+#   4  60 lines for each function   readability-function-size
+#   5  assertions                   bugprone-assert-side-effect. Review finds missing assertions.
+#   6  smallest scope               misc-use-internal-linkage, cppcoreguidelines-init-variables. Review the others.
+#   7  check return values          bugprone-unused-return-value. A (void) cast is permitted, with a reason.
+#   8  simple preprocessor          bugprone-macro-*. Review finds #ifdef outside the platform folder.
+#   9  limited pointers             No check exists. Review only.
+#   10 all warnings are errors      WarningsAsErrors, and the compiler flags in CMake.
+#
+# Checks turned off, and why:
+#   DeprecatedOrUnsafeBufferHandling  It wants memcpy_s and similar functions, which glibc does not have.
+#   easily-swappable-parameters       It reports each pair of adjacent parameters with similar types.
+#   readability-implicit-bool-conversion  LLVM 23 reports a C comparison result that returns as bool.
+# assert-side-effect.CheckFunctionCalls stays false: the glibc assert macro contains a function call.
+Checks: >-
+  -*,
+  clang-diagnostic-*,
+  clang-analyzer-*,
+  -clang-analyzer-security.insecureAPI.DeprecatedOrUnsafeBufferHandling,
+  bugprone-*,
+  -bugprone-easily-swappable-parameters,
+  cert-*,
+  concurrency-*,
+  cppcoreguidelines-init-variables,
+  misc-header-include-cycle,
+  misc-misplaced-const,
+  misc-no-recursion,
+  misc-redundant-expression,
+  misc-static-assert,
+  misc-unused-parameters,
+  misc-use-internal-linkage,
+  performance-no-int-to-ptr,
+  portability-restrict-system-includes,
+  readability-braces-around-statements,
+  readability-function-size,
+  readability-inconsistent-declaration-parameter-name,
+  readability-isolate-declaration,
+  readability-misleading-indentation,
+  readability-non-const-parameter,
+  readability-redundant-declaration
+WarningsAsErrors: '*'
+HeaderFilterRegex: '.*'
+CheckOptions:
+  readability-function-size.LineThreshold: '60'
+  portability-restrict-system-includes.Includes: '*,-setjmp.h'
+  bugprone-assert-side-effect.CheckFunctionCalls: 'false'
+  bugprone-unused-return-value.CheckedFunctions: '.*'
+  bugprone-unused-return-value.AllowCastToVoid: 'true'
+  bugprone-unsafe-functions.CustomFunctions: >-
+    ^::(malloc|calloc|realloc|aligned_alloc|free|strdup|strndup|_strdup|asprintf|vasprintf)$,a fixed buffer,uses the heap;
+    ^::(HeapAlloc|HeapReAlloc|LocalAlloc|GlobalAlloc|VirtualAlloc)$,a fixed buffer,uses the heap;
+    ^::(alloca|_alloca|__builtin_alloca)$,a fixed buffer,has no stack limit;
+    ^::(strcpy|strcat|sprintf|vsprintf|strncpy|strncat)$,snprintf or a checked memcpy,can overflow or omit the terminator
