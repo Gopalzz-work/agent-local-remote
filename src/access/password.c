@@ -6,6 +6,7 @@
 
 #include "common/bytes.h"
 #include "common/program.h"
+#include "platform/terminal.h"
 #include "tls/tls.h"
 
 /* The text has the same form as in PostgreSQL:
@@ -36,13 +37,36 @@ const char *alr_password_problem(const char *password)
 
 _Static_assert(ALR_MIN_PASSWORD_CHARS == 12U, "The text above is wrong.");
 
-static bool write_verifier(const char *path, const struct alr_verifier *verifier)
+const char *alr_password_ask_new(char password[ALR_PASSWORD_TEXT_BYTES])
 {
+    assert(password != NULL);
+    char again[ALR_PASSWORD_TEXT_BYTES] = "";
+    password[0] = '\0';
+    if (!alr_terminal_ask("New Tools Password (12 characters or more): ", password, ALR_PASSWORD_TEXT_BYTES)) {
+        return "No password was typed.";
+    }
+    const char *problem = alr_password_problem(password);
+    if (problem != NULL) {
+        return problem;
+    }
+    const bool same = alr_terminal_ask("The same password again: ", again, sizeof again) &&
+                      strlen(password) == strlen(again) && alr_same_secret(password, again, strlen(password));
+    alr_tls_clear(again, sizeof again);
+    return same ? NULL : "The two passwords are different.";
+}
+
+bool alr_password_write(const char *folder, const struct alr_verifier *verifier)
+{
+    assert(folder != NULL && verifier != NULL);
+    char path[ALR_MAX_PATH_BYTES];
     char salt[SALT_CHARS + 1];
     char stored[KEY_CHARS + 1];
     char server[KEY_CHARS + 1];
     char text[FILE_BYTES];
     int length = 0;
+    if (!alr_folder_create(folder) || !alr_path_join(folder, PASSWORD_FILE, path, sizeof path)) {
+        return false;
+    }
     if (alr_base64_write(verifier->salt, sizeof verifier->salt, salt, sizeof salt) &&
         alr_base64_write(verifier->stored, sizeof verifier->stored, stored, sizeof stored) &&
         alr_base64_write(verifier->server, sizeof verifier->server, server, sizeof server)) {
@@ -57,22 +81,26 @@ static bool write_verifier(const char *path, const struct alr_verifier *verifier
     return written;
 }
 
-bool alr_password_save(const char *folder, const char *password)
+bool alr_password_derive(const char *password, struct alr_verifier *verifier)
 {
-    assert(folder != NULL && password != NULL && alr_password_problem(password) == NULL);
-    char path[ALR_MAX_PATH_BYTES];
-    struct alr_verifier verifier = {.iterations = ALR_PASSWORD_ITERATIONS};
+    assert(password != NULL && verifier != NULL && alr_password_problem(password) == NULL);
     struct alr_scram_keys keys;
-    if (!alr_folder_create(folder) || !alr_path_join(folder, PASSWORD_FILE, path, sizeof path) ||
-        !alr_random_bytes(verifier.salt, sizeof verifier.salt) ||
-        !alr_scram_derive(password, strlen(password), verifier.salt, sizeof verifier.salt,
-                          verifier.iterations, &keys)) {
+    *verifier = (struct alr_verifier){.iterations = ALR_PASSWORD_ITERATIONS};
+    if (!alr_random_bytes(verifier->salt, sizeof verifier->salt) ||
+        !alr_scram_derive(password, strlen(password), verifier->salt, sizeof verifier->salt,
+                          verifier->iterations, &keys)) {
         return false;
     }
-    alr_copy(verifier.stored, keys.stored, sizeof verifier.stored);
-    alr_copy(verifier.server, keys.server, sizeof verifier.server);
-    const bool written = write_verifier(path, &verifier);
+    alr_copy(verifier->stored, keys.stored, sizeof verifier->stored);
+    alr_copy(verifier->server, keys.server, sizeof verifier->server);
     alr_tls_clear(&keys, sizeof keys);
+    return true;
+}
+
+bool alr_password_save(const char *folder, const char *password)
+{
+    struct alr_verifier verifier;
+    const bool written = alr_password_derive(password, &verifier) && alr_password_write(folder, &verifier);
     alr_tls_clear(&verifier, sizeof verifier);
     return written;
 }
