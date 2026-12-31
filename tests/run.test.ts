@@ -92,6 +92,14 @@ test("output is UTF-8", async () => {
   }
 });
 
+const slowStart = join(process.env.ALR_BIN!, "slow_start.so");
+test.skipIf(!existsSync(slowStart))("a command can end before the Target Tool knows that it started", async () => {
+  await rig.stopTarget();
+  rig.targetEnv = { LD_PRELOAD: realpathSync(slowStart) };
+  await rig.startTarget();
+  for (let i = 0; i < 3; i++) expect(await shell("echo x; echo y >&2; exit 3")).toEqual({ code: 3, out: "x\n", err: "y\n" });
+});
+
 // Exit codes
 
 test("alr returns the exit code of the command", async () => {
