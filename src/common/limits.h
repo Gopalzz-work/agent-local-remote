@@ -18,6 +18,11 @@
 /* Packets. A smaller packet is not compressed. */
 #define ALR_MIN_COMPRESS_BYTES 512U
 
+/* TLS. Encrypted bytes that wait in each direction. It has space for one full TLS record. */
+#define ALR_TLS_BUFFER_BYTES (UINT64_C(17) * 1024)
+/* The certificate of the other side. One with an ML-DSA-65 key has less than 6 KB. */
+#define ALR_TLS_MAX_CERTIFICATE_BYTES 16384
+
 /* Tools Password */
 #define ALR_MIN_PASSWORD_CHARS 12U
 #define ALR_MAX_WRONG_PASSWORDS 5U

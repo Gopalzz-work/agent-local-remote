@@ -18,6 +18,36 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
     "-DCOMMAND=sh\;-c\;\"$1\" --version >/dev/full\;sh\;$<TARGET_FILE:alr>" -DEXIT=1)
 endif()
 
+add_executable(tls_check tls_check.c)
+target_link_libraries(tls_check PRIVATE alr_tls)
+foreach(case IN ITEMS
+    controller_and_target
+    target_accepts_post_quantum controller_accepts_post_quantum
+    target_refuses_classic_exchange controller_refuses_classic_exchange
+    target_refuses_classic_key controller_refuses_classic_key
+    target_refuses_missing_key)
+  alr_test(tls.${case} "-DCOMMAND=$<TARGET_FILE:tls_check>\;${case}" -DEXIT=0)
+endforeach()
+
+# tls_check has the same link settings as the programs, and it always contains OpenSSL.
+if(MSVC)
+  find_program(ALR_DUMPBIN NAMES dumpbin HINTS "${compiler_dir}" REQUIRED)
+  set(list_libraries "-DTOOL=${ALR_DUMPBIN}" "-DARGUMENTS=/nologo /dependents")
+  set(forbidden "[^ \n]*(ssl|crypto|vcruntime|ucrtbase|api-ms-win-crt)[^ \n]*[.]dll")
+else()
+  set(list_libraries "-DTOOL=${CMAKE_READELF}" "-DARGUMENTS=-W -l -d")
+  if(ALR_STATIC)
+    set(forbidden "INTERP|NEEDED")
+  else()
+    set(forbidden "NEEDED[^\n]*(ssl|crypto)")
+  endif()
+endif()
+foreach(program IN ITEMS alr-broker alr-target tls_check)
+  add_test(NAME ${program}.dependencies
+    COMMAND "${CMAKE_COMMAND}" "-DPROGRAM=$<TARGET_FILE:${program}>" ${list_libraries}
+      "-DFORBIDDEN=${forbidden}" -P "${CMAKE_CURRENT_SOURCE_DIR}/dependencies.cmake")
+endforeach()
+
 # The build runs the same script on the repo. See cmake/AlrSourceScan.cmake.
 function(alr_scan_test fixture)
   alr_test(source_scan.${fixture}

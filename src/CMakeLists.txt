@@ -13,6 +13,11 @@ add_library(alr_common STATIC common/program.c)
 target_include_directories(alr_common PUBLIC "${CMAKE_CURRENT_BINARY_DIR}/generated")
 target_link_libraries(alr_common PUBLIC alr_platform)
 
+# The only code that uses TLS. The Broker and the Target Tool share it.
+add_library(alr_tls STATIC tls/tls.c)
+target_include_directories(alr_tls PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}")
+target_link_libraries(alr_tls PUBLIC alr_options alr_openssl)
+
 add_executable(alr cli/main.c)
 add_executable(alr-broker broker/main.c)
 add_executable(alr-target target/main.c)
