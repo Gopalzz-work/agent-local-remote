@@ -17,6 +17,46 @@
 
 /* Packets. A smaller packet is not compressed. */
 #define ALR_MIN_COMPRESS_BYTES 512U
+/* The largest content of one packet. Large data moves in blocks of this size. */
+#define ALR_BLOCK_BYTES 16384U
+/* Bytes that one side can send on one stream before the other side reads them. */
+#define ALR_STREAM_WINDOW_BYTES (128U * 1024U)
+/* Packets that wait for the network on one connection. A new data packet needs ALR_LINK_SPARE_BYTES
+ * of free space after it, so that data never blocks the small packets. */
+#define ALR_LINK_OUT_BYTES (96U * 1024U)
+#define ALR_LINK_SPARE_BYTES 4096U
+/* Commands, and other work at the same time. */
+#define ALR_MAX_STREAMS_PER_LINK 32U
+#define ALR_MAX_RESULT_TEXT_BYTES 512U
+#define ALR_MAX_VERSION_BYTES 32U
+
+/* Connections */
+#define ALR_MAX_IO 192U
+#define ALR_IO_BUFFER_BYTES 16384U
+/* New connections that the operating system can finish before the program asks for them. */
+#define ALR_IO_BACKLOG 8U
+/* From the start of a connection until both sides can send requests. */
+#define ALR_CONNECT_MS 10000U
+/* After this time with no packet, a side asks for a sign of life. The answer must come in time. */
+#define ALR_QUIET_MS 5000U
+#define ALR_ANSWER_MS 10000U
+/* The time to send the last bytes of a connection that stops. */
+#define ALR_CLOSE_MS 2000U
+/* The longest sleep of an event loop. It limits how late a time limit is found. */
+#define ALR_LOOP_MS 500U
+
+/* Target Tool */
+#define ALR_DEFAULT_PORT 47820U
+#define ALR_MAX_CONTROLLERS 16U
+#define ALR_MAX_REQUESTS 128U
+
+/* Names and state files. ALR_MAX_ADDRESS_BYTES includes a port. */
+#define ALR_MAX_PATH_BYTES 1024U
+#define ALR_MAX_ADDRESS_BYTES 128U
+#define ALR_MAX_KEY_FILE_BYTES 16384U
+#define ALR_MAX_TRUST_FILE_BYTES 65536U
+#define ALR_MAX_ARGUMENTS 256U
+#define ALR_MAX_ARGUMENT_BYTES 65536U
 
 /* TLS. Encrypted bytes that wait in each direction. It has space for one full TLS record. */
 #define ALR_TLS_BUFFER_BYTES (UINT64_C(17) * 1024)
@@ -31,6 +71,14 @@
 
 /* Broker and log on the Controller */
 #define ALR_BROKER_IDLE_SECONDS (30U * 60U)
+#define ALR_BROKER_START_MS 10000U
+/* The CLI tries again to start the Broker after this time. */
+#define ALR_BROKER_RETRY_MS 1000U
+#define ALR_BROKER_LOCK_MS 2000U
+#define ALR_BROKER_STOP_MS 5000U
+#define ALR_MAX_LOCAL_CLIENTS 64U
+#define ALR_MAX_TARGETS 16U
+#define ALR_MAX_RELAYS 64U
 #define ALR_LOG_KEEP_DAYS 30U
 
 #endif

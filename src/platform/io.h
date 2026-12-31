@@ -1,0 +1,57 @@
+#ifndef ALR_PLATFORM_IO_H
+#define ALR_PLATFORM_IO_H
+
+/* Byte streams that never block: TCP connections and local connections in one PC.
+ *
+ * An event loop calls each function until it returns WAIT, and then calls alr_io_wait. That call
+ * returns when one of the functions that returned WAIT can continue. All memory is in this module. */
+
+#include <stdbool.h>
+#include <stddef.h>
+#include <stdint.h>
+
+enum alr_io_status {
+    ALR_IO_OK,
+    ALR_IO_WAIT,
+    /* The other side closed the stream, or it is lost. alr_io_reason explains it. */
+    ALR_IO_CLOSED
+};
+
+struct alr_io;
+
+bool alr_io_start(void);
+void alr_io_stop(void);
+
+/* A numeric IPv4 or IPv6 address. */
+bool alr_io_address_valid(const char *address);
+
+/* These functions return NULL if the stream is not possible or if all ALR_MAX_IO streams are in use.
+ * With port 0 the system selects a port. <actual> gets the port. */
+struct alr_io *alr_io_listen_tcp(const char *address, uint16_t port, uint16_t *actual);
+struct alr_io *alr_io_connect_tcp(const char *address, uint16_t port);
+
+/* A local connection works only between processes of the same user account. The system gets a new
+ * name for each listener. <folder> must be a private folder. */
+struct alr_io *alr_io_listen_local(const char *folder, char *name, size_t size);
+struct alr_io *alr_io_connect_local(const char *name);
+
+/* Returns NULL if no new connection waits. */
+struct alr_io *alr_io_accept(struct alr_io *listener);
+
+/* OK after a new connection is complete. */
+enum alr_io_status alr_io_connected(struct alr_io *io);
+
+/* <done> is more than 0 only with OK. */
+enum alr_io_status alr_io_read(struct alr_io *io, uint8_t *data, size_t size, size_t *done);
+enum alr_io_status alr_io_write(struct alr_io *io, const uint8_t *data, size_t size, size_t *done);
+/* OK after the system has all written bytes. alr_io_close can destroy bytes before that. */
+enum alr_io_status alr_io_flush(struct alr_io *io);
+/* Tells the other side of a TCP connection that no more bytes follow. Flush first. */
+void alr_io_end(struct alr_io *io);
+
+const char *alr_io_reason(const struct alr_io *io);
+void alr_io_close(struct alr_io *io);
+
+void alr_io_wait(uint32_t timeout_ms);
+
+#endif

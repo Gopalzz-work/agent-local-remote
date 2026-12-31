@@ -3,10 +3,187 @@
 #include <fcntl.h>
 #include <io.h>
 #include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <wchar.h>
 
-bool alr_platform_start(void)
+#include "platform/windows_common.h"
+
+#include <sddl.h>
+#include <shellapi.h>
+
+#include "platform/files.h"
+
+/* A user SID as text has less than 190 characters. */
+enum { SDDL_CHARS = 256, TOKEN_USER_BYTES = sizeof(TOKEN_USER) + SECURITY_MAX_SID_SIZE };
+
+union token_user {
+    TOKEN_USER user;
+    BYTE bytes[TOKEN_USER_BYTES];
+};
+
+bool alr_windows_wide(const char *text, wchar_t *wide, size_t count)
 {
+    return count <= INT_MAX &&
+           MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, text, -1, wide, (int)count) > 0;
+}
+
+static bool narrow(const wchar_t *wide, char *text, size_t size)
+{
+    return size <= INT_MAX && WideCharToMultiByte(CP_UTF8, WC_ERR_INVALID_CHARS, wide, -1, text,
+                                                  (int)size, NULL, NULL) > 0;
+}
+
+static bool token_user(HANDLE token, union token_user *result)
+{
+    DWORD size = 0;
+    return GetTokenInformation(token, TokenUser, result, sizeof *result, &size) != 0;
+}
+
+static bool process_user(union token_user *result)
+{
+    HANDLE token = NULL;
+    if (!OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &token)) {
+        return false;
+    }
+    const bool known = token_user(token, result);
+    (void)CloseHandle(token); /* The handle was only for reading. */
+    return known;
+}
+
+bool alr_windows_same_user(HANDLE token)
+{
+    union token_user self;
+    union token_user other;
+    return process_user(&self) && token_user(token, &other) &&
+           EqualSid(self.user.User.Sid, other.user.User.Sid) != 0;
+}
+
+bool alr_windows_private(SECURITY_ATTRIBUTES *attributes)
+{
+    union token_user self;
+    wchar_t *sid = NULL;
+    if (!process_user(&self) || !ConvertSidToStringSidW(self.user.User.Sid, &sid)) {
+        return false;
+    }
+    /* P: no rights from the folder above. OICI: files in a new folder get the same rights. */
+    wchar_t text[SDDL_CHARS];
+    const int length = swprintf(text, SDDL_CHARS, L"D:P(A;OICI;GA;;;%ls)", sid);
+    (void)LocalFree(sid); /* It fails only for a wrong pointer. */
+    *attributes = (SECURITY_ATTRIBUTES){.nLength = sizeof *attributes, .bInheritHandle = FALSE};
+    return length > 0 &&
+           ConvertStringSecurityDescriptorToSecurityDescriptorW(
+               text, SDDL_REVISION_1, &attributes->lpSecurityDescriptor, NULL) != 0;
+}
+
+/* The normal arguments of main have the code page of the system, which cannot hold each name. */
+static bool read_arguments(struct alr_arguments *arguments)
+{
+    static char text[ALR_MAX_ARGUMENT_BYTES];
+    static const char *values[ALR_MAX_ARGUMENTS + 1];
+    int count = 0;
+    wchar_t **wide = CommandLineToArgvW(GetCommandLineW(), &count);
+    if (wide == NULL) {
+        return false;
+    }
+    bool complete = count > 0 && count <= (int)ALR_MAX_ARGUMENTS;
+    size_t used = 0;
+    for (int i = 0; complete && i < count; i++) {
+        complete = used < sizeof text && narrow(wide[i], text + used, sizeof text - used);
+        if (complete) {
+            values[i] = text + used;
+            used += strlen(text + used) + 1;
+        }
+    }
+    (void)LocalFree(wide); /* It fails only for a wrong pointer. */
+    arguments->count = count;
+    arguments->values = values;
+    return complete;
+}
+
+bool alr_platform_start(int argc, char *const argv[], struct alr_arguments *arguments)
+{
+    (void)argc;
+    (void)argv;
     /* Text mode changes each LF to CR LF. */
-    return _setmode(_fileno(stdout), _O_BINARY) != -1 &&
-           _setmode(_fileno(stderr), _O_BINARY) != -1;
+    return _setmode(_fileno(stdout), _O_BINARY) != -1 && _setmode(_fileno(stderr), _O_BINARY) != -1 &&
+           read_arguments(arguments);
+}
+
+uint64_t alr_platform_now_ms(void)
+{
+    return GetTickCount64();
+}
+
+void alr_platform_sleep_ms(uint32_t time)
+{
+    Sleep(time);
+}
+
+bool alr_platform_environment(const char *name, char *value, size_t size)
+{
+    wchar_t wide_name[ALR_MAX_ADDRESS_BYTES];
+    wchar_t wide_value[ALR_MAX_PATH_BYTES] = L"";
+    value[0] = '\0';
+    if (!alr_windows_wide(name, wide_name, ALR_MAX_ADDRESS_BYTES)) {
+        return false;
+    }
+    const DWORD length = GetEnvironmentVariableW(wide_name, wide_value, ALR_MAX_PATH_BYTES);
+    return length < ALR_MAX_PATH_BYTES && narrow(wide_value, value, size);
+}
+
+bool alr_platform_user_folder(char *path, size_t size)
+{
+    char base[ALR_MAX_PATH_BYTES];
+    return alr_platform_environment("LOCALAPPDATA", base, sizeof base) && base[0] != '\0' &&
+           alr_path_join(base, "alr", path, size);
+}
+
+bool alr_platform_start_background(const char *program, const char *argument)
+{
+    wchar_t path[ALR_MAX_PATH_BYTES];
+    wchar_t wide_program[ALR_MAX_ADDRESS_BYTES];
+    wchar_t wide_argument[ALR_MAX_ADDRESS_BYTES];
+    wchar_t command[ALR_MAX_PATH_BYTES * 2];
+    wchar_t folder[ALR_MAX_PATH_BYTES];
+    const DWORD length = GetModuleFileNameW(NULL, path, ALR_MAX_PATH_BYTES);
+    if (length == 0 || length >= ALR_MAX_PATH_BYTES ||
+        !alr_windows_wide(program, wide_program, ALR_MAX_ADDRESS_BYTES) ||
+        !alr_windows_wide(argument, wide_argument, ALR_MAX_ADDRESS_BYTES)) {
+        return false;
+    }
+    wchar_t *name = wcsrchr(path, L'\\');
+    if (name == NULL) {
+        return false;
+    }
+    const size_t space = ALR_MAX_PATH_BYTES - (size_t)(name + 1 - path);
+    if (swprintf(name + 1, space, L"%ls.exe", wide_program) < 0 ||
+        swprintf(command, ALR_MAX_PATH_BYTES * 2, L"\"%ls\" %ls", path, wide_argument) < 0) {
+        return false;
+    }
+    /* The current folder would stay in use, so that nobody could delete it. */
+    const UINT folder_length = GetSystemDirectoryW(folder, ALR_MAX_PATH_BYTES);
+    if (folder_length == 0 || folder_length >= ALR_MAX_PATH_BYTES) {
+        return false;
+    }
+    STARTUPINFOW start = {.cb = sizeof start};
+    PROCESS_INFORMATION process = {0};
+    const DWORD flags = CREATE_NO_WINDOW | CREATE_NEW_PROCESS_GROUP;
+    /* The agent can run this program in a job object that stops all its processes at the end. Not each
+     * job object permits an exit, so the second call stays in it. */
+    if (!CreateProcessW(path, command, NULL, NULL, FALSE, flags | CREATE_BREAKAWAY_FROM_JOB, NULL, folder,
+                        &start, &process) &&
+        !CreateProcessW(path, command, NULL, NULL, FALSE, flags, NULL, folder, &start, &process)) {
+        return false;
+    }
+    (void)CloseHandle(process.hThread);  /* The new process continues without these handles. */
+    (void)CloseHandle(process.hProcess);
+    return true;
+}
+
+bool alr_platform_errors_to_file(const char *path)
+{
+    wchar_t wide[ALR_MAX_PATH_BYTES];
+    return alr_windows_wide(path, wide, ALR_MAX_PATH_BYTES) && _wfreopen(wide, L"wb", stderr) != NULL &&
+           setvbuf(stderr, NULL, _IONBF, 0) == 0;
 }

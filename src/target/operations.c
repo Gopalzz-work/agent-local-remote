@@ -1,0 +1,30 @@
+#include "target/operations.h"
+
+#include <assert.h>
+#include <stdio.h>
+
+#include "target/operations_list.h"
+
+static const struct alr_operation operations[] = {
+    {ALR_OPERATION_PING, alr_ping_start, alr_ping_step, NULL},
+};
+
+const struct alr_operation *alr_operation_find(uint16_t id)
+{
+    for (size_t i = 0; i < sizeof operations / sizeof operations[0]; i++) {
+        if (operations[i].id == id) {
+            return &operations[i];
+        }
+    }
+    return NULL;
+}
+
+void alr_request_finish(struct alr_request *request, enum alr_status status, uint32_t code, const char *text)
+{
+    assert(request != NULL && !request->finished && text != NULL);
+    request->finished = true;
+    request->result.status = (uint32_t)status;
+    request->result.code = code;
+    /* A text that is too long is cut. */
+    (void)snprintf(request->result.text, sizeof request->result.text, "%s", text);
+}

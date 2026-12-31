@@ -1,0 +1,46 @@
+#ifndef ALR_TARGET_OPERATIONS_H
+#define ALR_TARGET_OPERATIONS_H
+
+/* The operations of the Target Tool. To add one:
+ *   1. Add its number to common/operations.h.
+ *   2. Write its functions in a new file target/op_<name>.c.
+ *   3. Add one line to the table in operations.c.
+ * The Broker sends each operation of a Target on with no change. */
+
+#include <stdbool.h>
+#include <stddef.h>
+#include <stdint.h>
+
+#include "common/operations.h"
+#include "link/link.h"
+
+struct alr_request {
+    /* Less than ALR_MAX_REQUESTS, and different for each request that runs. An operation keeps its data
+     * in a fixed array of its own, with this index. */
+    size_t slot;
+    const struct alr_operation *operation;
+    struct alr_stream *stream;
+    bool finished;
+    struct alr_result result;
+};
+
+struct alr_operation {
+    uint16_t id;
+    /* Starts the work. <arguments> is valid only during this call. It comes from outside, so check it.
+     * False means that the arguments are wrong. Then <stop> is not called. */
+    bool (*start)(struct alr_request *request, const uint8_t *arguments, size_t size);
+    /* Does a small part of the work, with no wait. Returns true if something moved. It is called again
+     * and again until alr_request_finish. */
+    bool (*step)(struct alr_request *request);
+    /* Frees everything. It is called one time after each good start: at the end, after a cancel and
+     * after a lost connection. The stream is possibly not valid. NULL if there is nothing to free. */
+    void (*stop)(struct alr_request *request);
+};
+
+/* Ends the request. The result goes out after all data that was sent before. <text> can be "". */
+void alr_request_finish(struct alr_request *request, enum alr_status status, uint32_t code, const char *text);
+
+/* NULL if this version does not know the operation. */
+const struct alr_operation *alr_operation_find(uint16_t id);
+
+#endif

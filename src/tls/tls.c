@@ -1,19 +1,22 @@
 #include "tls/tls.h"
 
 #include <assert.h>
+#include <limits.h>
 #include <openssl/bio.h>
+#include <openssl/crypto.h>
 #include <openssl/err.h>
 #include <openssl/evp.h>
+#include <openssl/pem.h>
 #include <openssl/ssl.h>
 #include <openssl/x509.h>
 
 #include "common/limits.h"
 
-bool alr_tls_identity_create(struct alr_tls_identity *identity)
-{
-    assert(identity != NULL);
+#define KEY_TYPE "ML-DSA-65"
 
-    identity->key = EVP_PKEY_Q_keygen(NULL, NULL, "ML-DSA-65");
+/* Completes an identity that has only a key. After an error it frees the key too. */
+static bool make_certificate(struct alr_tls_identity *identity)
+{
     identity->certificate = X509_new();
     X509 *certificate = identity->certificate;
     if (identity->key == NULL || certificate == NULL) {
@@ -36,6 +39,53 @@ bool alr_tls_identity_create(struct alr_tls_identity *identity)
         return false;
     }
     return true;
+}
+
+bool alr_tls_identity_create(struct alr_tls_identity *identity)
+{
+    assert(identity != NULL);
+    identity->key = EVP_PKEY_Q_keygen(NULL, NULL, KEY_TYPE);
+    return make_certificate(identity);
+}
+
+size_t alr_tls_identity_save(const struct alr_tls_identity *identity, uint8_t *pem, size_t size)
+{
+    assert(identity != NULL && identity->key != NULL && pem != NULL);
+    size_t done = 0;
+    BIO *memory = BIO_new(BIO_s_secmem());
+    if (memory == NULL) {
+        return 0;
+    }
+    if (PEM_write_bio_PrivateKey(memory, identity->key, NULL, NULL, 0, NULL, NULL) != 1 ||
+        BIO_pending(memory) <= 0 || (size_t)BIO_pending(memory) > size ||
+        BIO_read_ex(memory, pem, size, &done) != 1) {
+        done = 0;
+    }
+    (void)BIO_free(memory); /* It fails only for NULL. */
+    return done;
+}
+
+bool alr_tls_identity_load(struct alr_tls_identity *identity, const uint8_t *pem, size_t size)
+{
+    assert(identity != NULL && pem != NULL && size <= INT_MAX);
+    identity->certificate = NULL;
+    identity->key = NULL;
+    BIO *memory = BIO_new_mem_buf(pem, (int)size);
+    if (memory == NULL) {
+        return false;
+    }
+    identity->key = PEM_read_bio_PrivateKey(memory, NULL, NULL, NULL);
+    (void)BIO_free(memory); /* It fails only for NULL. */
+    if (identity->key != NULL && EVP_PKEY_is_a(identity->key, KEY_TYPE) != 1) {
+        alr_tls_identity_free(identity);
+        return false;
+    }
+    return make_certificate(identity);
+}
+
+void alr_tls_clear(void *data, size_t size)
+{
+    OPENSSL_cleanse(data, size);
 }
 
 void alr_tls_identity_free(struct alr_tls_identity *identity)
@@ -80,6 +130,8 @@ static bool set_rules(SSL_CTX *settings)
     SSL_CTX_set_max_cert_list(settings, ALR_TLS_MAX_CERTIFICATE_BYTES);
     /* Each connection does a full handshake, so nothing of an old one is kept. */
     (void)SSL_CTX_set_session_cache_mode(settings, SSL_SESS_CACHE_OFF); /* It returns the old mode. */
+    /* The caller can move its data to another address between two tries. */
+    (void)SSL_CTX_set_mode(settings, SSL_MODE_ENABLE_PARTIAL_WRITE | SSL_MODE_ACCEPT_MOVING_WRITE_BUFFER);
     return SSL_CTX_set_min_proto_version(settings, TLS1_3_VERSION) == 1 &&
            SSL_CTX_set_max_proto_version(settings, TLS1_3_VERSION) == 1 &&
            SSL_CTX_set_ciphersuites(settings, "TLS_AES_256_GCM_SHA384") == 1 &&

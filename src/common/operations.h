@@ -1,0 +1,41 @@
+#ifndef ALR_COMMON_OPERATIONS_H
+#define ALR_COMMON_OPERATIONS_H
+
+#include <stdint.h>
+
+#include "common/limits.h"
+
+/* The number of each operation in an OPEN packet. A number never gets a new meaning, because old
+ * Controllers use it. */
+enum alr_operation_id {
+    /* Operations of the Target Tool. See target/operations.c. */
+    ALR_OPERATION_PING = 1,
+
+    /* Operations of the Broker. See broker/operations.c. The request has no Target. */
+    ALR_OPERATION_STOP_BROKER = 0x8001
+};
+
+/* The result of a request. Every value except OK is an error of alr, not of a remote command. */
+enum alr_status {
+    ALR_STATUS_OK = 0,
+    ALR_STATUS_FAILED = 1,
+    ALR_STATUS_BAD_REQUEST = 2,
+    ALR_STATUS_UNKNOWN_OPERATION = 3,
+    ALR_STATUS_TOO_MANY = 4,
+    ALR_STATUS_CANCELED = 5,
+    /* The Broker has no connection to the Target. */
+    ALR_STATUS_NO_CONNECTION = 6,
+    ALR_STATUS_CONNECTION_LOST = 7,
+    /* The Target does not know the key of the Controller. */
+    ALR_STATUS_ACCESS_REFUSED = 8
+};
+
+struct alr_result {
+    uint32_t status;
+    /* The meaning depends on the operation, for example an exit code. */
+    uint32_t code;
+    /* For a person or an agent. It ends with a null character. */
+    char text[ALR_MAX_RESULT_TEXT_BYTES + 1];
+};
+
+#endif

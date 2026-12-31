@@ -1,0 +1,175 @@
+// Starts the real programs with their own state folders and ports. Each test file uses it.
+import { mkdtempSync, readFileSync, rmSync, writeFileSync, existsSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
+
+const bin = process.env.ALR_BIN;
+if (!bin) throw new Error("ALR_BIN must be the folder with the programs.");
+const program = (name: string) => join(resolve(bin), process.platform === "win32" ? `${name}.exe` : name);
+
+export type Result = { code: number | null; out: string; err: string };
+
+/** Runs one program to its end. The time limit finds a program that keeps the output open. */
+export async function run(name: string, args: string[], env: Record<string, string> = {}): Promise<Result> {
+  const child = Bun.spawn([program(name), ...args], {
+    env: { ...process.env, ...env }, stdin: "ignore", stdout: "pipe", stderr: "pipe", timeout: 60_000,
+  });
+  const [out, err, code] = await Promise.all([
+    new Response(child.stdout).text(), new Response(child.stderr).text(), child.exited,
+  ]);
+  return { code, out, err };
+}
+
+async function key(name: string, args: string[], env: Record<string, string>) {
+  const result = await run(name, args, env);
+  if (!/^[0-9a-f]{64}\n$/.test(result.out)) throw new Error(`No key: ${JSON.stringify(result)}`);
+  return result.out;
+}
+
+/** One Controller and one Target on this PC, with test keys. */
+export class Rig {
+  readonly root = mkdtempSync(join(tmpdir(), "alr-test-"));
+  readonly controller = join(this.root, "controller");
+  readonly target = join(this.root, "target");
+  readonly env: Record<string, string> = { ALR_STATE_DIR: this.controller };
+  port = 0;
+  #process?: Bun.Subprocess<"ignore", "pipe", "inherit">;
+
+  /** trust: false leaves both lists empty. */
+  static async start({ trust = true, env = {} as Record<string, string> } = {}) {
+    const rig = new Rig();
+    Object.assign(rig.env, env);
+    const controllerKey = await key("alr-broker", ["key"], rig.env);
+    const targetKey = await key("alr-target", ["key", "--state", rig.target], {});
+    if (trust) {
+      writeFileSync(join(rig.controller, "trusted_targets"), targetKey);
+      writeFileSync(join(rig.target, "trusted_controllers"), controllerKey);
+    }
+    await rig.startTarget();
+    return rig;
+  }
+
+  get address() {
+    return `127.0.0.1:${this.port}`;
+  }
+
+  get endpoint() {
+    return readFileSync(join(this.controller, "broker.endpoint"), "utf8");
+  }
+
+  get brokerRuns() {
+    return existsSync(join(this.controller, "broker.endpoint"));
+  }
+
+  alr(...args: string[]) {
+    return run("alr", args, this.env);
+  }
+
+  async startTarget() {
+    this.#process = Bun.spawn(
+      [program("alr-target"), "run", "--state", this.target, "--port", String(this.port)],
+      { stdin: "ignore", stdout: "pipe", stderr: "inherit" },
+    );
+    let text = "";
+    for await (const part of this.#process.stdout) {
+      text += new TextDecoder().decode(part);
+      if (text.includes("\n")) break;
+    }
+    const match = /^ready on port (\d+)\n$/.exec(text);
+    if (!match) throw new Error(`The Target Tool did not start: ${text}`);
+    this.port = Number(match[1]);
+  }
+
+  async stopTarget() {
+    this.#process?.kill();
+    await this.#process?.exited;
+  }
+
+  /** Stops everything. The Broker must have no error message. */
+  async stop() {
+    const stopped = await this.alr("stop");
+    await this.stopTarget();
+    const log = join(this.controller, "broker-error.log");
+    const errors = existsSync(log) ? readFileSync(log, "utf8") : "";
+    rmSync(this.root, { recursive: true, maxRetries: 20, retryDelay: 100 });
+    if (stopped.code !== 0 || errors) throw new Error(`Broker: ${JSON.stringify(stopped)} ${errors}`);
+  }
+}
+
+/** A TCP connection point between the Broker and a Target. It counts and can block the traffic. */
+export class Gate {
+  connections = 0;
+  #blocked = false;
+  #waiting: (() => void)[] = [];
+  #listener: ReturnType<typeof Bun.listen>;
+
+  constructor(targetPort: number) {
+    const gate = this;
+    type Side = { other?: Bun.Socket<Side>; queue: Uint8Array[]; early: Uint8Array[] };
+    const forward = (socket: Bun.Socket<Side>, bytes: Uint8Array) => {
+      const send = () => {
+        const other = socket.data.other;
+        if (!other) return void socket.data.early.push(bytes);
+        other.data.queue.push(bytes);
+        flush(other);
+      };
+      if (gate.#blocked) gate.#waiting.push(send);
+      else send();
+    };
+    const flush = (socket: Bun.Socket<Side>) => {
+      const queue = socket.data.queue;
+      while (queue[0]) {
+        const sent = Math.max(0, socket.write(queue[0]));
+        if (sent < queue[0].length) {
+          queue[0] = queue[0].subarray(sent);
+          return;
+        }
+        queue.shift();
+      }
+    };
+    const events = {
+      data: (socket: Bun.Socket<Side>, bytes: Buffer) => forward(socket, new Uint8Array(bytes)),
+      drain: flush,
+      close: (socket: Bun.Socket<Side>) => void socket.data.other?.end(),
+      error: () => {},
+    };
+    this.#listener = Bun.listen<Side>({
+      hostname: "127.0.0.1", port: 0,
+      socket: {
+        ...events,
+        open(socket) {
+          gate.connections++;
+          socket.data = { queue: [], early: [] };
+          void Bun.connect<Side>({
+            hostname: "127.0.0.1", port: targetPort, data: { queue: [], early: [], other: socket },
+            socket: {
+              ...events,
+              open(target) {
+                socket.data.other = target;
+                target.data.queue.push(...socket.data.early);
+                flush(target);
+              },
+            },
+          }).catch(() => socket.end());
+        },
+      },
+    }) as never;
+  }
+
+  get address() {
+    return `127.0.0.1:${this.#listener.port}`;
+  }
+
+  block() {
+    this.#blocked = true;
+  }
+
+  unblock() {
+    this.#blocked = false;
+    for (const send of this.#waiting.splice(0)) send();
+  }
+
+  close() {
+    this.#listener.stop(true);
+  }
+}

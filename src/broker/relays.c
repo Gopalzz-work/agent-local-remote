@@ -1,0 +1,225 @@
+#include "broker/relays.h"
+
+#include <assert.h>
+#include <stdio.h>
+#include <string.h>
+
+#include "broker/operations.h"
+#include "broker/targets.h"
+#include "common/bytes.h"
+#include "platform/io.h"
+
+/* The OPEN packet of a local connection: the operation, the length of the address of the Target, the
+ * address, and the arguments. The Target gets only the operation and the arguments. */
+enum { OPERATION_BYTES = 2, OPEN_FIXED_BYTES = 3 };
+
+struct relay {
+    struct alr_stream *local;   /* NULL: this entry is free. */
+    struct alr_target *target;  /* NULL: the Broker does the operation. */
+    struct alr_stream *remote;  /* NULL: the connection to the Target is not ready. */
+    bool end_sent;
+    bool finished;
+    struct alr_result result;
+};
+
+static struct relay relays[ALR_MAX_RELAYS];
+/* The request that gets the first turn. It changes, so that no request is always the last one. */
+static size_t first;
+
+static void finish(struct relay *relay, enum alr_status status, const char *text)
+{
+    relay->finished = true;
+    relay->result.status = (uint32_t)status;
+    relay->result.code = 0;
+    /* A text that is too long is cut. */
+    (void)snprintf(relay->result.text, sizeof relay->result.text, "%s", text);
+}
+
+static void start(struct relay *relay, uint64_t now)
+{
+    struct alr_chunk open;
+    struct alr_address address;
+    if (!alr_stream_peek(relay->local, &open) || open.size < OPEN_FIXED_BYTES ||
+        open.size - OPEN_FIXED_BYTES < open.data[OPERATION_BYTES]) {
+        finish(relay, ALR_STATUS_BAD_REQUEST, "The request is not complete.");
+        return;
+    }
+    const size_t length = open.data[OPERATION_BYTES];
+    if (length == 0) {
+        alr_broker_operation(alr_get_u16(open.data), &relay->result);
+        relay->finished = true;
+        return;
+    }
+    if (!alr_address_parse((const char *)open.data + OPEN_FIXED_BYTES, length, &address) ||
+        !alr_io_address_valid(address.host)) {
+        finish(relay, ALR_STATUS_BAD_REQUEST, "The Target is not a correct IP address.");
+        return;
+    }
+    relay->target = alr_target_join(&address, now);
+    if (relay->target == NULL) {
+        finish(relay, ALR_STATUS_NO_CONNECTION, "The Broker cannot start one more connection.");
+    }
+}
+
+bool alr_relays_accept(struct alr_link *local, uint64_t now)
+{
+    bool started = false;
+    for (size_t i = 0; i < ALR_MAX_RELAYS; i++) {
+        if (relays[i].local != NULL) {
+            continue;
+        }
+        struct alr_stream *stream = alr_stream_accept(local);
+        if (stream == NULL) {
+            break;
+        }
+        relays[i].local = stream;
+        relays[i].target = NULL;
+        relays[i].remote = NULL;
+        relays[i].end_sent = false;
+        relays[i].finished = false;
+        start(&relays[i], now);
+        started = true;
+    }
+    return started;
+}
+
+/* Reports why the connection to the Target ended. */
+static void finish_lost(struct relay *relay)
+{
+    const struct alr_target *target = relay->target;
+    char text[ALR_MAX_RESULT_TEXT_BYTES];
+    const char *reason = target->secure.reason == NULL ? "The connection was lost." : target->secure.reason;
+    const char *format = strchr(target->address.host, ':') == NULL ? "%s:%u: %s" : "[%s]:%u: %s";
+    enum alr_status status = relay->remote == NULL ? ALR_STATUS_NO_CONNECTION : ALR_STATUS_CONNECTION_LOST;
+    if (target->secure.refused) {
+        status = ALR_STATUS_ACCESS_REFUSED;
+        reason = "The Target does not know the key of this Controller.";
+    }
+    (void)snprintf(text, sizeof text, format, target->address.host, (unsigned int)target->address.port,
+                   reason); /* A text that is too long is cut. */
+    relay->remote = NULL; /* It ended with the connection. */
+    finish(relay, status, text);
+}
+
+static bool open_remote(struct relay *relay)
+{
+    static uint8_t content[ALR_BLOCK_BYTES];
+    struct alr_chunk open;
+    if (!alr_stream_peek(relay->local, &open) || open.size > sizeof content) {
+        assert(false); /* start() checked it. */
+        return false;
+    }
+    const size_t skip = OPEN_FIXED_BYTES + (size_t)open.data[OPERATION_BYTES];
+    memcpy(content, open.data, OPERATION_BYTES);
+    memcpy(content + OPERATION_BYTES, open.data + skip, open.size - skip);
+    relay->remote =
+        alr_stream_open(&relay->target->secure.link, content, OPERATION_BYTES + (open.size - skip));
+    if (relay->remote == NULL) {
+        return false;
+    }
+    alr_stream_consume(relay->local, open.size);
+    return true;
+}
+
+static bool copy_chunk(struct alr_stream *from, struct alr_stream *to)
+{
+    struct alr_chunk chunk;
+    if (!alr_stream_peek(from, &chunk)) {
+        return false;
+    }
+    const size_t sent = alr_stream_send(to, chunk.channel, chunk.data, chunk.size);
+    alr_stream_consume(from, sent);
+    return sent > 0;
+}
+
+static bool transfer(struct relay *relay)
+{
+    if (alr_stream_canceled(relay->local)) {
+        alr_stream_cancel(relay->remote);
+    }
+    const struct alr_result *result = alr_stream_result(relay->remote);
+    if (result != NULL) {
+        relay->result = *result;
+        relay->finished = true;
+        return true;
+    }
+    bool moved = copy_chunk(relay->local, relay->remote);
+    if (!relay->end_sent && alr_stream_ended(relay->local) && alr_stream_end(relay->remote)) {
+        relay->end_sent = true;
+        moved = true;
+    }
+    return copy_chunk(relay->remote, relay->local) || moved;
+}
+
+/* Gives back what the request uses, but not its local stream. */
+static void free_remote(struct relay *relay)
+{
+    if (relay->remote != NULL) {
+        alr_stream_release(relay->remote);
+        relay->remote = NULL;
+    }
+    if (relay->target != NULL) {
+        alr_target_leave(relay->target);
+        relay->target = NULL;
+    }
+}
+
+static bool step(struct relay *relay)
+{
+    if (relay->finished) {
+        free_remote(relay);
+        if (!alr_stream_finish(relay->local, &relay->result)) {
+            return false;
+        }
+        relay->local = NULL;
+        return true;
+    }
+    if (relay->target->secure.phase == ALR_SECURE_CLOSED) {
+        finish_lost(relay);
+        return true;
+    }
+    if (relay->remote != NULL) {
+        return transfer(relay);
+    }
+    if (alr_stream_canceled(relay->local)) {
+        finish(relay, ALR_STATUS_CANCELED, "The request was canceled.");
+        return true;
+    }
+    return relay->target->secure.phase == ALR_SECURE_READY && open_remote(relay);
+}
+
+bool alr_relays_step(void)
+{
+    bool moved = false;
+    first = (first + 1) % ALR_MAX_RELAYS;
+    for (size_t i = 0; i < ALR_MAX_RELAYS; i++) {
+        struct relay *relay = &relays[(first + i) % ALR_MAX_RELAYS];
+        if (relay->local != NULL) {
+            moved = step(relay) || moved;
+        }
+    }
+    return moved;
+}
+
+void alr_relays_drop(const struct alr_link *local)
+{
+    for (size_t i = 0; i < ALR_MAX_RELAYS; i++) {
+        if (relays[i].local != NULL && relays[i].local->link == local) {
+            if (relays[i].target != NULL && relays[i].target->secure.phase == ALR_SECURE_CLOSED) {
+                relays[i].remote = NULL; /* It ended with the connection. */
+            }
+            free_remote(&relays[i]);
+            relays[i].local = NULL;
+        }
+    }
+}
+
+bool alr_relays_busy(void)
+{
+    for (size_t i = 0; i < ALR_MAX_RELAYS; i++) {
+        if (relays[i].local != NULL) {
+            return true;
+        }
+    }
+    return false;
+}

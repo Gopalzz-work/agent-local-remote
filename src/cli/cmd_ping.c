@@ -1,0 +1,108 @@
+#include <inttypes.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#include "cli/client.h"
+#include "cli/commands.h"
+#include "common/program.h"
+
+/* The state of the test data on its way to the Target and back. */
+struct echo {
+    uint32_t total;
+    uint32_t sent;
+    uint32_t received;
+    bool ended;
+    bool wrong;
+};
+
+/* The pattern does not repeat at the block size, so it finds a block at a wrong place. */
+static uint8_t pattern(uint32_t position)
+{
+    return (uint8_t)((position ^ (position >> 8) ^ (position >> 16)) & 0xFFU);
+}
+
+static bool send_data(struct alr_stream *stream, struct echo *echo)
+{
+    uint8_t block[ALR_BLOCK_BYTES];
+    const uint32_t left = echo->total - echo->sent;
+    if (left == 0) {
+        if (echo->ended) {
+            return false;
+        }
+        echo->ended = alr_stream_end(stream);
+        return echo->ended;
+    }
+    const uint32_t size = left < ALR_BLOCK_BYTES ? left : ALR_BLOCK_BYTES;
+    for (uint32_t i = 0; i < size; i++) {
+        block[i] = pattern(echo->sent + i);
+    }
+    const size_t sent = alr_stream_send(stream, 0, block, size);
+    echo->sent += (uint32_t)sent;
+    return sent > 0;
+}
+
+static bool receive_data(struct alr_stream *stream, struct echo *echo)
+{
+    struct alr_chunk chunk;
+    if (!alr_stream_peek(stream, &chunk)) {
+        return false;
+    }
+    for (size_t i = 0; i < chunk.size; i++) {
+        echo->wrong = echo->wrong || echo->received >= echo->total ||
+                      chunk.data[i] != pattern(echo->received);
+        echo->received++;
+    }
+    alr_stream_consume(stream, chunk.size);
+    return true;
+}
+
+static int print_answer(const char *target, const struct echo *echo, uint64_t time)
+{
+    if (echo->wrong || echo->received != echo->total) {
+        return alr_program_error("The data came back with an error.");
+    }
+    int printed = 0;
+    if (echo->total == 0) {
+        printed = printf("%s answered in %" PRIu64 " ms\n", target, time);
+    } else {
+        printed = printf("%s sent %" PRIu32 " bytes back in %" PRIu64 " ms\n", target, echo->total, time);
+    }
+    return printed > 0 && fflush(stdout) == 0 ? EXIT_SUCCESS : EXIT_FAILURE;
+}
+
+static int ping(const char *target, uint32_t bytes)
+{
+    struct echo echo = {.total = bytes};
+    const uint64_t start = alr_platform_now_ms();
+    struct alr_stream *stream = alr_client_request(ALR_OPERATION_PING, target, NULL, 0);
+    if (stream == NULL) {
+        return EXIT_FAILURE;
+    }
+    const struct alr_result *result = alr_stream_result(stream);
+    while (result == NULL) {
+        const bool sent = send_data(stream, &echo);
+        const bool received = receive_data(stream, &echo);
+        if (!alr_client_turn(sent || received)) {
+            return alr_client_report_lost();
+        }
+        result = alr_stream_result(stream);
+    }
+    if (result->status != ALR_STATUS_OK) {
+        return alr_client_report(result);
+    }
+    return print_answer(target, &echo, alr_platform_now_ms() - start);
+}
+
+int alr_command_ping(const struct alr_arguments *arguments)
+{
+    uint32_t bytes = 0;
+    const bool with_bytes = arguments->count == 3 && strcmp(arguments->values[1], "--bytes") == 0 &&
+                            alr_parse_number(arguments->values[2], 1, UINT32_MAX - 1, &bytes);
+    if ((arguments->count != 1 && !with_bytes) || arguments->values[0][0] == '\0') {
+        return ALR_EXIT_USAGE;
+    }
+    const int code = alr_client_open() ? ping(arguments->values[0], bytes) : EXIT_FAILURE;
+    alr_client_close();
+    return code;
+}

@@ -11,7 +11,7 @@ foreach(program IN ITEMS alr alr-broker alr-target)
 endforeach()
 
 alr_test(alr.wrong_argument
-  "-DCOMMAND=$<TARGET_FILE:alr>\;--wrong" -DEXIT=2 "-DSTDERR_MATCHES=^usage: alr --version\n$")
+  "-DCOMMAND=$<TARGET_FILE:alr>\;--wrong" -DEXIT=2 "-DSTDERR_MATCHES=^usage: alr --version\n")
 
 if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
   alr_test(alr.version_to_full_disk

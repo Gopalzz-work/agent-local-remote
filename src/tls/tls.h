@@ -42,6 +42,11 @@ struct alr_tls {
 /* Makes a new ML-DSA key pair. */
 bool alr_tls_identity_create(struct alr_tls_identity *identity);
 void alr_tls_identity_free(struct alr_tls_identity *identity);
+/* The private key as PEM text with no passphrase. The caller must clear the text with alr_tls_clear.
+ * Save returns the size, or 0 after an error. */
+size_t alr_tls_identity_save(const struct alr_tls_identity *identity, uint8_t *pem, size_t size);
+bool alr_tls_identity_load(struct alr_tls_identity *identity, const uint8_t *pem, size_t size);
+void alr_tls_clear(void *data, size_t size);
 /* The key ID is the SHA-256 hash of the public key. */
 bool alr_tls_identity_id(const struct alr_tls_identity *identity, uint8_t id[ALR_TLS_KEY_ID_BYTES]);
 
@@ -58,7 +63,8 @@ void alr_tls_close(struct alr_tls *tls);
 enum alr_tls_status alr_tls_handshake(struct alr_tls *tls);
 bool alr_tls_peer_id(const struct alr_tls *tls, uint8_t id[ALR_TLS_KEY_ID_BYTES]);
 
-/* Plain bytes. <done> can be less than <size>. <size> must not be 0. */
+/* Plain bytes. <done> can be less than <size>. <size> must not be 0.
+ * After WAIT, the next write must start with the same bytes, but their address can be different. */
 enum alr_tls_status alr_tls_read(struct alr_tls *tls, uint8_t *data, size_t size, size_t *done);
 enum alr_tls_status alr_tls_write(struct alr_tls *tls, const uint8_t *data, size_t size, size_t *done);
 

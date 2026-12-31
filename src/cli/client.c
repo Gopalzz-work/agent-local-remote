@@ -1,0 +1,166 @@
+#include "cli/client.h"
+
+#include <assert.h>
+#include <string.h>
+
+#include "common/bytes.h"
+#include "common/endpoint.h"
+#include "common/program.h"
+#include "link/local.h"
+#include "platform/files.h"
+#include "platform/io.h"
+
+enum { STREAMS = 2, CONNECT_POLL_MS = 10, OPEN_FIXED_BYTES = 3 };
+
+static struct alr_stream streams[STREAMS];
+static struct alr_local broker;
+
+/* One try. It fails if no Broker listens. */
+static bool connect_once(const char *folder)
+{
+    char path[ALR_MAX_PATH_BYTES];
+    char endpoint[ALR_MAX_PATH_BYTES];
+    size_t size = 0;
+    if (!alr_path_join(folder, ALR_ENDPOINT_FILE, path, sizeof path) ||
+        alr_file_read(path, (uint8_t *)endpoint, sizeof endpoint - 1, &size) != ALR_FILE_OK) {
+        return false;
+    }
+    endpoint[size] = '\0';
+    struct alr_io *io = alr_io_connect_local(endpoint);
+    if (io == NULL) {
+        return false;
+    }
+    alr_local_open(&broker, io, true, streams, STREAMS);
+    /* A Broker that stops now can accept the connection, but it does not say HELLO. */
+    const uint64_t end = alr_platform_now_ms() + ALR_CONNECT_MS;
+    while (!broker.link.hello_received && !alr_local_failed(&broker) && alr_platform_now_ms() < end) {
+        alr_io_wait(alr_local_step(&broker) ? 0 : ALR_LOOP_MS);
+    }
+    if (broker.link.hello_received) {
+        return true;
+    }
+    alr_local_close(&broker);
+    return false;
+}
+
+static bool state_folder(char *folder, size_t size)
+{
+    if (!alr_state_folder(folder, size)) {
+        (void)alr_program_error("ALR_STATE_DIR must be a full path."); /* The caller gives the exit code. */
+        return false;
+    }
+    return alr_io_start();
+}
+
+bool alr_client_open(void)
+{
+    char folder[ALR_MAX_PATH_BYTES];
+    if (!state_folder(folder, sizeof folder)) {
+        return false;
+    }
+    const uint64_t start = alr_platform_now_ms();
+    uint64_t next_start = start;
+    uint64_t now = start;
+    while (now < start + ALR_BROKER_START_MS) {
+        if (connect_once(folder)) {
+            return true;
+        }
+        /* An old Broker can stop at this moment, so one start is not always sufficient. */
+        if (now >= next_start) {
+            if (!alr_platform_start_background("alr-broker", "run")) {
+                break;
+            }
+            next_start = now + ALR_BROKER_RETRY_MS;
+        }
+        alr_platform_sleep_ms(CONNECT_POLL_MS);
+        now = alr_platform_now_ms();
+    }
+    (void)alr_program_error("The Broker did not start. See " ALR_BROKER_ERROR_FILE
+                            " in the state folder."); /* The caller gives the exit code. */
+    return false;
+}
+
+/* True if no Broker runs. */
+static bool lock_is_free(const char *folder, uint32_t wait_ms)
+{
+    char path[ALR_MAX_PATH_BYTES];
+    struct alr_lock lock;
+    if (!alr_path_join(folder, ALR_BROKER_LOCK_FILE, path, sizeof path) ||
+        !alr_file_lock(path, wait_ms, &lock)) {
+        return false;
+    }
+    alr_file_unlock(&lock);
+    return true;
+}
+
+bool alr_client_open_existing(bool *running)
+{
+    char folder[ALR_MAX_PATH_BYTES];
+    *running = false;
+    if (!state_folder(folder, sizeof folder) || !alr_folder_create(folder)) {
+        return false;
+    }
+    const uint64_t end = alr_platform_now_ms() + ALR_BROKER_START_MS;
+    while (alr_platform_now_ms() < end) {
+        if (connect_once(folder)) {
+            *running = true;
+            return true;
+        }
+        if (lock_is_free(folder, 0)) {
+            return true;
+        }
+        alr_platform_sleep_ms(CONNECT_POLL_MS); /* The Broker starts or stops at this moment. */
+    }
+    (void)alr_program_error("The Broker does not answer."); /* The caller gives the exit code. */
+    return false;
+}
+
+bool alr_client_wait_for_end(void)
+{
+    char folder[ALR_MAX_PATH_BYTES];
+    return alr_state_folder(folder, sizeof folder) && lock_is_free(folder, ALR_BROKER_STOP_MS);
+}
+
+struct alr_stream *alr_client_request(uint16_t operation, const char *target, const uint8_t *arguments,
+                                      size_t size)
+{
+    static uint8_t content[ALR_BLOCK_BYTES];
+    const size_t length = strlen(target);
+    if (length > UINT8_MAX || size > sizeof content - OPEN_FIXED_BYTES - length) {
+        (void)alr_program_error("The request is too long."); /* The caller gives the exit code. */
+        return NULL;
+    }
+    alr_put_u16(content, operation);
+    content[2] = (uint8_t)length;
+    memcpy(content + OPEN_FIXED_BYTES, target, length);
+    if (size > 0) {
+        memcpy(content + OPEN_FIXED_BYTES + length, arguments, size);
+    }
+    return alr_stream_open(&broker.link, content, OPEN_FIXED_BYTES + length + size);
+}
+
+bool alr_client_turn(bool moved)
+{
+    const bool more = alr_local_step(&broker);
+    alr_io_wait(moved || more ? 0 : ALR_LOOP_MS);
+    return !alr_local_failed(&broker);
+}
+
+int alr_client_report(const struct alr_result *result)
+{
+    assert(result != NULL && result->status != ALR_STATUS_OK);
+    return alr_program_error(result->text[0] == '\0' ? "The request failed." : result->text);
+}
+
+int alr_client_report_lost(void)
+{
+    return alr_program_error("The connection to the Broker was lost.");
+}
+
+void alr_client_close(void)
+{
+    if (broker.io != NULL) {
+        alr_local_close(&broker);
+    }
+    alr_io_stop();
+}

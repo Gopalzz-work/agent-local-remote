@@ -1,0 +1,327 @@
+#include "platform/io.h"
+
+#include <assert.h>
+#include <errno.h>
+#include <fcntl.h>
+#include <netdb.h>
+#include <netinet/in.h>
+#include <netinet/tcp.h>
+#include <poll.h>
+#include <stdio.h>
+#include <string.h>
+#include <sys/socket.h>
+#include <sys/stat.h>
+#include <sys/un.h>
+#include <unistd.h>
+
+#include "common/limits.h"
+#include "platform/files.h"
+
+struct alr_io {
+    bool used;
+    bool local;
+    bool connecting;
+    int descriptor;
+    int error;
+    /* The poll events of the last call that returned WAIT. */
+    short wants;
+};
+
+static struct alr_io streams[ALR_MAX_IO];
+
+bool alr_io_start(void)
+{
+    return true;
+}
+
+void alr_io_stop(void)
+{
+    for (size_t i = 0; i < ALR_MAX_IO; i++) {
+        if (streams[i].used) {
+            alr_io_close(&streams[i]);
+        }
+    }
+}
+
+/* Takes the descriptor in each case. */
+static struct alr_io *stream_new(int descriptor, bool local)
+{
+    if (descriptor == -1) {
+        return NULL;
+    }
+    for (size_t i = 0; i < ALR_MAX_IO; i++) {
+        if (!streams[i].used) {
+            streams[i] = (struct alr_io){.used = true, .local = local, .descriptor = descriptor};
+            return &streams[i];
+        }
+    }
+    (void)close(descriptor); /* No byte was sent on it. */
+    return NULL;
+}
+
+static struct addrinfo *resolve(const char *address, uint16_t port)
+{
+    char service[8];
+    const int length = snprintf(service, sizeof service, "%u", (unsigned int)port);
+    const struct addrinfo hints = {.ai_family = AF_UNSPEC,
+                                   .ai_socktype = SOCK_STREAM,
+                                   .ai_flags = AI_NUMERICHOST | AI_NUMERICSERV | AI_PASSIVE};
+    struct addrinfo *result = NULL;
+    if (length <= 0 || getaddrinfo(address, service, &hints, &result) != 0) {
+        return NULL;
+    }
+    return result;
+}
+
+bool alr_io_address_valid(const char *address)
+{
+    struct addrinfo *result = resolve(address, 1);
+    if (result == NULL) {
+        return false;
+    }
+    freeaddrinfo(result);
+    return true;
+}
+
+static bool set_option(int descriptor, int level, int option)
+{
+    const int on = 1;
+    return setsockopt(descriptor, level, option, &on, sizeof on) == 0;
+}
+
+static uint16_t port_of(int descriptor)
+{
+    struct sockaddr_storage address = {0};
+    socklen_t size = sizeof address;
+    if (getsockname(descriptor, (struct sockaddr *)&address, &size) != 0) {
+        return 0;
+    }
+    if (address.ss_family == AF_INET6) {
+        return ntohs(((const struct sockaddr_in6 *)(const void *)&address)->sin6_port);
+    }
+    return ntohs(((const struct sockaddr_in *)(const void *)&address)->sin_port);
+}
+
+struct alr_io *alr_io_listen_tcp(const char *address, uint16_t port, uint16_t *actual)
+{
+    struct addrinfo *info = resolve(address, port);
+    if (info == NULL) {
+        return NULL;
+    }
+    const int listener = socket(info->ai_family, SOCK_STREAM | SOCK_NONBLOCK | SOCK_CLOEXEC, 0);
+    const bool ready = listener != -1 && set_option(listener, SOL_SOCKET, SO_REUSEADDR) &&
+                       bind(listener, info->ai_addr, info->ai_addrlen) == 0 &&
+                       listen(listener, SOMAXCONN) == 0;
+    freeaddrinfo(info);
+    if (!ready) {
+        if (listener != -1) {
+            (void)close(listener); /* It was never in use. */
+        }
+        return NULL;
+    }
+    *actual = port_of(listener);
+    return stream_new(listener, false);
+}
+
+struct alr_io *alr_io_connect_tcp(const char *address, uint16_t port)
+{
+    struct addrinfo *info = resolve(address, port);
+    if (info == NULL) {
+        return NULL;
+    }
+    struct alr_io *io =
+        stream_new(socket(info->ai_family, SOCK_STREAM | SOCK_NONBLOCK | SOCK_CLOEXEC, 0), false);
+    if (io != NULL) {
+        io->connecting = true;
+        if (!set_option(io->descriptor, IPPROTO_TCP, TCP_NODELAY) ||
+            (connect(io->descriptor, info->ai_addr, info->ai_addrlen) != 0 && errno != EINPROGRESS)) {
+            io->error = errno;
+        }
+    }
+    freeaddrinfo(info);
+    return io;
+}
+
+static bool local_address(const char *path, struct sockaddr_un *address)
+{
+    const size_t length = strlen(path);
+    *address = (struct sockaddr_un){.sun_family = AF_UNIX};
+    if (length == 0 || length >= sizeof address->sun_path) {
+        return false;
+    }
+    memcpy(address->sun_path, path, length + 1);
+    return true;
+}
+
+struct alr_io *alr_io_listen_local(const char *folder, char *name, size_t size)
+{
+    struct sockaddr_un address;
+    if (!alr_path_join(folder, "broker.sock", name, size) || !local_address(name, &address) ||
+        !alr_file_remove(name)) {
+        return NULL;
+    }
+    const int listener = socket(AF_UNIX, SOCK_STREAM | SOCK_NONBLOCK | SOCK_CLOEXEC, 0);
+    if (listener == -1) {
+        return NULL;
+    }
+    const mode_t old = umask(S_IRWXG | S_IRWXO);
+    const bool bound = bind(listener, (const struct sockaddr *)&address, sizeof address) == 0;
+    (void)umask(old); /* It returns the mask that this function set. */
+    if (!bound || listen(listener, SOMAXCONN) != 0) {
+        (void)close(listener); /* It was never in use. */
+        return NULL;
+    }
+    return stream_new(listener, true);
+}
+
+/* The file permissions are the first check. This check also refuses root. */
+static bool same_user(int descriptor)
+{
+    struct ucred peer = {0};
+    socklen_t size = sizeof peer;
+    return getsockopt(descriptor, SOL_SOCKET, SO_PEERCRED, &peer, &size) == 0 && size == sizeof peer &&
+           peer.uid == geteuid();
+}
+
+struct alr_io *alr_io_connect_local(const char *name)
+{
+    struct sockaddr_un address;
+    if (!local_address(name, &address)) {
+        return NULL;
+    }
+    const int descriptor = socket(AF_UNIX, SOCK_STREAM | SOCK_NONBLOCK | SOCK_CLOEXEC, 0);
+    if (descriptor == -1) {
+        return NULL;
+    }
+    if (connect(descriptor, (const struct sockaddr *)&address, sizeof address) != 0 ||
+        !same_user(descriptor)) {
+        (void)close(descriptor); /* It was never in use. */
+        return NULL;
+    }
+    return stream_new(descriptor, true);
+}
+
+struct alr_io *alr_io_accept(struct alr_io *listener)
+{
+    assert(listener != NULL && listener->used);
+    const int descriptor = accept4(listener->descriptor, NULL, NULL, SOCK_NONBLOCK | SOCK_CLOEXEC);
+    if (descriptor == -1) {
+        listener->wants = POLLIN;
+        return NULL;
+    }
+    if (listener->local ? !same_user(descriptor) : !set_option(descriptor, IPPROTO_TCP, TCP_NODELAY)) {
+        (void)close(descriptor); /* The other side is refused. */
+        listener->wants = POLLIN;
+        return NULL;
+    }
+    return stream_new(descriptor, listener->local);
+}
+
+enum alr_io_status alr_io_connected(struct alr_io *io)
+{
+    assert(io != NULL && io->used);
+    if (io->error != 0) {
+        return ALR_IO_CLOSED;
+    }
+    if (!io->connecting) {
+        return ALR_IO_OK;
+    }
+    struct pollfd state = {.fd = io->descriptor, .events = POLLOUT};
+    if (poll(&state, 1, 0) != 1) {
+        io->wants |= POLLOUT;
+        return ALR_IO_WAIT;
+    }
+    socklen_t size = sizeof io->error;
+    if (getsockopt(io->descriptor, SOL_SOCKET, SO_ERROR, &io->error, &size) != 0) {
+        io->error = errno;
+    }
+    io->connecting = false;
+    return io->error == 0 ? ALR_IO_OK : ALR_IO_CLOSED;
+}
+
+static enum alr_io_status status_of(struct alr_io *io, ssize_t result, short event, size_t *done)
+{
+    if (result > 0) {
+        *done = (size_t)result;
+        return ALR_IO_OK;
+    }
+    if (result < 0 && (errno == EAGAIN || errno == EWOULDBLOCK || errno == EINTR)) {
+        io->wants |= event;
+        return ALR_IO_WAIT;
+    }
+    /* A read of 0 bytes is the end. Bytes for the other side are still possible after it. */
+    if (result < 0) {
+        io->error = errno;
+    }
+    return ALR_IO_CLOSED;
+}
+
+enum alr_io_status alr_io_read(struct alr_io *io, uint8_t *data, size_t size, size_t *done)
+{
+    assert(data != NULL && size > 0 && done != NULL);
+    *done = 0;
+    const enum alr_io_status status = alr_io_connected(io);
+    return status != ALR_IO_OK ? status
+                               : status_of(io, recv(io->descriptor, data, size, 0), POLLIN, done);
+}
+
+enum alr_io_status alr_io_write(struct alr_io *io, const uint8_t *data, size_t size, size_t *done)
+{
+    assert(data != NULL && size > 0 && done != NULL);
+    *done = 0;
+    const enum alr_io_status status = alr_io_connected(io);
+    return status != ALR_IO_OK
+               ? status
+               : status_of(io, send(io->descriptor, data, size, MSG_NOSIGNAL), POLLOUT, done);
+}
+
+enum alr_io_status alr_io_flush(struct alr_io *io)
+{
+    /* The kernel owns each byte after alr_io_write. */
+    return alr_io_connected(io);
+}
+
+void alr_io_end(struct alr_io *io)
+{
+    assert(io != NULL && io->used);
+    if (!io->local) {
+        (void)shutdown(io->descriptor, SHUT_WR); /* It fails only for a connection that is lost. */
+    }
+}
+
+const char *alr_io_reason(const struct alr_io *io)
+{
+    assert(io != NULL && io->used);
+    switch (io->error) {
+    case ECONNREFUSED:
+        return "No program listens on this port.";
+    case ENETUNREACH:
+    case EHOSTUNREACH:
+    case ETIMEDOUT:
+        return "The address is not reachable.";
+    default:
+        return "The connection was lost.";
+    }
+}
+
+void alr_io_close(struct alr_io *io)
+{
+    assert(io != NULL && io->used);
+    (void)close(io->descriptor); /* The caller used alr_io_flush if the last bytes are important. */
+    *io = (struct alr_io){.used = false, .descriptor = -1};
+}
+
+void alr_io_wait(uint32_t timeout_ms)
+{
+    struct pollfd polled[ALR_MAX_IO];
+    nfds_t count = 0;
+    for (size_t i = 0; i < ALR_MAX_IO; i++) {
+        if (streams[i].used && streams[i].wants != 0) {
+            polled[count] = (struct pollfd){.fd = streams[i].descriptor, .events = streams[i].wants};
+            count++;
+        }
+        streams[i].wants = 0;
+    }
+    /* After an error the event loop tries each stream again, and that call reports the problem. */
+    (void)poll(polled, count, (int)timeout_ms);
+}
