@@ -203,7 +203,7 @@ async function memory(id: number) {
   return Number(await new Response(child.stdout).text());
 }
 
-// It needs 13 GB on the disk.
+// It needs 9 GB on the disk and some minutes.
 test.skipIf(process.env.ALR_LARGE_TESTS !== "1")("a file of more than 4 GB copies with constant memory", async () => {
   const { root, here, there } = place("huge");
   const size = 4 * 1024 ** 3 + 12_345;
@@ -224,6 +224,7 @@ test.skipIf(process.env.ALR_LARGE_TESTS !== "1")("a file of more than 4 GB copie
     expect(child.resourceUsage()!.maxRSS).toBeLessThan(64 * 1024 * 1024);
     expect(statSync(to).size).toBe(size);
     expect(await hash(to)).toBe(expected);
+    rmSync(from);
   }
   expect(await memory(rig.targetProcess)).toBeLessThan(128 * 1024 * 1024);
   rmSync(root, { recursive: true });

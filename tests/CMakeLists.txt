@@ -55,6 +55,8 @@ if(ALR_BUN_TESTS)
       WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}")
     set_tests_properties(bun.${file} PROPERTIES TIMEOUT 600)
   endforeach()
+  # With ALR_LARGE_TESTS=1 it copies a file of more than 4 GB.
+  set_tests_properties(bun.copy PROPERTIES TIMEOUT 1800)
 endif()
 
 # tls_check has the same link settings as the programs, and it always contains OpenSSL.
