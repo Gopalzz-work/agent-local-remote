@@ -41,10 +41,14 @@ target_link_libraries(network_check PRIVATE alr_common)
 add_executable(false_target false_target.c)
 target_link_libraries(false_target PRIVATE alr_secure)
 
+# folder_race.test.ts uses this program.
+add_executable(folder_check folder_check.c)
+target_link_libraries(folder_check PRIVATE alr_platform)
+
 # These tests use the programs as an agent does: through the Broker and TLS to a Target Tool on this PC.
 if(ALR_BUN_TESTS)
   find_program(ALR_BUN NAMES bun REQUIRED)
-  foreach(file IN ITEMS ping run files output broker other_user login names account kit setup_windows install_linux)
+  foreach(file IN ITEMS ping run files folders folder_race output broker other_user login names account kit setup_windows install_linux)
     add_test(NAME bun.${file}
       COMMAND "${CMAKE_COMMAND}" -E env "ALR_BIN=$<TARGET_FILE_DIR:alr>"
         "${ALR_BUN}" test --timeout 60000 "./${file}.test.ts"

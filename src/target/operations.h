@@ -30,7 +30,7 @@ struct alr_operation {
      * False means that the arguments are wrong. Then <stop> is not called. */
     bool (*start)(struct alr_request *request, const uint8_t *arguments, size_t size);
     /* Does a small part of the work, with no wait. Returns true if something moved. It is called again
-     * and again until alr_request_finish. */
+     * and again until alr_request_finish. NULL if <start> always finishes the request. */
     bool (*step)(struct alr_request *request);
     /* Frees everything. It is called one time after each good start: at the end, after a cancel and
      * after a lost connection. The stream is possibly not valid. NULL if there is nothing to free. */
