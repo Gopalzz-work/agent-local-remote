@@ -98,7 +98,7 @@ bool alr_find_step(struct alr_request *request)
 {
     struct finding *finding = &findings[request->slot];
     if (finding->visit == NULL) {
-        finding->visit = alr_visit_get();
+        finding->visit = alr_visit_get(request);
         if (finding->visit == NULL) {
             return false;
         }

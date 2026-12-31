@@ -7,6 +7,8 @@ option(ALR_CLANG_TIDY "Run clang-tidy on each C file. A finding fails the build.
 option(ALR_SANITIZE "Use the address and undefined-behaviour sanitizers (Linux)." OFF)
 option(ALR_STATIC "Link the programs with no shared library. It needs a musl system, for example Alpine." OFF)
 
+option(ALR_FUZZ "Build the fuzz tests with libFuzzer (Clang on Linux). It needs ALR_SANITIZE." OFF)
+set(ALR_FUZZ_SECONDS 30 CACHE STRING "How long each fuzz test looks for new defects in ctest.")
 option(ALR_BUN_TESTS "Run the tests that need Bun. Only the tests use Bun, not the build." ON)
 
 if(NOT WIN32 AND NOT CMAKE_SYSTEM_NAME STREQUAL "Linux")
