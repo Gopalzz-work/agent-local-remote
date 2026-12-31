@@ -55,4 +55,15 @@ static inline uint32_t alr_get_u32(const uint8_t *bytes)
            (alr_get_byte(bytes, 2) << 8U) | alr_get_byte(bytes, 3);
 }
 
+static inline void alr_put_u64(uint8_t *bytes, uint64_t value)
+{
+    alr_put_u32(bytes, (uint32_t)(value >> 32U));
+    alr_put_u32(bytes + 4, (uint32_t)(value & UINT32_MAX));
+}
+
+static inline uint64_t alr_get_u64(const uint8_t *bytes)
+{
+    return ((uint64_t)alr_get_u32(bytes) << 32U) | alr_get_u32(bytes + 4);
+}
+
 #endif

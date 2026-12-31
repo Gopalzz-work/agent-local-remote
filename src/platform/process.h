@@ -58,6 +58,11 @@ void alr_process_kill(struct alr_process *process);
 /* Frees everything. Processes that still run in the background continue. */
 void alr_process_close(struct alr_process *process);
 
+/* Starts this program again as a separate process. It continues when this process ends. It gets the
+ * arguments, no other open file, and nothing to read. The result is its standard output. NULL: it did
+ * not start. The list of the arguments ends with NULL. */
+struct alr_io *alr_process_detach(const char *const *arguments);
+
 /* alr-target calls it first. alr_process_start uses this program a second time. On Windows it is a small
  * process between the Target Tool and the command. On Linux it takes the place of the login shell, and then
  * the command takes its place. True: this is that process, it ended its work, and main must return <code>. */
