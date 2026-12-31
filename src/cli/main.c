@@ -15,6 +15,7 @@ struct command {
 };
 
 static const struct command commands[] = {
+    {"connect", alr_command_connect, true, "alr connect <target>"},
     {"ping", alr_command_ping, true, "alr ping <target> [--bytes <number>]"},
     {"run", alr_command_run, true,
      "alr run <target> [<options>] <command>\n"

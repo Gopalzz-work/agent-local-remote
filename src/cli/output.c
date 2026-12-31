@@ -240,6 +240,10 @@ static void print_json(uint32_t code)
 {
     static const char prefix[] = "error: ";
     const char *error = alr_program_held_errors();
+    /* The login window prints its error itself. Without a text, this would look like a remote 255. */
+    if (error[0] == '\0' && code == ALR_EXIT_ERROR && !output.remote) {
+        error = "The command failed. The standard error of alr has the reason.";
+    }
     (void)printf("{\"exitCode\":%" PRIu32 ",\"error\":", code);
     if (error[0] == '\0') {
         (void)fputs("null", stdout);

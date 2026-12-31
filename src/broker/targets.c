@@ -64,6 +64,7 @@ struct alr_target *alr_target_join(const struct alr_address *address, uint64_t n
     target->used = true;
     target->address = *address;
     target->users = 1;
+    target->unknown = false;
     return target;
 }
 
@@ -74,12 +75,14 @@ void alr_target_leave(struct alr_target *target)
 }
 
 /* The Controller works only with a Target that it knows. */
-static void check_key(struct alr_secure *secure, uint64_t now)
+static void check_key(struct alr_target *target, uint64_t now)
 {
+    struct alr_secure *secure = &target->secure;
     uint8_t id[ALR_TLS_KEY_ID_BYTES];
     if (alr_tls_peer_id(&secure->tls, id) && alr_trusted(state_folder, ALR_TRUSTED_TARGETS, id)) {
         alr_secure_admit(secure);
     } else {
+        target->unknown = true;
         alr_secure_stop(secure, "The Controller does not know the key of this Target.", now);
     }
 }
@@ -94,7 +97,7 @@ bool alr_targets_step(uint64_t now)
         }
         moved = alr_secure_step(&target->secure, now) || moved;
         if (target->secure.phase == ALR_SECURE_CHECK_KEY) {
-            check_key(&target->secure, now);
+            check_key(target, now);
             moved = true;
         }
         if (target->secure.phase == ALR_SECURE_CLOSED && target->secure.io != NULL) {
