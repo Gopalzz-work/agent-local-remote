@@ -11,6 +11,7 @@
 #include "platform/io.h"
 #include "platform/service.h"
 #include "target/controllers.h"
+#include "target/jobs.h"
 #include "target/logins.h"
 #include "target/requests.h"
 
@@ -229,6 +230,7 @@ static _Noreturn void serve(void)
                 moved = step_controller(i, now) || moved;
             }
         }
+        moved = alr_jobs_step() || moved;
         moved = alr_requests_step() || moved;
         alr_io_wait(moved ? 0 : ALR_LOOP_MS);
     }
@@ -251,6 +253,9 @@ int alr_server_run(const struct alr_server_options *options)
     alr_tls_identity_free(&identity);
     if (!ready || !alr_io_start()) {
         return alr_program_error("The Target Tool cannot start its network functions.");
+    }
+    if (!alr_jobs_open(options->folder)) {
+        return alr_program_error("The Target Tool cannot use the folder of the Jobs.");
     }
     uint16_t port = 0;
     server.listener = alr_io_listen_tcp(options->address, options->port, &port);

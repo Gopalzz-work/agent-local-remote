@@ -8,7 +8,7 @@
 #include "common/program.h"
 
 struct command {
-    const char *name;
+    const char *name; /* One or two words. */
     int (*run)(const struct alr_arguments *arguments);
     bool has_target; /* The first argument is the Target. The log shows it. */
     const char *usage;
@@ -22,6 +22,14 @@ static const struct command commands[] = {
      "alr edit <target> <path> --version <version> (--old <text> | --old-file <file>)\n"
      "                (--new <text> | --new-file <file>) [--all]"},
     {"find", alr_command_find, true, "alr find <target> <folder> <pattern>   (for example \"*.{c,h}\" or \"src/**/*.c\")"},
+    {"job start", alr_command_job_start, true,
+     "alr job start <target> [<options>] <command>\n"
+     "       alr job start <target> [<options>] --exec <program> [<argument>...]"},
+    {"job list", alr_command_job_list, true, "alr job list <target>"},
+    {"job read", alr_command_job_read, true, "alr job read <target> <job> [--from <position>] [--follow]"},
+    {"job wait", alr_command_job_wait, true, "alr job wait <target> <job> [--limit <seconds>]"},
+    {"job send", alr_command_job_send, true, "alr job send <target> <job> [<line>] [--stdin] [--end]"},
+    {"job stop", alr_command_job_stop, true, "alr job stop <target> <job>"},
     {"kit", alr_command_kit, false, "alr kit <folder>"},
     {"list", alr_command_list, true, "alr list <target> <folder>"},
     {"move", alr_command_move, true, "alr move <target> <path> <new path> [--replace]"},
@@ -60,9 +68,9 @@ static int print_usage(void)
                   "deleted by the first command after 1 day. The log of all commands is in the folder \"log\"\n"
                   "of the state folder. Its entries are deleted after 30 days.\n"
                   "\nExit code 255 is an error of alr, for example a lost connection. Each other exit code of\n"
-                  "\"alr run\" comes from the remote command. If the remote command itself returns 255 or a\n"
-                  "larger number, the last line on stderr starts with \"note: The command returned\". With\n"
-                  "--json, the member error is null if the exit code comes from the remote command.\n");
+                  "\"alr run\", \"alr job wait\" and \"alr job read --follow\" comes from the remote command.\n"
+                  "If the remote command itself returns 255 or a larger number, the last line on stderr starts\n"
+                  "with \"note: The command returned\". With --json, the member error is null if the exit code comes from the remote command.\n");
     return ALR_EXIT_ERROR;
 }
 
@@ -105,6 +113,20 @@ static int run_command(const struct command *command, const struct alr_arguments
     return code;
 }
 
+/* Returns the number of arguments that are the name of the command. 0: it is another command. */
+static int match(const char *name, const struct alr_arguments *arguments, int first)
+{
+    const char *second = strchr(name, ' ');
+    const char *word = arguments->values[first];
+    if (second == NULL) {
+        return strcmp(word, name) == 0 ? 1 : 0;
+    }
+    const size_t length = (size_t)(second - name);
+    const bool same = strlen(word) == length && strncmp(word, name, length) == 0 &&
+                      first + 1 < arguments->count && strcmp(arguments->values[first + 1], second + 1) == 0;
+    return same ? 2 : 0;
+}
+
 int main(int argc, char *argv[])
 {
     struct alr_arguments arguments;
@@ -121,9 +143,10 @@ int main(int argc, char *argv[])
                                  "with the full output.");
     }
     for (size_t i = 0; first > 0 && i < COMMANDS; i++) {
-        if (strcmp(arguments.values[first], commands[i].name) == 0) {
-            const struct alr_arguments own = {.count = arguments.count - first - 1,
-                                              .values = arguments.values + first + 1};
+        const int words = match(commands[i].name, &arguments, first);
+        if (words > 0) {
+            const struct alr_arguments own = {.count = arguments.count - first - words,
+                                              .values = arguments.values + first + words};
             return run_command(&commands[i], &own, &options);
         }
     }

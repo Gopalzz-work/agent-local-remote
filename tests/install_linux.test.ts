@@ -264,12 +264,19 @@ only("the last Controller that removes itself also removes the Target Tool", asy
     expect(first.out).toContain("Other Controllers have access, so the Target Tool stays.");
     expect((await alr("ping", address)).code).toBe(0);
 
+    // A Job continues without the service. The second program has its own session.
+    const job = await alr("job", "start", address, "setsid sleep 7771 & exec sleep 7772");
+    expect(job).toMatchObject({ code: 0, err: "" });
+    const running = async () => (await command(["sh", "-c", "ps -eo args | grep -c '^sleep 777[12]'"])).out.trim();
+    while (await running() !== "2") await Bun.sleep(50);
+
     const last = await alr("remove", address);
     expect(last).toMatchObject({ code: 0, err: "" });
     expect(last.out).toContain("It was the last one, so the Target Tool removes itself.");
     // The service stops first, and the files are deleted a moment later.
     for (let i = 0; i < 60 && (await sudo("test", "-e", STATE)).code === 0; i++) await Bun.sleep(500);
     await nothingIsLeft();
+    expect(await running()).toBe("0");
   } finally {
     if (existsSync("/usr/sbin/ufw")) await good("ufw", "disable");
   }

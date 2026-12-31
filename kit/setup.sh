@@ -316,23 +316,25 @@ program_processes() {
     done
 }
 
-# The holder of a Job starts the command as a new session, so a session is one Job.
+# Stops the holders of the Jobs, and each process that a Job started and that still belongs to it.
 stop_jobs() {
-    for holder in $(program_processes); do
+    found=" $(program_processes | tr '\n' ' ')"
+    [ "$found" != " " ] || return 0
+    before=''
+    while [ "$found" != "$before" ]; do
+        before=$found
         for folder in /proc/[0-9]*; do
+            member=${folder#/proc/}
+            case $found in *" $member "*) continue ;; esac
+            { read -r line <"$folder/stat"; } 2>/dev/null || continue
             # After the name in brackets: the state, the parent, the group and the session.
-            # shellcheck disable=SC2046 # The numbers are separate words.
-            set -- $(sed 's/^.*) //' "$folder/stat" 2>/dev/null)
-            [ "${2:-}" = "$holder" ] || continue
-            job_session=$4
-            for member in /proc/[0-9]*; do
-                # shellcheck disable=SC2046
-                set -- $(sed 's/^.*) //' "$member/stat" 2>/dev/null)
-                [ "${4:-}" = "$job_session" ] && kill -KILL "${member#/proc/}" 2>/dev/null
-            done
+            # shellcheck disable=SC2086 # The numbers are separate words.
+            set -- ${line##*) }
+            case $found in *" $2 "* | *" $4 "*) found="$found$member " ;; esac
         done
-        kill -KILL "$holder" 2>/dev/null
     done
+    # shellcheck disable=SC2086 # The numbers are separate words.
+    kill -KILL $found 2>/dev/null
 }
 
 problem() {

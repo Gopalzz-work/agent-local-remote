@@ -1,6 +1,7 @@
 #ifndef ALR_TARGET_SERVER_H
 #define ALR_TARGET_SERVER_H
 
+#include <stdbool.h>
 #include <stdint.h>
 
 #include "link/link.h"

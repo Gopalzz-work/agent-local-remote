@@ -521,7 +521,7 @@ enum alr_process_state alr_process_state(struct alr_process *process, uint32_t *
         return ALR_PROCESS_FAILED;
     }
     if (!read_report(process)) {
-        return ALR_PROCESS_RUNS;
+        return ALR_PROCESS_STARTS;
     }
     if (process->error[0] != '\0') {
         return ALR_PROCESS_FAILED;
@@ -572,6 +572,81 @@ void alr_process_close(struct alr_process *process)
     }
     alr_windows_account_close(&process->account);
     *process = (struct alr_process){.used = false};
+}
+
+/* A separate process. */
+
+/* <handles>: the input, then the output. The new process gets only these. */
+static bool create_separate(wchar_t *line, HANDLE *handles)
+{
+    static _Alignas(16) BYTE memory[ATTRIBUTE_BYTES];
+    LPPROC_THREAD_ATTRIBUTE_LIST list = (LPPROC_THREAD_ATTRIBUTE_LIST)(void *)memory;
+    SIZE_T size = sizeof memory;
+    wchar_t folder[ALR_MAX_PATH_BYTES];
+    STARTUPINFOEXW start = {.StartupInfo = {.cb = sizeof start,
+                                            .dwFlags = STARTF_USESTDHANDLES,
+                                            .hStdInput = handles[0],
+                                            .hStdOutput = handles[1],
+                                            .hStdError = handles[0]},
+                            .lpAttributeList = list};
+    PROCESS_INFORMATION created = {0};
+    /* The current folder would stay in use, so that nobody could delete it. */
+    const UINT length = GetSystemDirectoryW(folder, ALR_MAX_PATH_BYTES);
+    if (length == 0 || length >= ALR_MAX_PATH_BYTES || !InitializeProcThreadAttributeList(list, 1, 0, &size)) {
+        return false;
+    }
+    const DWORD flags = CREATE_NO_WINDOW | CREATE_NEW_PROCESS_GROUP | EXTENDED_STARTUPINFO_PRESENT;
+    /* This process can be in a job object that stops all its processes. Not each one permits an exit. */
+    const bool good =
+        UpdateProcThreadAttribute(list, 0, PROC_THREAD_ATTRIBUTE_HANDLE_LIST, (void *)handles,
+                                  2 * sizeof handles[0], NULL, NULL) != 0 &&
+        (CreateProcessW(NULL, line, NULL, NULL, TRUE, flags | CREATE_BREAKAWAY_FROM_JOB, NULL, folder,
+                        &start.StartupInfo, &created) != 0 ||
+         CreateProcessW(NULL, line, NULL, NULL, TRUE, flags, NULL, folder, &start.StartupInfo, &created) != 0);
+    DeleteProcThreadAttributeList(list);
+    if (good) {
+        (void)CloseHandle(created.hThread); /* The new process continues without these handles. */
+        (void)CloseHandle(created.hProcess);
+    }
+    return good;
+}
+
+struct alr_io *alr_process_detach(const char *const *arguments)
+{
+    static struct text text;
+    static wchar_t wide[ALR_MAX_COMMAND_LINE_CHARS];
+    static wchar_t line[ALR_MAX_COMMAND_LINE_CHARS];
+    wchar_t self[ALR_MAX_PATH_BYTES];
+    SECURITY_ATTRIBUTES inherit = {.nLength = sizeof inherit, .bInheritHandle = TRUE};
+    text.used = 0;
+    text.full = false;
+    for (size_t i = 0; arguments[i] != NULL; i++) {
+        put_argument(&text, arguments[i]);
+    }
+    const DWORD length = GetModuleFileNameW(NULL, self, ALR_MAX_PATH_BYTES);
+    if (text.full || length == 0 || length >= ALR_MAX_PATH_BYTES ||
+        !alr_windows_wide(text.data, wide, ALR_MAX_COMMAND_LINE_CHARS) ||
+        swprintf(line, ALR_MAX_COMMAND_LINE_CHARS, L"\"%ls\"%ls", self, wide) < 0) {
+        return NULL;
+    }
+    HANDLE handles[2] = {INVALID_HANDLE_VALUE, INVALID_HANDLE_VALUE};
+    struct alr_io *io = alr_windows_pipe(false, &handles[1]);
+    if (io == NULL) {
+        return NULL;
+    }
+    handles[0] = CreateFileW(L"NUL", (DWORD)GENERIC_READ | (DWORD)GENERIC_WRITE,
+                             FILE_SHARE_READ | FILE_SHARE_WRITE, &inherit, OPEN_EXISTING, 0, NULL);
+    const bool good = handles[0] != INVALID_HANDLE_VALUE && create_separate(line, handles);
+    for (size_t i = 0; i < 2; i++) {
+        if (handles[i] != INVALID_HANDLE_VALUE) {
+            (void)CloseHandle(handles[i]); /* The new process has its own copy. */
+        }
+    }
+    if (!good) {
+        alr_io_close(io);
+        return NULL;
+    }
+    return io;
 }
 
 /* The launcher. */

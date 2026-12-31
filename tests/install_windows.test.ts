@@ -152,6 +152,12 @@ step("the last Controller that removes itself also removes the Target Tool", asy
   expect(first.out).toContain("Other Controllers have access, so the Target Tool stays.");
   expect((await alr("ping", address)).code).toBe(0);
 
+  // A Job continues without the service.
+  expect(await alr("job", "start", address, "--exec", "ping.exe", "-n", "600", "127.0.0.1")).toMatchObject({ code: 0, err: "" });
+  const job = "@(Get-CimInstance Win32_Process -Filter \"Name='ping.exe'\" | Where-Object { $_.CommandLine -match '-n 600' }).Count";
+  for (let i = 0; i < 60 && (await command(job)) !== "1"; i++) await Bun.sleep(200);
+  expect(await command(job)).toBe("1");
+
   const last = await alr("remove", address);
   expect(last).toMatchObject({ code: 0, err: "" });
   expect(last.out).toContain("It was the last one, so the Target Tool removes itself.");
@@ -162,6 +168,7 @@ step("the last Controller that removes itself also removes the Target Tool", asy
     left = await command(leftovers);
   }
   expect(left).toBe(nothing);
+  expect(await command(job)).toBe("0");
 });
 
 step("a person can remove the Target Tool with the Setup Kit", async () => {
