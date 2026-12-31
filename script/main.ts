@@ -1,15 +1,16 @@
-// "alr script" starts this program with Bun: main.ts <state folder> [<target>]. The Script is the standard input.
+// "alr script" starts this program with Bun: main.ts <state folder> <version of alr> [<target>]. The Script is the standard input.
 import { randomUUID } from "node:crypto";
 import { rmSync, writeFileSync, writeSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { AlrError, siteOf } from "./errors";
-import { setStateFolder } from "./state";
+import { setRelease, setStateFolder } from "./state";
 import { makeTarget, withoutTarget } from "./target";
 import { ShellError } from "./command";
 
-const [folder, targetName] = process.argv.slice(2);
-if (!folder) throw new Error("Start a Script with \"alr script\".");
+const [folder, version, targetName] = process.argv.slice(2);
+if (!folder || !version) throw new Error("Start a Script with \"alr script\".");
 setStateFolder(folder);
+setRelease(version);
 
 const source = await Bun.stdin.text();
 // A name that no other file has. The lines of a stack are then easy to find.

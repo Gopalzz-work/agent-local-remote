@@ -2,7 +2,7 @@
 // src/link/link.h. One Script has one connection, with many streams.
 import { readFileSync } from "node:fs";
 import { AlrError } from "./errors";
-import { alrProgram, endpointFile, stateFolder } from "./state";
+import { alrProgram, endpointFile, isNewer, release, stateFolder } from "./state";
 
 const Type = { hello: 1, open: 2, data: 3, end: 4, window: 5, result: 6, cancel: 7, ping: 8, pong: 9 } as const;
 const HEADER = 16;
@@ -13,6 +13,8 @@ const OUTPUT_LIMIT = 1048576;
 /** The Broker permits 32 streams for each connection. The Target runs 16 commands for each Controller. */
 const MAX_REQUESTS = 16;
 const CONNECT_MS = 10_000;
+/** An operation of the Broker. It stops if no other program uses it. */
+const REPLACE_BROKER = 0x8002;
 
 export const Status = { ok: 0, badRequest: 2, canceled: 5 } as const;
 
@@ -73,6 +75,8 @@ class Stream {
 
 class Connection {
   closed = false;
+  /** The version of the Broker. */
+  version = "";
   #socket?: Bun.Socket;
   #input: Buffer = Buffer.alloc(0);
   #output: Uint8Array[] = [];
@@ -100,7 +104,7 @@ class Connection {
       return undefined;
     }
     connection.#socket = socket;
-    connection.#send(packet(Type.hello, 0, new Uint8Array([1, 0, 0, 0])));
+    connection.#send(packet(Type.hello, 0, Buffer.from("\x01\0\0\0" + release())));
     const timer = setTimeout(() => connection.#lose("The Broker does not answer."), CONNECT_MS);
     // A Broker that stops now can accept the connection, but it does not say HELLO.
     while (!connection.#ready && !connection.closed) await connection.#changed.wait();
@@ -111,9 +115,26 @@ class Connection {
     return connection;
   }
 
+  /**
+   * A Broker of an older version can still run after an update of alr. It ends if no other program uses it, and else
+   * this Script uses it too. The CLI has the same rule: keep_broker in src/cli/client.c. False: it ends.
+   */
+  async keep() {
+    if (!isNewer(release(), this.version)) return true;
+    try {
+      return (await this.run({ operation: REPLACE_BROKER, target: "" })).status !== Status.ok;
+    } catch {
+      return false; // It was lost.
+    }
+  }
+
+  close() {
+    this.#lose("The connection to the Broker was closed.");
+  }
+
   async run(request: Request): Promise<Answer> {
     const target = Buffer.from(request.target);
-    if (target.length === 0 || target.length > 127) throw new AlrError("The name of the Target is not correct.");
+    if (target.length > 127) throw new AlrError("The name of the Target is not correct.");
     const operation = Buffer.from([request.operation >> 8, request.operation & 0xff, target.length]);
     const content = Buffer.concat([operation, target, request.arguments ?? new Uint8Array()]);
     if (content.length > BLOCK) throw new AlrError("The command or the path is too long.");
@@ -239,6 +260,7 @@ class Connection {
   #handle(type: number, channel: number, id: number, content: Buffer) {
     if (type === Type.hello) {
       this.#ready = true;
+      this.version = content.subarray(4).toString("utf8");
       return this.#changed.wake();
     }
     if (type === Type.ping) return this.#send(packet(Type.pong, 0));
@@ -284,7 +306,8 @@ export async function runAlr(args: string[]) {
 
 async function connect(target: string): Promise<Connection> {
   const open = await Connection.open();
-  if (open) return open;
+  if (open && (await open.keep())) return open;
+  open?.close();
   // Only alr can start a Broker. "alr script" did it, but a Broker stops after some time without a request.
   const { error } = await runAlr(["ping", target]);
   const again = await Connection.open();

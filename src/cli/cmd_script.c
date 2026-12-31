@@ -5,6 +5,7 @@
 #include "cli/commands.h"
 #include "cli/output.h"
 #include "common/program.h"
+#include "common/release.h"
 #include "platform/copy.h"
 #include "platform/files.h"
 #include "platform/process.h"
@@ -126,7 +127,7 @@ static int start(const char *bun, const char *library, const char *folder, const
 {
     char current[ALR_MAX_PATH_BYTES];
     /* Bun must not load a package from the internet because of a wrong name in an import. */
-    const char *const arguments[] = {bun, "--no-install", library, folder, target, NULL};
+    const char *const arguments[] = {bun, "--no-install", library, folder, alr_release(), target, NULL};
     const char *const environment[] = {NULL};
     if (!alr_platform_current_folder(current, sizeof current)) {
         return alr_program_error("The path of the current folder is too long.");
@@ -180,7 +181,12 @@ int alr_command_script(const struct alr_arguments *arguments)
     if (!alr_client_open()) {
         return ALR_EXIT_ERROR;
     }
-    const int code = start(bun, library, folder, arguments->count == 1 ? arguments->values[0] : NULL);
+    /* A connection that stays open would prevent the change of an old Broker by a newer alr. */
     alr_client_close();
+    if (!alr_io_start()) {
+        return alr_program_error("Bun cannot be started.");
+    }
+    const int code = start(bun, library, folder, arguments->count == 1 ? arguments->values[0] : NULL);
+    alr_io_stop();
     return code;
 }

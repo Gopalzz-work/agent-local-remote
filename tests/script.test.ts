@@ -1,7 +1,9 @@
 import { afterAll, afterEach, beforeAll, expect, test } from "bun:test";
-import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { appendFileSync, copyFileSync, cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
+import { Client, hello, Type } from "./broker_client";
 import { program, Rig, run } from "./rig";
+import { controller, exe, NEXT, OLD } from "./versions";
 
 const windows = process.platform === "win32";
 const bun = process.execPath;
@@ -375,6 +377,57 @@ test("the log has each operation in the format of alr, with no content", async (
     "script started", "read started", "read 0", "run started", "run 4", "read started", "read 255", "script 0"]);
   expect(log()).not.toContain("secret");
 });
+
+test("a newer alr replaces an old Broker, but not if another program uses it", async () => {
+  const own = await Rig.start();
+  try {
+    // The Target Tool gets the new version too, so it must be a copy.
+    await own.stopTarget();
+    own.targetProgram = join(own.root, exe("alr-target"));
+    copyFileSync(program("alr-target"), own.targetProgram);
+    await own.startTarget();
+    const cli = controller(own.root, "next");
+    const library = join(dirname(cli), "script");
+    cpSync(join(dirname(program("alr")), "script"), library, { recursive: true });
+    const connect = async () => {
+      const client = await Client.connect(own.endpoint);
+      client.send(hello());
+      const answer = await client.next((one) => one.type === Type.hello);
+      return { client, version: new TextDecoder().decode(answer!.content.subarray(4)) };
+    };
+    const source = "console.log((await $`echo hi`.text()).trim())";
+    const direct = () => {
+      // The library does the check itself, because a Broker can change while a Script runs.
+      const child = Bun.spawnSync([bun, join(library, "main.ts"), own.controller, NEXT, own.address], { stdin: Buffer.from(source) });
+      return { code: child.exitCode, out: child.stdout.toString(), err: child.stderr.toString() };
+    };
+    const good = { code: 0, out: "hi\n", err: "" };
+    mkdirSync(join(own.controller, "script"), { recursive: true });
+    expect((await own.alr("ping", own.address)).code).toBe(0);
+    const used = await connect();
+    expect(used.version).toBe(OLD);
+    expect(direct()).toEqual(good);
+    expect(used.client.closed).toBeFalse();
+    used.client.close();
+    // The old Broker needs a moment to see the end of that connection.
+    for (let version = OLD, end = Date.now() + 20_000; version === OLD && Date.now() < end;) {
+      expect(direct()).toEqual(good);
+      const now = await connect();
+      version = now.version;
+      now.client.close();
+      if (version !== OLD) expect(version).toBe(NEXT);
+      else await Bun.sleep(100);
+    }
+    expect(await run("alr", ["stop"], own.env)).toMatchObject({ code: 0 });
+    expect((await own.alr("ping", own.address)).code).toBe(0);
+    expect(await run(cli, ["script", own.address], own.env, source)).toEqual(good);
+    const last = await connect();
+    last.client.close();
+    expect(last.version).toBe(NEXT);
+  } finally {
+    await own.stop();
+  }
+}, 120_000);
 
 test("the file with the Script is private while it runs", async () => {
   const child = rig.open("script", rig.address);

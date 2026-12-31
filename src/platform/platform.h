@@ -29,6 +29,8 @@ bool alr_platform_current_folder(char *path, size_t size);
  * current folder, which can have a file of somebody else. */
 bool alr_platform_find_bun(char *path, size_t size);
 
+uint32_t alr_platform_process_id(void);
+
 /* The name of this PC. Returns false if <name> is too small. */
 bool alr_platform_computer_name(char *name, size_t size);
 

@@ -173,6 +173,11 @@ bool alr_platform_find_bun(char *path, size_t size)
            GetFileAttributesW(wide) != INVALID_FILE_ATTRIBUTES;
 }
 
+uint32_t alr_platform_process_id(void)
+{
+    return GetCurrentProcessId();
+}
+
 bool alr_platform_computer_name(char *name, size_t size)
 {
     wchar_t wide[ALR_MAX_ADDRESS_BYTES];
