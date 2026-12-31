@@ -11,6 +11,7 @@
 #include <sys/wait.h>
 #include <unistd.h>
 
+#include "common/limits.h"
 #include "platform/platform.h"
 
 enum { PATHS_BYTES = 32768, PART_BYTES = 512, NOT_STARTED = 127 };
