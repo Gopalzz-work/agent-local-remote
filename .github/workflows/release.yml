@@ -52,14 +52,12 @@ jobs:
         run: |
           docker run --rm -v "$PWD:/repo" -w /repo "$ALPINE" sh -c '
             apk add --no-cache build-base cmake linux-headers ninja perl &&
-            cmake --preset linux-musl -DALR_TEST_INPUT=OFF &&
-            cmake --build --preset linux-musl &&
-            ctest --preset linux-musl'
+            cmake --workflow --preset linux-release'
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: ${{ matrix.system }}
-          path: build/linux-musl/bin/alr-target
+          path: build/linux-release/bin/alr-target
           if-no-files-found: error
           retention-days: 7
 
@@ -73,24 +71,18 @@ jobs:
           persist-credentials: false
 
       - name: Build and test
-        run: |
-          cmake --preset windows-msvc -DALR_TEST_INPUT=OFF -DALR_BUN_TESTS=OFF
-          if ($LASTEXITCODE -ne 0) { exit 1 }
-          cmake --build --preset windows-msvc
-          if ($LASTEXITCODE -ne 0) { exit 1 }
-          ctest --preset windows-msvc
-          if ($LASTEXITCODE -ne 0) { exit 1 }
+        run: cmake --workflow --preset windows-release
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: windows-x64
           path: |
-            build/windows-msvc/bin/Release/alr.exe
-            build/windows-msvc/bin/Release/alr-broker.exe
-            build/windows-msvc/bin/Release/alr-target.exe
-            build/windows-msvc/bin/Release/script
-            build/windows-msvc/bin/Release/kit
-            build/windows-msvc/bin/Release/licenses
+            build/windows-release/bin/Release/alr.exe
+            build/windows-release/bin/Release/alr-broker.exe
+            build/windows-release/bin/Release/alr-target.exe
+            build/windows-release/bin/Release/script
+            build/windows-release/bin/Release/kit
+            build/windows-release/bin/Release/licenses
           if-no-files-found: error
           retention-days: 7
 

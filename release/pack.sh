@@ -25,7 +25,7 @@ done
 
 # A test build can take a password from a program in the place of a person.
 if grep -rlq ALR_TEST_PASSWORD_INPUT "$top"; then
-  echo 'error: These programs are a test build. Configure with -DALR_TEST_INPUT=OFF.' >&2
+  echo 'error: These programs are a test build. Use the presets windows-release and linux-release.' >&2
   exit 1
 fi
 

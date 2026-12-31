@@ -207,6 +207,7 @@ test("the names and versions of the plugin files agree", () => {
 test("the skill uses only commands that exist, and names no test variable", async () => {
   const folder = join(repo, "plugin/skills/remote-pc");
   const usage = (await run("alr", [])).err;
+  expect(readFileSync(join(repo, "README.md"), "utf8")).not.toContain("ALR_TEST");
   for (const file of readdirSync(folder)) {
     const text = readFileSync(join(folder, file), "utf8");
     expect(text).not.toContain("ALR_TEST");

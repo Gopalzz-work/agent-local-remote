@@ -109,6 +109,24 @@
         "ALR_CLANG_TIDY": "ON"
       },
       "generator": "Ninja"
+    },
+    {
+      "name": "windows-release",
+      "displayName": "Windows, programs for people",
+      "inherits": "windows-msvc",
+      "cacheVariables": {
+        "ALR_TEST_INPUT": "OFF",
+        "ALR_BUN_TESTS": "OFF"
+      }
+    },
+    {
+      "name": "linux-release",
+      "displayName": "Linux, static programs for people (Alpine)",
+      "inherits": "linux-musl",
+      "cacheVariables": {
+        "ALR_TEST_INPUT": "OFF",
+        "ALR_BUN_TESTS": "OFF"
+      }
     }
   ],
   "buildPresets": [
@@ -144,6 +162,15 @@
     {
       "name": "windows-tidy",
       "configurePreset": "windows-tidy"
+    },
+    {
+      "name": "windows-release",
+      "configurePreset": "windows-release",
+      "configuration": "Release"
+    },
+    {
+      "name": "linux-release",
+      "configurePreset": "linux-release"
     }
   ],
   "testPresets": [
@@ -229,6 +256,27 @@
     {
       "name": "windows-tidy",
       "configurePreset": "windows-tidy",
+      "output": {
+        "outputOnFailure": true
+      },
+      "execution": {
+        "noTestsAction": "error"
+      }
+    },
+    {
+      "name": "windows-release",
+      "configurePreset": "windows-release",
+      "configuration": "Release",
+      "output": {
+        "outputOnFailure": true
+      },
+      "execution": {
+        "noTestsAction": "error"
+      }
+    },
+    {
+      "name": "linux-release",
+      "configurePreset": "linux-release",
       "output": {
         "outputOnFailure": true
       },
@@ -371,6 +419,40 @@
         {
           "type": "test",
           "name": "windows-tidy"
+        }
+      ]
+    },
+    {
+      "name": "windows-release",
+      "steps": [
+        {
+          "type": "configure",
+          "name": "windows-release"
+        },
+        {
+          "type": "build",
+          "name": "windows-release"
+        },
+        {
+          "type": "test",
+          "name": "windows-release"
+        }
+      ]
+    },
+    {
+      "name": "linux-release",
+      "steps": [
+        {
+          "type": "configure",
+          "name": "linux-release"
+        },
+        {
+          "type": "build",
+          "name": "linux-release"
+        },
+        {
+          "type": "test",
+          "name": "linux-release"
         }
       ]
     }

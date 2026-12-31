@@ -29,6 +29,6 @@ A run of the workflow by hand does everything except the draft.
 
 ## Why
 
-- The programs are built with `ALR_TEST_INPUT=OFF`. The builds of CI can take a password from a test, so `release/pack.sh` refuses them.
+- The programs come from the presets `windows-release` and `linux-release`. In the builds of CI, a test can answer in the place of a person, so `release/pack.sh` refuses them.
 - The hash is in the plugin and not only beside the archive. A person who can change only the files of the release can then not change the programs.
 - The archive has no signature. That needs a certificate, and the person must decide about it.

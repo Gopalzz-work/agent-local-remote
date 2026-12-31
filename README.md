@@ -79,13 +79,12 @@ A second PC connects in the same way: install the plugin there and type the Tool
 You need CMake 3.25 or later, Visual Studio with C++, Perl and NASM (Strawberry Perl has both).
 
 ```
-cmake --preset windows-msvc -DALR_TEST_INPUT=OFF -DALR_BUN_TESTS=OFF
-cmake --build --preset windows-msvc
+cmake --workflow --preset windows-release
 ```
 
-Set the environment variable `ALR_PROGRAMS_DIR` to the full path of `build/windows-msvc/bin/Release` and start Claude Code again. The plugin then uses this folder and downloads nothing.
+Set the environment variable `ALR_PROGRAMS_DIR` to the full path of `build/windows-release/bin/Release` and start Claude Code again. The plugin then uses this folder and downloads nothing.
 
-One build has the Target Tool only for its own system. For Linux Targets, build the preset `linux-musl` in Alpine Linux and copy `alr-target` to `kit/linux-x64` or `kit/linux-arm64` in that folder. [docs/releases.md](docs/releases.md) explains how a release is made.
+One build has the Target Tool only for its own system. For Linux Targets, build the preset `linux-release` in Alpine Linux and copy `alr-target` to `kit/linux-x64` or `kit/linux-arm64` in that folder. [docs/releases.md](docs/releases.md) explains how a release is made.
 
 ## License
 
