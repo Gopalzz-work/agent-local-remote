@@ -6,7 +6,8 @@
 
 #include "cli/client.h"
 #include "cli/commands.h"
-#include "cli/remote.h"
+#include "cli/output.h"
+#include "cli/run_arguments.h"
 #include "common/bytes.h"
 #include "common/fields.h"
 #include "common/job.h"
@@ -34,10 +35,11 @@ static const char usage[] =
     "  stop    stops the Job and its child processes\n"
     "\n"
     "The exit code of \"wait\" and of \"read --follow\" is the exit code of the Job, with the same rules\n"
-    "as \"alr run\". The other ones return 0. 255 is an error of alr.";
+    "as \"alr run\". The other ones return 0. 255 is an error of alr. Options for all commands, such as\n"
+    "--json, go before \"job\".";
 
 enum { ARGUMENT_BYTES = 13, FLAGS_AT = 4, SECOND_AT = 4, POSITION_AT = 5, MS_IN_SECOND = 1000, MAX_LIMIT_SECONDS = 4000000 };
-enum { MEGABYTE = 1048576, GAP_BYTES = 8, FIRST_OPTION = 2 };
+enum { MEGABYTE = 1048576, GAP_BYTES = 8, FIRST_OPTION = 2, NOTE_BYTES = 256, LINE_BYTES = 768 };
 
 struct record {
     bool known;
@@ -58,7 +60,8 @@ struct exchange {
     struct alr_stream *stream;
     bool list;
     struct record record; /* The last one. */
-    struct alr_remote_output output;
+    bool output_failed;
+    bool line_open; /* The last output did not end with a line end. */
     size_t records;
     /* The input for the Job. */
     struct alr_io *input;
@@ -68,6 +71,24 @@ struct exchange {
 };
 
 static struct exchange exchange;
+
+/* Output. */
+
+static void write_output(enum alr_output_channel channel, const uint8_t *data, size_t size)
+{
+    exchange.output_failed = !alr_output_write(channel, data, size) || exchange.output_failed;
+    exchange.line_open = data[size - 1] != '\n';
+}
+
+/* A line on stderr. It starts on its own line, also after output with no line end. */
+static void write_note(const char *text)
+{
+    char line[NOTE_BYTES];
+    const int length = snprintf(line, sizeof line, "%snote: %s\n", exchange.line_open ? "\n" : "", text);
+    if (length > 0 && (size_t)length < sizeof line) {
+        write_output(ALR_OUTPUT_STDERR, (const uint8_t *)line, (size_t)length);
+    }
+}
 
 /* The records. */
 
@@ -132,60 +153,95 @@ static void clean(char *text)
     }
 }
 
-static void describe(const struct record *record, char *text, size_t size)
+/* The short name is for JSON. */
+static const char *state_name(uint64_t state)
 {
-    int length = 0;
-    switch (record->state) {
+    switch (state) {
     case ALR_JOB_RUNS:
-        length = snprintf(text, size, "runs");
-        break;
+        return "runs";
     case ALR_JOB_ENDED:
-        length = snprintf(text, size, "ended with exit code %" PRIu32, record->code);
-        break;
+        return "ended";
     case ALR_JOB_STOPPED:
-        length = snprintf(text, size, "was stopped");
-        break;
+        return "stopped";
     default:
-        length = snprintf(text, size, "is lost");
-        break;
-    }
-    if (length < 0) {
-        text[0] = '\0';
+        return "lost";
     }
 }
 
-static bool print_line(void)
+static void describe(const struct record *record, char *text, size_t size)
+{
+    /* The caller gives a buffer with sufficient space. */
+    if (record->state == ALR_JOB_ENDED) {
+        (void)snprintf(text, size, "ended with exit code %" PRIu32, record->code);
+    } else {
+        (void)snprintf(text, size, "%s%s",
+                       record->state == ALR_JOB_STOPPED ? "was "
+                       : record->state == ALR_JOB_LOST  ? "is "
+                                                        : "",
+                       state_name(record->state));
+    }
+}
+
+/* Number, state, time, Controller, command, with two spaces between them. */
+static void print_line(void)
 {
     struct record *record = &exchange.record;
     char state[ALR_MAX_ADDRESS_BYTES];
+    char time[sizeof "18446744073709551615 s"] = "-";
+    char controller[ALR_MAX_ADDRESS_BYTES + sizeof " (01234567)"] = "this Controller";
+    char line[LINE_BYTES];
     describe(record, state, sizeof state);
     clean(record->command);
     clean(record->controller);
-    if (printf("%" PRIu64 "  %s  ", record->number, state) < 0 ||
-        (record->state != ALR_JOB_LOST && printf("%" PRIu64 " s  ", record->seconds) < 0)) {
-        return false;
+    /* Each text fits. */
+    if (record->state != ALR_JOB_LOST) {
+        (void)snprintf(time, sizeof time, "%" PRIu64 " s", record->seconds);
     }
-    const int printed = record->own ? printf("this Controller")
-                                    : printf("%s (%08" PRIx32 ")", record->controller,
-                                             alr_get_u32(record->controller_id));
-    return printed > 0 && printf("  %s\n", record->command) > 0;
+    if (!record->own) {
+        (void)snprintf(controller, sizeof controller, "%s (%08" PRIx32 ")", record->controller,
+                       alr_get_u32(record->controller_id));
+    }
+    const int length = snprintf(line, sizeof line, "%" PRIu64 "  %s  %s  %s  %s\n", record->number, state, time,
+                                controller, record->command);
+    if (length > 0 && (size_t)length < sizeof line) {
+        write_output(ALR_OUTPUT_STDOUT, (const uint8_t *)line, (size_t)length);
+    }
+}
+
+/* The values for JSON, after a request about one Job. */
+static void report_record(void)
+{
+    const struct record *record = &exchange.record;
+    alr_output_data_number("job", record->number);
+    alr_output_data_text("state", state_name(record->state));
+    if (record->state == ALR_JOB_ENDED || record->state == ALR_JOB_STOPPED) {
+        alr_output_data_number("jobExitCode", record->code);
+    }
+    if (record->state != ALR_JOB_LOST) {
+        alr_output_data_number("seconds", record->seconds);
+    }
 }
 
 /* The transfer. */
 
 static void receive_chunk(const struct alr_chunk *chunk)
 {
+    char text[NOTE_BYTES];
     if (chunk->channel == ALR_JOB_RECORD) {
         read_record(chunk);
         exchange.records++;
-        exchange.output.failed = exchange.output.failed || (exchange.list && !print_line());
+        if (exchange.list) {
+            print_line();
+        }
     } else if (chunk->channel == ALR_JOB_GAP) {
         const uint64_t missing = chunk->size == GAP_BYTES ? alr_get_u64(chunk->data) : 0;
-        alr_remote_start_line(&exchange.output);
-        (void)fprintf(stderr, "note: About %" PRIu64 " MB of the output are missing here.\n",
-                      (missing + MEGABYTE - 1) / MEGABYTE); /* A closed stderr changes nothing. */
+        /* It always fits. */
+        (void)snprintf(text, sizeof text, "About %" PRIu64 " MB of the output are missing here.",
+                       (missing + MEGABYTE - 1) / MEGABYTE);
+        write_note(text);
     } else {
-        alr_remote_print(&exchange.output, chunk);
+        write_output(chunk->channel == ALR_RUN_STDERR ? ALR_OUTPUT_STDERR : ALR_OUTPUT_STDOUT, chunk->data,
+                     chunk->size);
     }
 }
 
@@ -243,19 +299,17 @@ static const struct alr_result *request(uint16_t operation, const char *target, 
     while (result == NULL) {
         const bool sent = send_input();
         const bool received = receive();
-        if (exchange.output.failed) {
+        if (exchange.output_failed) {
             (void)alr_program_error("The output cannot be written."); /* The caller gives the exit code. */
             return NULL;
         }
         if (!alr_client_turn(sent || received)) {
-            alr_remote_start_line(&exchange.output);
             (void)alr_client_report_lost(); /* The caller gives the exit code. */
             return NULL;
         }
         result = alr_stream_result(exchange.stream);
     }
     if (result->status != ALR_STATUS_OK) {
-        alr_remote_start_line(&exchange.output);
         (void)alr_client_report(result); /* The caller gives the exit code. */
         return NULL;
     }
@@ -265,23 +319,23 @@ static const struct alr_result *request(uint16_t operation, const char *target, 
 /* After WAIT and READ --follow. */
 static int exit_code_of_job(void)
 {
+    char text[NOTE_BYTES];
     const struct record *record = &exchange.record;
-    alr_remote_start_line(&exchange.output);
     if (record->state == ALR_JOB_LOST) {
         return alr_program_error("The Job did not end normally, so it has no exit code. "
                                  "The Target was possibly restarted.");
     }
     if (record->state == ALR_JOB_STOPPED) {
-        (void)fprintf(stderr, "note: Job %" PRIu64 " was stopped.\n", record->number);
+        (void)snprintf(text, sizeof text, "Job %" PRIu64 " was stopped.", record->number); /* It fits. */
+        write_note(text);
     }
-    return alr_remote_exit_code(&exchange.output, record->code);
+    return alr_output_remote_code(record->code);
 }
 
 static void warn_output(void)
 {
     if (exchange.record.output_failed) {
-        alr_remote_start_line(&exchange.output);
-        (void)fprintf(stderr, "note: The Target could not save all output. Its disk is possibly full.\n");
+        write_note("The Target could not save all output. Its disk is possibly full.");
     }
 }
 
@@ -289,10 +343,10 @@ static void warn_output(void)
 
 static int start_job(const struct alr_arguments *arguments)
 {
-    static struct alr_remote_fields fields;
+    static struct alr_run_fields fields;
     static uint8_t content[1 + ALR_MAX_ADDRESS_BYTES + ALR_BLOCK_BYTES];
     char name[ALR_MAX_ADDRESS_BYTES];
-    if (!alr_remote_command(arguments, 1, &fields, NULL)) {
+    if (!alr_run_arguments(arguments, &fields, NULL)) {
         return alr_program_usage(usage);
     }
     if (!alr_platform_computer_name(name, sizeof name)) {
@@ -310,12 +364,14 @@ static int start_job(const struct alr_arguments *arguments)
     if (result == NULL) {
         return ALR_EXIT_ERROR;
     }
-    return printf("%" PRIu32 "\n", result->code) > 0 && fflush(stdout) == 0 ? EXIT_SUCCESS : ALR_EXIT_ERROR;
+    alr_output_data_number("job", result->code);
+    (void)snprintf(name, sizeof name, "%" PRIu32 "\n", result->code); /* It always fits. */
+    return alr_output_text(name);
 }
 
 static int list_jobs(const struct alr_arguments *arguments)
 {
-    if (arguments->count != 1) {
+    if (arguments->count != 1 || arguments->values[0][0] == '\0') {
         return alr_program_usage(usage);
     }
     exchange.list = true;
@@ -323,9 +379,9 @@ static int list_jobs(const struct alr_arguments *arguments)
         return ALR_EXIT_ERROR;
     }
     if (exchange.records == 0) {
-        (void)fprintf(stderr, "note: The Target has no Jobs.\n"); /* A closed stderr changes nothing. */
+        write_note("The Target has no Jobs.");
     }
-    return fflush(stdout) == 0 ? EXIT_SUCCESS : ALR_EXIT_ERROR;
+    return EXIT_SUCCESS;
 }
 
 static bool parse_position(const char *text, uint64_t *position)
@@ -360,15 +416,18 @@ static int read_job(const struct alr_arguments *arguments, uint8_t *content)
     if (request(ALR_OPERATION_JOB_READ, arguments->values[0], content, ARGUMENT_BYTES) == NULL) {
         return ALR_EXIT_ERROR;
     }
+    report_record();
+    alr_output_data_number("position", exchange.record.position);
     warn_output();
     if (follow) {
         return exit_code_of_job();
     }
     char state[ALR_MAX_ADDRESS_BYTES];
+    char text[NOTE_BYTES];
     describe(&exchange.record, state, sizeof state);
-    alr_remote_start_line(&exchange.output);
-    (void)fprintf(stderr, "note: Job %" PRIu64 " %s. The next position is %" PRIu64 ".\n",
-                  exchange.record.number, state, exchange.record.position);
+    (void)snprintf(text, sizeof text, "Job %" PRIu64 " %s. The next position is %" PRIu64 ".",
+                   exchange.record.number, state, exchange.record.position); /* It always fits. */
+    write_note(text);
     return EXIT_SUCCESS;
 }
 
@@ -385,6 +444,7 @@ static int wait_for_job(const struct alr_arguments *arguments, uint8_t *content)
     if (request(ALR_OPERATION_JOB_WAIT, arguments->values[0], content, SECOND_AT + sizeof seconds) == NULL) {
         return ALR_EXIT_ERROR;
     }
+    report_record();
     return exit_code_of_job();
 }
 
@@ -436,50 +496,61 @@ static int stop_job(const struct alr_arguments *arguments, uint8_t *content)
         return ALR_EXIT_ERROR;
     }
     char state[ALR_MAX_ADDRESS_BYTES];
+    char text[NOTE_BYTES];
+    report_record();
     describe(&exchange.record, state, sizeof state);
-    (void)fprintf(stderr, "note: Job %" PRIu64 " %s.\n", exchange.record.number, state);
+    (void)snprintf(text, sizeof text, "Job %" PRIu64 " %s.", exchange.record.number, state); /* It fits. */
+    write_note(text);
     return EXIT_SUCCESS;
 }
 
-struct job_command {
-    const char *name;
-    int (*run)(const struct alr_arguments *arguments, uint8_t *content);
-};
+typedef int (*job_command)(const struct alr_arguments *arguments, uint8_t *content);
 
-static const struct job_command job_commands[] = {
-    {"read", read_job},
-    {"wait", wait_for_job},
-    {"send", send_to_job},
-    {"stop", stop_job},
-};
+static int finish(int code)
+{
+    alr_client_close();
+    return code;
+}
 
-/* The first bytes of the content are the number of the Job. */
-static int run_with_number(const char *name, const struct alr_arguments *arguments)
+/* For the commands that need a Job. The first bytes of the content are its number. */
+static int run_with_number(const struct alr_arguments *arguments, job_command run)
 {
     uint8_t content[ARGUMENT_BYTES] = {0};
     uint32_t number = 0;
-    if (arguments->count < FIRST_OPTION || !alr_parse_number(arguments->values[1], 1, UINT32_MAX, &number)) {
+    if (arguments->count < FIRST_OPTION || arguments->values[0][0] == '\0' ||
+        !alr_parse_number(arguments->values[1], 1, UINT32_MAX, &number)) {
         return alr_program_usage(usage);
     }
     alr_put_u32(content, number);
-    for (size_t i = 0; i < sizeof job_commands / sizeof job_commands[0]; i++) {
-        if (strcmp(name, job_commands[i].name) == 0) {
-            return job_commands[i].run(arguments, content);
-        }
-    }
-    return alr_program_usage(usage);
+    return finish(run(arguments, content));
 }
 
-int alr_command_job(const struct alr_arguments *arguments)
+int alr_command_job_start(const struct alr_arguments *arguments)
 {
-    if (arguments->count < 2 || arguments->values[1][0] == '\0') {
-        return alr_program_usage(usage);
-    }
-    const char *name = arguments->values[0];
-    const struct alr_arguments own = {.count = arguments->count - 1, .values = arguments->values + 1};
-    const int code = strcmp(name, "start") == 0  ? start_job(&own)
-                     : strcmp(name, "list") == 0 ? list_jobs(&own)
-                                                 : run_with_number(name, &own);
-    alr_client_close();
-    return code;
+    return finish(start_job(arguments));
+}
+
+int alr_command_job_list(const struct alr_arguments *arguments)
+{
+    return finish(list_jobs(arguments));
+}
+
+int alr_command_job_read(const struct alr_arguments *arguments)
+{
+    return run_with_number(arguments, read_job);
+}
+
+int alr_command_job_wait(const struct alr_arguments *arguments)
+{
+    return run_with_number(arguments, wait_for_job);
+}
+
+int alr_command_job_send(const struct alr_arguments *arguments)
+{
+    return run_with_number(arguments, send_to_job);
+}
+
+int alr_command_job_stop(const struct alr_arguments *arguments)
+{
+    return run_with_number(arguments, stop_job);
 }

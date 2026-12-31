@@ -1,9 +1,7 @@
-#include <stdio.h>
-#include <string.h>
-
 #include "cli/client.h"
 #include "cli/commands.h"
-#include "cli/remote.h"
+#include "cli/output.h"
+#include "cli/run_arguments.h"
 #include "common/program.h"
 #include "common/run.h"
 #include "platform/io.h"
@@ -23,15 +21,15 @@ static const char usage[] =
     "\n"
     "The exit code is the exit code of the command. 255 is an error of alr. If the command itself\n"
     "returns 255 or a larger number, the last line on stderr starts with\n"
-    "\"note: The command returned\".";
+    "\"note: The command returned\". Options for all commands, such as --json, go before \"run\".";
 
 /* The transfer between the remote command and this program. */
 struct transfer {
     struct alr_stream *stream;
     struct alr_io *input; /* NULL: no more input. */
     bool end_sent;
-    struct alr_remote_output output;
-    size_t size;    /* Input that waits for the network. */
+    bool output_failed;
+    size_t size; /* Input that waits for the network. */
     uint8_t data[ALR_BLOCK_BYTES];
 };
 
@@ -63,21 +61,14 @@ static bool print_output(struct transfer *transfer)
     if (!alr_stream_peek(transfer->stream, &chunk)) {
         return false;
     }
-    alr_remote_print(&transfer->output, &chunk);
+    const enum alr_output_channel channel =
+        chunk.channel == ALR_RUN_STDERR ? ALR_OUTPUT_STDERR : ALR_OUTPUT_STDOUT;
+    transfer->output_failed = !alr_output_write(channel, chunk.data, chunk.size);
     alr_stream_consume(transfer->stream, chunk.size);
     return true;
 }
 
-static int finish(struct transfer *transfer, const struct alr_result *result)
-{
-    if (result->status != ALR_STATUS_OK) {
-        alr_remote_start_line(&transfer->output);
-        return alr_client_report(result);
-    }
-    return alr_remote_exit_code(&transfer->output, result->code);
-}
-
-static int run(const char *target, const struct alr_remote_fields *fields, bool input)
+static int run(const char *target, const struct alr_run_fields *fields, bool input)
 {
     static struct transfer transfer;
     if (input) {
@@ -94,23 +85,22 @@ static int run(const char *target, const struct alr_remote_fields *fields, bool 
     while (result == NULL) {
         const bool sent = send_input(&transfer);
         const bool received = print_output(&transfer);
-        if (transfer.output.failed) {
+        if (transfer.output_failed) {
             return alr_program_error("The output of the command cannot be written.");
         }
         if (!alr_client_turn(sent || received)) {
-            alr_remote_start_line(&transfer.output);
             return alr_client_report_lost();
         }
         result = alr_stream_result(transfer.stream);
     }
-    return finish(&transfer, result);
+    return result->status == ALR_STATUS_OK ? alr_output_remote_code(result->code) : alr_client_report(result);
 }
 
 int alr_command_run(const struct alr_arguments *arguments)
 {
-    static struct alr_remote_fields fields;
+    static struct alr_run_fields fields;
     bool input = false;
-    if (!alr_remote_command(arguments, 1, &fields, &input)) {
+    if (!alr_run_arguments(arguments, &fields, &input)) {
         return alr_program_usage(usage);
     }
     if (fields.full) {

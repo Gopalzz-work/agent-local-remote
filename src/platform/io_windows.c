@@ -12,6 +12,7 @@
 #include <mswsock.h>
 #include <ws2tcpip.h>
 
+#include "platform/network.h"
 #include "platform/platform.h"
 
 /* Windows can wait for many streams only when each transfer runs in the background. So each stream
@@ -42,6 +43,7 @@ struct alr_io {
     DWORD error;
     size_t in_start;
     size_t in_end;
+    uint8_t peer[ALR_IO_ADDRESS_BYTES];
     uint8_t in_data[ALR_IO_BUFFER_BYTES];
     uint8_t out_data[ALR_IO_BUFFER_BYTES];
 };
@@ -231,6 +233,50 @@ bool alr_io_address_valid(const char *address)
     return true;
 }
 
+/* Returns false for an address that is not IPv4 or IPv6. */
+static bool address_bytes(const SOCKADDR *any, uint8_t bytes[ALR_IO_ADDRESS_BYTES])
+{
+    if (any->sa_family == AF_INET) {
+        struct sockaddr_in ip4;
+        alr_copy(&ip4, any, sizeof ip4);
+        alr_network_from_ip4((const uint8_t *)&ip4.sin_addr, bytes);
+        return true;
+    }
+    if (any->sa_family == AF_INET6) {
+        struct sockaddr_in6 ip6;
+        alr_copy(&ip6, any, sizeof ip6);
+        alr_copy(bytes, ip6.sin6_addr.s6_addr, ALR_IO_ADDRESS_BYTES);
+        return true;
+    }
+    return false;
+}
+
+bool alr_io_address_read(const char *address, uint8_t bytes[ALR_IO_ADDRESS_BYTES])
+{
+    ADDRINFOA *result = resolve(address, 1);
+    if (result == NULL) {
+        return false;
+    }
+    const bool known = address_bytes(result->ai_addr, bytes);
+    freeaddrinfo(result);
+    return known;
+}
+
+/* Finds and checks the address of the other side. */
+static bool peer_local(struct alr_io *io)
+{
+    struct sockaddr_storage peer = {0};
+    int size = sizeof peer;
+    return getpeername(io->socket, (struct sockaddr *)&peer, &size) == 0 &&
+           address_bytes((const struct sockaddr *)&peer, io->peer) && alr_network_local(io->peer);
+}
+
+void alr_io_peer(const struct alr_io *io, uint8_t address[ALR_IO_ADDRESS_BYTES])
+{
+    assert(io != NULL && address != NULL);
+    alr_copy(address, io->peer, ALR_IO_ADDRESS_BYTES);
+}
+
 static bool set_option(SOCKET socket, int level, int option)
 {
     const BOOL on = TRUE;
@@ -320,8 +366,8 @@ struct alr_io *alr_io_accept(struct alr_io *listener)
         if (io != NULL && (io->opening || ready != NULL)) {
             continue;
         }
-        if (io != NULL && io->error != 0) {
-            close_stream(io); /* The other side already left. */
+        if (io != NULL && (io->error != 0 || (io->kind == SOCKET_STREAM && !peer_local(io)))) {
+            close_stream(io); /* The other side already left, or it is not in the local network. */
         } else if (io != NULL) {
             ready = io;
         }

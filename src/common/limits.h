@@ -72,6 +72,11 @@
 /* Target Tool */
 #define ALR_DEFAULT_PORT 47820U
 #define ALR_MAX_CONTROLLERS 16U
+/* Connections that did not show a known key or finish a login. They have their own places. When all are in
+ * use, a new connection takes the place of an old one. */
+#define ALR_MAX_GUESTS 16U
+/* From the start of a connection to the Target until its key is known or its login is complete. */
+#define ALR_GUEST_MS 5000U
 #define ALR_MAX_REQUESTS 128U
 
 /* Names and state files. ALR_MAX_ADDRESS_BYTES includes a port. */
@@ -79,6 +84,7 @@
 #define ALR_MAX_ADDRESS_BYTES 128U
 #define ALR_MAX_KEY_FILE_BYTES 16384U
 #define ALR_MAX_TRUST_FILE_BYTES 65536U
+#define ALR_TRUST_LOCK_MS 1000U
 #define ALR_MAX_ARGUMENTS 256U
 #define ALR_MAX_ARGUMENT_BYTES 65536U
 
@@ -89,9 +95,22 @@
 
 /* Tools Password */
 #define ALR_MIN_PASSWORD_CHARS 12U
+#define ALR_MAX_PASSWORD_CHARS 128U
+/* The work for one guess. The Controller does it, so it does not make the Target slow. A Controller
+ * refuses a Target that asks for less. */
+#define ALR_PASSWORD_ITERATIONS 600000U
+#define ALR_MAX_PASSWORD_ITERATIONS 10000000U
+#define ALR_SALT_BYTES 16U
+#define ALR_MAX_SALT_BYTES 64U
+/* One message of a login. */
+#define ALR_MAX_LOGIN_BYTES 512U
+#define ALR_LOGIN_TRANSCRIPT_BYTES 1024U
 #define ALR_MAX_WRONG_PASSWORDS 5U
 /* The first wait after too many wrong passwords. Each next wait is longer. */
 #define ALR_FIRST_LOCKOUT_SECONDS 60U
+#define ALR_MAX_LOCKOUT_SECONDS 86400U
+/* The time that a person has to type the password in the window. */
+#define ALR_ASK_PASSWORD_MS 300000U
 
 /* Broker and log on the Controller */
 #define ALR_BROKER_IDLE_SECONDS (30U * 60U)
@@ -103,6 +122,16 @@
 #define ALR_MAX_LOCAL_CLIENTS 64U
 #define ALR_MAX_TARGETS 16U
 #define ALR_MAX_RELAYS 64U
-#define ALR_LOG_KEEP_DAYS 30U
+/* The log has one file for each day. A file is deleted this time after its last entry: 30 days. */
+#define ALR_LOG_KEEP_SECONDS 2592000U
+
+/* Output of one alr command. stdout and stderr each show this number of first and last bytes. Together
+ * they stay below 30000 characters, where the shell tool of an agent can cut the text again. */
+#define ALR_OUTPUT_HEAD_BYTES 6000U
+#define ALR_OUTPUT_TAIL_BYTES 8000U
+/* A file with full output is deleted this time after its last change: 1 day. */
+#define ALR_OUTPUT_KEEP_SECONDS 86400U
+/* Values in the member "data" of the JSON output. */
+#define ALR_MAX_OUTPUT_DATA 8U
 
 #endif

@@ -31,7 +31,9 @@ afterEach(async () => {
   await rig.stop();
 });
 
-const job = (action: string, ...args: string[]) => rig.alr("job", action, rig.address, ...args);
+const job = (action: string, ...args: string[]) => rig.alr("--full", "job", action, rig.address, ...args);
+const json = async (action: string, ...args: string[]) =>
+  JSON.parse((await rig.alr("--json", "job", action, rig.address, ...args)).out);
 const folder = (number: string) => join(rig.target, "jobs", number);
 
 async function start(...args: string[]) {
@@ -216,7 +218,7 @@ test("a Job whose holder ended without a result is lost, but its output stays", 
   expect(wait.code).toBe(255);
   expect(wait.err).toMatch(/^error: The Job did not end normally/);
   expect((await job("read", number)).out.length).toBe(640);
-  expect((await list()).lines[0]).toStartWith(number + "  is lost  this Controller  ");
+  expect((await list()).lines[0]).toStartWith(number + "  is lost  -  this Controller  ");
   expect((await job("stop", number)).code).toBe(0);
   writeFileSync(file, saved); // For the check after each test.
 });
@@ -299,12 +301,35 @@ test("the oldest Jobs that ended are deleted", async () => {
   expect(existsSync(folder(numbers[0]!))).toBe(false);
 }, 120_000);
 
+// JSON and log
+
+test("each command has JSON values, and the log has the Target", async () => {
+  const started = await json("start", ...(windows ? ["[Console]::Out.Write('x'); exit 6"] : ["printf x; exit 6"]));
+  expect(started).toMatchObject({ exitCode: 0, error: null, data: { job: 1 } });
+  expect(await json("wait", "1")).toMatchObject({ exitCode: 6, error: null, data: { job: 1, state: "ended", jobExitCode: 6 } });
+  const read = await json("read", "1");
+  expect(read).toMatchObject({ exitCode: 0, error: null, stdout: "x", data: { state: "ended", jobExitCode: 6 } });
+  expect(await json("read", "1", "--from", String(read.data.position), "--follow")).toMatchObject({ exitCode: 6, stdout: "" });
+  const waiting = (await json("start", "--exec", ...waits)).data.job;
+  const running = await json("read", String(waiting));
+  expect(running.data).toMatchObject({ job: waiting, state: "runs" });
+  expect(running.data).not.toHaveProperty("jobExitCode");
+  expect(await json("send", String(waiting), "a line")).toMatchObject({ exitCode: 0, error: null });
+  expect(await json("stop", String(waiting))).toMatchObject({ exitCode: 0, data: { state: "stopped" } });
+  expect((await json("list")).stdout.split("\n").length).toBe(3);
+  expect(await json("wait", "99")).toMatchObject({ exitCode: 255, error: "The Target has no Job 99.", data: {} });
+  const folder = join(rig.controller, "log");
+  const log = readFileSync(join(folder, readdirSync(folder)[0]!), "utf8");
+  expect(log).toContain("\t" + rig.address + "\tjob wait\t6\n");
+  expect(log).not.toContain("a line");
+});
+
 // Wrong use
 
 test("wrong arguments print the usage", async () => {
-  for (const args of [[], ["list"], ["list", rig.address, "x"], ["start", rig.address], ["start", rig.address, "--stdin", "x"],
+  for (const args of [["list"], ["list", rig.address, "x"], ["start", rig.address], ["start", rig.address, "--stdin", "x"],
     ["read", rig.address], ["read", rig.address, "0"], ["read", rig.address, "1", "--from"], ["wait", rig.address, "1", "--limit", "0"],
-    ["send", rig.address, "1"], ["send", rig.address, "1", "x", "--stdin"], ["stop", rig.address, "x"], ["other", rig.address, "1"]]) {
+    ["send", rig.address, "1"], ["send", rig.address, "1", "x", "--stdin"], ["stop", rig.address, "x"]]) {
     const wrong = await rig.alr("job", ...args);
     expect(wrong.code).toBe(255);
     expect(wrong.err).toStartWith("usage: alr job start <target>");

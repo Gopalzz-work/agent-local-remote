@@ -110,7 +110,7 @@ enum alr_saved_status alr_saved_read(const char *folder, uint64_t position, uint
         record[1] != 0 || HEADER_BYTES + size > done || position + HEADER_BYTES + size > end) {
         return ALR_SAVED_WRONG;
     }
-    *output = (struct alr_output){.channel = record[0],
+    *output = (struct alr_saved_part){.channel = record[0],
                                   .data = record + HEADER_BYTES,
                                   .size = size,
                                   .next = position + HEADER_BYTES + size};

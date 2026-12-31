@@ -9,10 +9,16 @@
 #include <openssl/pem.h>
 #include <openssl/ssl.h>
 #include <openssl/x509.h>
+#include <string.h>
 
 #include "common/limits.h"
 
 #define KEY_TYPE "ML-DSA-65"
+#define BINDING_LABEL "EXPORTER-Channel-Binding"
+
+/* The ALPN list of a login. The first byte is the length of the name. */
+static const unsigned char login_protocol[] = "\013alr-login/1";
+enum { LOGIN_PROTOCOL_BYTES = sizeof login_protocol - 1 };
 
 /* Completes an identity that has only a key. After an error it frees the key too. */
 static bool make_certificate(struct alr_tls_identity *identity)
@@ -122,6 +128,20 @@ static int accept_certificate(X509_STORE_CTX *store, void *unused)
     return 1;
 }
 
+/* A normal connection has no ALPN list. The parameters come from OpenSSL. */
+static int select_protocol(SSL *session, const unsigned char **name, unsigned char *length,
+                           const unsigned char *list, unsigned int size, void *unused)
+{
+    (void)session;
+    (void)unused;
+    if (size != LOGIN_PROTOCOL_BYTES || memcmp(list, login_protocol, LOGIN_PROTOCOL_BYTES) != 0) {
+        return SSL_TLSEXT_ERR_NOACK;
+    }
+    *name = login_protocol + 1;
+    *length = login_protocol[0];
+    return SSL_TLSEXT_ERR_OK;
+}
+
 /* The rules for the other side. Each list has one entry, so the other side cannot choose a weaker one. */
 static bool set_rules(SSL_CTX *settings)
 {
@@ -156,7 +176,17 @@ bool alr_tls_context_open(struct alr_tls_context *context, enum alr_tls_role rol
         alr_tls_context_close(context);
         return false;
     }
+    if (role == ALR_TLS_TARGET) {
+        SSL_CTX_set_alpn_select_cb(settings, select_protocol, NULL);
+    }
     return true;
+}
+
+bool alr_tls_context_login(struct alr_tls_context *context)
+{
+    assert(context != NULL && context->role == ALR_TLS_CONTROLLER);
+    /* This function returns 0 after success. */
+    return SSL_CTX_set_alpn_protos(context->settings, login_protocol, LOGIN_PROTOCOL_BYTES) == 0;
 }
 
 void alr_tls_context_close(struct alr_tls_context *context)
@@ -228,6 +258,23 @@ bool alr_tls_peer_id(const struct alr_tls *tls, uint8_t id[ALR_TLS_KEY_ID_BYTES]
     assert(tls != NULL);
     assert(id != NULL);
     return SSL_is_init_finished(tls->session) == 1 && key_id(SSL_get0_peer_certificate(tls->session), id);
+}
+
+bool alr_tls_is_login(const struct alr_tls *tls)
+{
+    assert(tls != NULL);
+    const unsigned char *name = NULL;
+    unsigned int size = 0;
+    SSL_get0_alpn_selected(tls->session, &name, &size);
+    return size == login_protocol[0] && memcmp(name, login_protocol + 1, size) == 0;
+}
+
+bool alr_tls_binding(const struct alr_tls *tls, uint8_t binding[ALR_TLS_BINDING_BYTES])
+{
+    assert(tls != NULL && binding != NULL);
+    return SSL_is_init_finished(tls->session) == 1 &&
+           SSL_export_keying_material(tls->session, binding, ALR_TLS_BINDING_BYTES, BINDING_LABEL,
+                                      strlen(BINDING_LABEL), NULL, 0, 0) == 1;
 }
 
 enum alr_tls_status alr_tls_read(struct alr_tls *tls, uint8_t *data, size_t size, size_t *done)
