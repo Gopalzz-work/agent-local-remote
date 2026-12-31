@@ -175,6 +175,10 @@ const helper = [
     + "throw 'A value with one of the characters \" & | < > ^ % cannot go to a batch file safely.'};return $v}",
   "if($PSVersionTable.PSVersion -ge [version]'7.3' -and $PSNativeCommandArgumentPassing -ne 'Legacy'){return $v}",
   "if($v -eq ''){return '\"\"'}",
+  // Windows PowerShell adds quotes only if a space has an even number of quotes before it.
+  "if($v -match '\\s'){$s=$v.Split([char]34);$n=$false;for($i=0;$i -lt $s.Length;$i+=2){if($s[$i] -match '\\s'){$n=$true}}",
+  "if(-not $n){throw 'Windows PowerShell cannot give this value to a program, because each space is in double quotes. "
+    + "Use exec(program, [arguments]) in the Script.'}}",
   "$v=$v -replace '(\\\\*)\"','$1$1\\\"'",
   "if($v -match '\\s'){$v=$v -replace '(\\\\+)$','$1$1'}",
   "$v};",
@@ -385,7 +389,11 @@ function cmdValue(value: unknown): string {
 }
 
 export function compose(raw: readonly string[], values: readonly unknown[], kind: ShellKind): string {
-  const literals = raw.map(literal);
+  // JavaScript needs C:\folder\\${name}, because \${ is not the start of a value. The second backslash is not
+  // necessary for the command. But \\${computer}\share is the start of a network path.
+  const literals = raw.map((part, i) => literal(
+    kind !== "posix" && i < values.length ? part.replace(/([^\s\\"'])((?:\\\\)+)$/, (_, before: string, slashes: string) =>
+      before + slashes.slice(slashes.length / 2)) : part));
   if (kind === "cmd") {
     return literals.map((part, i) => {
       if (i >= values.length) return part;

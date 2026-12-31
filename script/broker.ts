@@ -14,7 +14,7 @@ const OUTPUT_LIMIT = 1048576;
 const MAX_REQUESTS = 16;
 const CONNECT_MS = 10_000;
 
-export const Status = { ok: 0, badRequest: 2 } as const;
+export const Status = { ok: 0, badRequest: 2, canceled: 5 } as const;
 
 export type Result = { code: number; text: string };
 export type Chunk = { channel: number; data: Uint8Array };

@@ -22,7 +22,7 @@ const sized = (text: string) => {
 };
 const isWindowsPath = (path: string) => /^([A-Za-z]:|\\\\)/.test(path);
 const slashes = (path: string) => (isWindowsPath(path) ? path.replaceAll("\\", "/") : path);
-const joined = (folder: string, name: string) => (name === "" ? folder : slashes(folder).replace(/\/+$/, "") + "/" + name);
+const joined = (folder: string, name: string) => (name === "" ? slashes(folder) : slashes(folder).replace(/\/+$/, "") + "/" + name);
 const checkPath = (path: unknown) => {
   if (typeof path !== "string" || path === "") throw new TypeError("The path must be a text.");
   if (path.includes("\0")) throw new TypeError("A path cannot contain a null character.");
@@ -135,7 +135,7 @@ export function makeFiles(target: string): AlrFiles {
   }
 
   async function globIn(folder: string, pattern: string) {
-    if (!pattern.includes("/")) {
+    if (!pattern.includes("/") && !pattern.includes("**")) {
       const { entries, note } = await listFolder(folder);
       return { found: entries.map(({ name, kind }) => ({ path: name, kind })), note };
     }
@@ -394,9 +394,9 @@ async function copyBetween(from: Place, to: Place): Promise<AlrCopyResult> {
     throw error;
   });
   const [readEnd, writeEnd] = await Promise.allSettled([read, write]);
-  // A problem of the source also stops the destination, and then the first error is the cause.
-  const failed = [readEnd, writeEnd].flatMap((end) => (end.status === "rejected" ? [end.reason] : []));
-  const cause: unknown = failed.find((error) => !(error instanceof AlrError && error.status === 5)) ?? failed[0];
-  if (cause !== undefined) throw cause;
-  return counter.result;
+  // A problem on one side also stops the other side. That one has only the status "canceled", or no text at all.
+  if (readEnd.status === "fulfilled" && writeEnd.status === "fulfilled") return counter.result;
+  const failed: unknown[] = [readEnd, writeEnd].flatMap((end) => (end.status === "rejected" ? [end.reason] : []));
+  throw failed.find((error) => error instanceof AlrError && error.status !== Status.canceled)
+    ?? failed.find((error) => error instanceof Error) ?? new AlrError("The copy failed.");
 }

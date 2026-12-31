@@ -42,7 +42,8 @@ function describe(error: unknown) {
     const message: unknown = typeof error === "object" && error !== null ? Reflect.get(error, "message") : undefined;
     return typeof message === "string" ? message : typeof error === "string" ? error : Bun.inspect(error);
   }
-  const known = error instanceof AlrError || error instanceof ShellError || error.name === "Error";
+  const known = error instanceof AlrError || error instanceof ShellError
+    || ["Error", "ResolveMessage", "BuildMessage"].includes(error.name);
   return (known ? "" : error.name + ": ") + error.message;
 }
 
@@ -76,8 +77,14 @@ writeFileSync(path, source, { mode: 0o600, flag: "wx" });
 Bun.plugin({
   name: "alr",
   setup(build) {
-    build.onResolve({ filter: /^\.\.?[\\/]/ }, ({ path: wanted, importer }) =>
-      importer.endsWith(name) ? { path: Bun.resolveSync(resolve(wanted), process.cwd()) } : undefined);
+    build.onResolve({ filter: /^\.\.?[\\/]/ }, ({ path: wanted, importer }) => {
+      if (!importer.endsWith(name)) return undefined;
+      try {
+        return { path: Bun.resolveSync(resolve(wanted), process.cwd()) };
+      } catch {
+        return undefined; // Bun then reports it with the line of the import.
+      }
+    });
   },
 });
 
