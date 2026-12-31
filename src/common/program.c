@@ -10,6 +10,37 @@
 #include "common/version.h"
 #include "platform/files.h"
 
+enum { HELD_BYTES = 4096 };
+
+static struct {
+    bool active;
+    size_t used;
+    char text[HELD_BYTES];
+} held;
+
+static void report(const char *kind, const char *text)
+{
+    if (!held.active) {
+        (void)fprintf(stderr, "%s: %s\n", kind, text); /* The exit code reports the error too. */
+        return;
+    }
+    const size_t space = sizeof held.text - held.used;
+    const int length = snprintf(held.text + held.used, space, "%s: %s\n", kind, text);
+    if (length > 0) {
+        held.used += (size_t)length < space ? (size_t)length : space - 1; /* The end of a long text is lost. */
+    }
+}
+
+void alr_program_hold_errors(void)
+{
+    held.active = true;
+}
+
+const char *alr_program_held_errors(void)
+{
+    return held.text;
+}
+
 int alr_program_version(const char *name)
 {
     assert(name != NULL);
@@ -22,15 +53,13 @@ int alr_program_version(const char *name)
 
 int alr_program_usage(const char *text)
 {
-    /* The exit code reports the error, also when stderr is closed. */
-    (void)fprintf(stderr, "usage: %s\n", text);
+    report("usage", text);
     return ALR_EXIT_ERROR;
 }
 
 int alr_program_error(const char *text)
 {
-    /* The exit code reports the error, also when stderr is closed. */
-    (void)fprintf(stderr, "error: %s\n", text);
+    report("error", text);
     return ALR_EXIT_ERROR;
 }
 

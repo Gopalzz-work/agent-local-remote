@@ -43,7 +43,8 @@ function tables(text: string): Row[][] {
 
 async function table(...args: string[]) {
   const [command, ...rest] = args;
-  const result = await rig.alr(command!, rig.address, ...rest);
+  // Without --full, a long list is cut.
+  const result = await rig.alr("--full", command!, rig.address, ...rest);
   expect({ code: result.code, err: result.err }).toEqual({ code: 0, err: "" });
   return tables(result.out);
 }
@@ -187,6 +188,50 @@ test.if((windows || systemd) && !(await administrator()))("service gives a clear
   const { code, err } = await rig.alr("service", rig.address, "start", windows ? "RpcSs" : "systemd-journald");
   expect(code).toBe(255);
   expect(err).toMatch(/^error: The permission to start the service (RpcSs|systemd-journald) is missing/);
+});
+
+// JSON
+
+async function json(...args: string[]) {
+  const { code, out, err } = await rig.alr("--json", ...args);
+  expect(err).toBe("");
+  const answer = JSON.parse(out);
+  expect(answer.exitCode).toBe(code);
+  return answer;
+}
+
+test("the JSON object has the values of info and kill", async () => {
+  const info = await json("info", rig.address);
+  expect(info.error).toBeNull();
+  expect(info.data).toMatchObject({
+    system: windows ? "windows" : "linux", architecture: arch(), processors: cpus().length,
+  });
+  expect(Object.keys(info.data).length).toBe(9);
+  expect(info.data.memory_bytes).toBeGreaterThan(1_000_000);
+  expect(tables(info.stdout).length).toBe(3);
+
+  const child = await startChild();
+  const kill = await json("kill", rig.address, String(child.pid));
+  expect(kill).toMatchObject({ exitCode: 0, error: null, data: { process: child.pid } });
+  await child.exited;
+  expect(await json("kill", rig.address, String(child.pid)))
+    .toMatchObject({ exitCode: 255, error: "No process has the number " + child.pid + ".", data: {}, stdout: "" });
+});
+
+test("the JSON object has the list of the processes, or the file with it", async () => {
+  const answer = await json("ps", rig.address);
+  expect({ code: answer.exitCode, error: answer.error, data: answer.data }).toEqual({ code: 0, error: null, data: {} });
+  const text = answer.stdoutCut ? await Bun.file(answer.stdoutFile).text() : answer.stdout;
+  expect(tables(text)[0]!.some((row) => row.id === String(process.pid))).toBe(true);
+});
+
+test.if(windows || systemd)("the JSON object has the services and the error of a service", async () => {
+  const list = await json("services", rig.address);
+  const text = list.stdoutCut ? await Bun.file(list.stdoutFile).text() : list.stdout;
+  expect(tables(text)[0]!.length).toBeGreaterThan(5);
+  expect(await json("service", rig.address, "start", "alr-no-such-service")).toMatchObject({
+    exitCode: 255, error: "There is no service with the name alr-no-such-service.", data: {},
+  });
 });
 
 // Packets

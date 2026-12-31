@@ -75,7 +75,7 @@ test("output appears while the command runs", async () => {
 });
 
 test("large output arrives with no change", async () => {
-  const result = await exec(process.execPath, "-e",
+  const result = await rig.alr("--full", "run", rig.address, "--exec", process.execPath, "-e",
     "const line = 'x'.repeat(99) + '\\n'; for (let i = 0; i < 200; i++) await Bun.write(Bun.stdout, line.repeat(1000));");
   expect(result.code).toBe(0);
   expect(result.out.length).toBe(20_000_000);

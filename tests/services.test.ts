@@ -89,7 +89,7 @@ async function expectState(result: { code: number | null; out: string; err: stri
   expect({ code: result.code, err: result.err }).toEqual({ code: 0, err: "" });
   const [row] = rows(result.out);
   expect(row).toMatchObject({ name: main, state, start: "manual", title: "alr test service" });
-  const list = await rig.alr("services", rig.address);
+  const list = await rig.alr("--full", "services", rig.address);
   expect(rows(list.out).find((item) => item.name === main)).toEqual(row!);
   return Number(row!.process);
 }
@@ -107,6 +107,17 @@ test.if(enabled)("start, restart and stop change the service", async () => {
   await expectState(await change("stop", main), "stopped");
 });
 
+test.if(enabled)("the JSON object has the new state of the service", async () => {
+  const { code, out } = await rig.alr("--json", "service", rig.address, "start", main);
+  expect(code).toBe(0);
+  const answer = JSON.parse(out);
+  expect(answer).toMatchObject({
+    exitCode: 0, error: null, data: { name: main, state: "running", start: "manual", title: "alr test service" },
+  });
+  expect(answer.data.process).toBeGreaterThan(0);
+  await expectState(await change("stop", main), "stopped");
+});
+
 test.if(enabled)("a service that cannot start gives an error", async () => {
   if (windows) await system(["sc.exe", "config", main, "start=", "disabled"]);
   else await system(["systemctl", "mask", main]);
@@ -114,7 +125,7 @@ test.if(enabled)("a service that cannot start gives an error", async () => {
     const { code, out, err } = await change("start", main);
     expect({ code, out }).toEqual({ code: 255, out: "" });
     expect(err).toMatch(windows ? /is disabled/ : /masked/);
-    const list = await rig.alr("services", rig.address);
+    const list = await rig.alr("--full", "services", rig.address);
     expect(rows(list.out).find((item) => item.name === main)).toMatchObject({ start: "disabled" });
   } finally {
     if (windows) await system(["sc.exe", "config", main, "start=", "demand"]);
@@ -136,7 +147,7 @@ test.if(enabled && !windows)("a service that fails gives the reason of systemd",
   const { code, out, err } = await change("start", second);
   expect({ code, out }).toEqual({ code: 255, out: "" });
   expect(err).toContain(second + ".service failed");
-  const list = await rig.alr("services", rig.address);
+  const list = await rig.alr("--full", "services", rig.address);
   expect(rows(list.out).find((item) => item.name === second)).toMatchObject({ state: "failed" });
 });
 

@@ -44,7 +44,7 @@ target_link_libraries(false_target PRIVATE alr_secure)
 # These tests use the programs as an agent does: through the Broker and TLS to a Target Tool on this PC.
 if(ALR_BUN_TESTS)
   find_program(ALR_BUN NAMES bun REQUIRED)
-  foreach(file IN ITEMS ping run broker other_user login system services)
+  foreach(file IN ITEMS ping run output broker other_user login system services)
     add_test(NAME bun.${file}
       COMMAND "${CMAKE_COMMAND}" -E env "ALR_BIN=$<TARGET_FILE_DIR:alr>"
         "${ALR_BUN}" test --timeout 60000 "./${file}.test.ts"
@@ -81,5 +81,7 @@ endfunction()
 alr_scan_test(scan_clean -DEXIT=0)
 alr_scan_test(scan_goto -DEXIT=1 "-DSTDERR_MATCHES=src/bad.c: goto is not permitted")
 alr_scan_test(scan_open_comment -DEXIT=1 "-DSTDERR_MATCHES=src/bad.c: a comment has no end")
+alr_scan_test(scan_direct_output -DEXIT=1
+  "-DSTDERR_MATCHES=src/cli/cmd_bad.c: a command must print through cli/output.h, not with printf")
 alr_scan_test(scan_os_header -DEXIT=1 "-DSTDERR_MATCHES=src/bad.c: <windows.h> is permitted only in src/platform")
 alr_scan_test(scan_os_condition -DEXIT=1 "-DSTDERR_MATCHES=src/bad.c: an operating system condition is permitted only in src/platform")
