@@ -136,6 +136,12 @@
 #define ALR_MAX_ADDRESS_BYTES 128U
 #define ALR_MAX_KEY_FILE_BYTES 16384U
 #define ALR_MAX_TRUST_FILE_BYTES 65536U
+/* The addresses and the names in the list of known Targets. The file size is sufficient for all of them. */
+#define ALR_MAX_KNOWN_LINES 512U
+#define ALR_MAX_KNOWN_FILE_BYTES 131072U
+#define ALR_MAX_NAME_CHARS 32U
+/* An address as text: with a port, and with brackets for IPv6. */
+#define ALR_ADDRESS_TEXT_BYTES 144U
 #define ALR_TRUST_LOCK_MS 1000U
 /* The keys of one list. A full file has fewer. */
 #define ALR_MAX_TRUSTED_KEYS 1024U

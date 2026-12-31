@@ -7,7 +7,8 @@
 
 #include <stdbool.h>
 
-/* <window> is true if the window closes at the end of the program. Returns the exit code of the program. */
-int alr_login_run(const char *folder, const char *target, bool window);
+/* <window> is true if the window closes at the end of the program. <different> is true if another PC had this
+ * address before. Returns the exit code of the program. */
+int alr_login_run(const char *folder, const char *target, bool window, bool different);
 
 #endif

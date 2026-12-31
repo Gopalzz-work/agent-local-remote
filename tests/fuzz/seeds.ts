@@ -113,6 +113,8 @@ const answer = (type: number, stream: number, content: Part, channel = 0) => com
 save("broker", "request", online, command(4, 0, 1, "data"), answer(3, 2, "back"), command(5), answer(6, 2, bytes(u32(0), u32(3))));
 save("broker", "cancel", online, command(6), answer(6, 2, bytes(u32(5), u32(0), "text")), command(12));
 save("broker", "unknown", command(0), open(1, 1), command(9, 0, 0x13));
+save("broker", "name", command(0), open(1, 4), command(9, 0, known), command(5), answer(6, 2, bytes(u32(0), u32(0))));
+save("broker", "different", command(0), open(1, 1), command(9, 0, 0x12));
 save("broker", "leave", command(0), open(48, 1), command(9, 0, known), answer(6, 2, bytes(u32(0), u32(0))));
 save("broker", "bad-operation", command(0), command(1, 0, packet(2, 1, bytes(u16(0x8001), 0)), packet(2, 2, bytes(u16(1), 5, "a"))));
 save("broker", "update", command(0), open(1, 1), command(9, 0, 1), answer(1, 0, bytes(1, 1, 0, 0, "0.0.1")),

@@ -5,6 +5,7 @@
 
 #include "broker/broker.h"
 #include "common/bytes.h"
+#include "common/known_targets.h"
 #include "link/packet.h"
 #include "packets.h"
 #include "platform/copy.h"
@@ -16,7 +17,7 @@ enum kind {
     LOCAL_CONNECT, /* With a correct HELLO, if the number is not 255. */
     LOCAL_BYTES,
     LOCAL_PACKET,
-    LOCAL_REQUEST, /* Operation (2), number of the Target (1), arguments. */
+    LOCAL_REQUEST, /* Operation (2), number of the Target (1, 4 = the known name), arguments. */
     LOCAL_DATA,
     LOCAL_END,
     LOCAL_CANCEL,
@@ -31,7 +32,7 @@ enum kind {
     KINDS
 };
 
-enum { TIME_UNIT_MS = 250, PATH_BYTES = 256, TARGETS = 4, FIXED_BYTES = 3, NO_HELLO = 255 };
+enum { TIME_UNIT_MS = 250, PATH_BYTES = 256, TARGETS = 5, KNOWN_NAME = 4, FIXED_BYTES = 3, NO_HELLO = 255 };
 
 int LLVMFuzzerInitialize(const int *argc, char ***argv);
 int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size);
@@ -74,6 +75,14 @@ static void prepare(const char *root)
     fuzz_file(root, "kit/setup.sh", "exit\n", 5);
 }
 
+/* The key 1 has the address 10.0.0.1 and the name "box". So another key at this address is a different PC. */
+static void reset_known_targets(const char *root, const char *key)
+{
+    char text[PATH_BYTES];
+    const int length = snprintf(text, sizeof text, "address %.64s 10.0.0.1:1\nname %.64s box\n", key, key);
+    fuzz_file(root, "state/" ALR_KNOWN_TARGETS, text, (size_t)length);
+}
+
 static void reset(const char *root)
 {
     char keys[PATH_BYTES] = "";
@@ -88,6 +97,7 @@ static void reset(const char *root)
         fuzz_key_has_access[i] = true;
     }
     fuzz_file(root, "state/trusted_targets", keys, (size_t)used);
+    reset_known_targets(root, keys);
 }
 
 static void check(const char *root)
@@ -102,7 +112,9 @@ static void request(struct alr_io *io, const uint8_t *data, size_t size)
     if (size < FIXED_BYTES) {
         return;
     }
-    const int length = snprintf(target, sizeof target, "10.0.0.%u:1", (unsigned int)(data[2] % TARGETS));
+    const unsigned int number = data[2] % TARGETS;
+    const int length = number == KNOWN_NAME ? snprintf(target, sizeof target, "box")
+                                            : snprintf(target, sizeof target, "10.0.0.%u:1", number);
     const size_t used = FIXED_BYTES + (size_t)length;
     const size_t left = size - FIXED_BYTES;
     const size_t part = left < sizeof content - used ? left : sizeof content - used;
