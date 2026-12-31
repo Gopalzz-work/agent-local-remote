@@ -71,7 +71,7 @@ endforeach()
 # These tests use the programs as an agent does: through the Broker and TLS to a Target Tool on this PC.
 if(ALR_BUN_TESTS)
   find_program(ALR_BUN NAMES bun REQUIRED)
-  foreach(file IN ITEMS ping run jobs files folders folder_race copy output broker other_user login account kit update setup_windows install_linux)
+  foreach(file IN ITEMS ping run jobs files folders folder_race copy output broker other_user login account kit update setup_windows setup_ssh install_linux)
     add_test(NAME bun.${file}
       COMMAND "${CMAKE_COMMAND}" -E env "ALR_BIN=$<TARGET_FILE_DIR:alr>"
         "${ALR_BUN}" test --timeout 60000 "./${file}.test.ts"

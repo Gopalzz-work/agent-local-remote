@@ -6,8 +6,9 @@
 
 #include "platform/platform.h"
 #include "platform/windows_common.h"
+#include "platform/windows_terminal.h"
 
-enum { COMMAND_CHARS = 2 * ALR_MAX_PATH_BYTES, LIST_BYTES = 256, LINE_CHARS = 256, OTHER_CHARACTER = 0x7F };
+enum { COMMAND_CHARS = 3 * ALR_MAX_PATH_BYTES, LIST_BYTES = 256, LINE_CHARS = 256, OTHER_CHARACTER = 0x7F };
 
 static HANDLE input = INVALID_HANDLE_VALUE;
 static HANDLE output = INVALID_HANDLE_VALUE;
@@ -140,23 +141,17 @@ static HANDLE inheritable(DWORD name)
     return copy;
 }
 
-static bool make_command(const char *program, const char *command, const char *argument, wchar_t *path,
-                         wchar_t *line)
+static bool make_command(const char *const *command, wchar_t *path, wchar_t *line)
 {
     wchar_t wide_program[ALR_MAX_ADDRESS_BYTES];
-    wchar_t wide_command[ALR_MAX_ADDRESS_BYTES];
-    wchar_t wide_argument[ALR_MAX_ADDRESS_BYTES];
     const DWORD length = GetModuleFileNameW(NULL, path, ALR_MAX_PATH_BYTES);
     wchar_t *name = length == 0 || length >= ALR_MAX_PATH_BYTES ? NULL : wcsrchr(path, L'\\');
-    if (name == NULL || strpbrk(argument, "\"\\") != NULL ||
-        !alr_windows_wide(program, wide_program, ALR_MAX_ADDRESS_BYTES) ||
-        !alr_windows_wide(command, wide_command, ALR_MAX_ADDRESS_BYTES) ||
-        !alr_windows_wide(argument, wide_argument, ALR_MAX_ADDRESS_BYTES)) {
+    if (name == NULL || !alr_windows_wide(command[0], wide_program, ALR_MAX_ADDRESS_BYTES)) {
         return false;
     }
     const size_t space = ALR_MAX_PATH_BYTES - (size_t)(name + 1 - path);
     return swprintf(name + 1, space, L"%ls.exe", wide_program) >= 0 &&
-           swprintf(line, COMMAND_CHARS, L"\"%ls\" %ls \"%ls\"", path, wide_command, wide_argument) >= 0;
+           alr_windows_quoted_line(command, line, COMMAND_CHARS);
 }
 
 /* The new process gets only the handles in the list. */
@@ -208,13 +203,12 @@ static enum alr_window_status wait_for(HANDLE process, uint32_t wait_ms, int *co
     return status;
 }
 
-enum alr_window_status alr_terminal_window(const char *program, const char *command, const char *argument,
-                                           uint32_t wait_ms, int *code)
+enum alr_window_status alr_terminal_window(const char *const *command, uint32_t wait_ms, int *code)
 {
     wchar_t path[ALR_MAX_PATH_BYTES];
     wchar_t line[COMMAND_CHARS];
-    wchar_t title[] = L"alr: Tools Password";
-    if (!make_command(program, command, argument, path, line)) {
+    wchar_t title[] = L"alr";
+    if (!make_command(command, path, line)) {
         return ALR_WINDOW_NOT_STARTED;
     }
     HANDLE errors = inheritable(STD_ERROR_HANDLE);

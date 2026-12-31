@@ -26,6 +26,29 @@ and a newer installed version.
 A newer Controller also updates the Target Tool at its next connection. See ADR 0004. The messages are in
 `journalctl -u alr-target`.
 
+## Setup through SSH
+
+If the PC already has an SSH server, nobody must go there:
+
+```
+alr setup [<user>@]<host> [--ssh-port <number>] [--ssh-config <file>] [--port <number>] [--user <name>]
+```
+
+The command opens a terminal window on the Controller. It copies the Setup Kit with the program `ssh` of the
+Controller and runs `setup.sh` there. The person types all passwords in this window, so the agent does not see
+them. The agent gets only the result.
+
+- `ssh` uses the keys and the settings of the person. With no key, it asks for the account password two times: for
+  the copy and for the setup. Then sudo can ask for it, and the script asks for the new Tools Password.
+- If `ssh` does not know the PC, the person must compare its key and accept it. A setting cannot turn this off.
+- `--port` and `--user` go to `setup.sh`. A login as `root` needs `--user`.
+- The Target needs `tar`. The copy is in a private folder in `/tmp`, and the script deletes it at the end.
+- The person has 9 minutes. After that, `alr` closes the window. A second run is safe.
+- On a Controller with no window, the person runs `alr-broker setup` with the same arguments in a terminal.
+
+After the setup, `alr` does not use SSH. `alr connect` asks for the Tools Password one time, and the SSH server can
+be turned off.
+
 ## What it makes
 
 | Path | Content |
