@@ -216,14 +216,14 @@ test("the JSON output has the name, the address, the key and each error", async 
     expect(result.err).toBe("");
     return JSON.parse(result.out);
   };
-  expect(await json("targets")).toMatchObject({ exitCode: 0, error: null, data: { count: 0 } });
+  expect(await json("targets")).toMatchObject({ exitCode: 0, error: null, data: { count: 0, targets: [] } });
   await rig.alr("ping", rig.address);
   const key = (await keyOf(rig)).trim();
   expect(await json("name", rig.address, "pc1")).toMatchObject({
     exitCode: 0, error: null, data: { name: "pc1", address: rig.address, key },
   });
   expect(await json("targets")).toMatchObject({
-    exitCode: 0, data: { count: 1 }, stdout: `pc1\t${rig.address}\t${key.slice(0, 16)}\n`,
+    exitCode: 0, data: { count: 1, targets: [{ name: "pc1", address: rig.address, key }] }, stdout: `pc1\t${rig.address}\t${key.slice(0, 16)}\n`,
   });
   expect(await json("name", "pc2", "pc3")).toMatchObject({ exitCode: 255, error: expect.stringMatching(/^No Target has this name/) });
   expect(await json("run", "pc1", "echo hello")).toMatchObject({ exitCode: 0, error: null });

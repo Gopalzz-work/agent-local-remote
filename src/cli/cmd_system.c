@@ -5,13 +5,14 @@
 #include "cli/client.h"
 #include "cli/commands.h"
 #include "cli/output.h"
+#include "cli/table.h"
 #include "common/bytes.h"
 #include "common/program.h"
 #include "common/safe_text.h"
 #include "common/system.h"
 
-/* System data, processes and services. The Target sends the finished text: see common/system.h. A short
- * answer also gives values for the JSON object. A list does not, because its text is already a table. */
+/* System data, processes and services. The Target sends the finished text: see common/system.h. Its
+ * values also go into the JSON object. */
 
 enum { DECIMAL = 10 };
 
@@ -33,6 +34,16 @@ static const char *const fact_names[] = {"host", "system", "version", "architect
                                          "memory_bytes", "memory_free_bytes", "uptime_seconds", NULL};
 static const char *const service_names[] = {"name", "state", "start", "process", "title", NULL};
 
+static const struct alr_table_column process_columns[] = {{"id", true},          {"parent", true},
+                                                          {"user", false},       {"memory_bytes", true},
+                                                          {"cpu_seconds", true}, {"name", false},
+                                                          {"command", false},    {NULL, false}};
+static const struct alr_table_column service_columns[] = {{"name", false},   {"state", false}, {"start", false},
+                                                          {"process", true}, {"title", false}, {NULL, false}};
+
+/* The answer is a list, and not a short text. */
+static bool lists;
+
 /* The part of the answer that is printed next. A character can come in two parts. */
 static struct {
     size_t used;
@@ -50,6 +61,9 @@ static bool print_part(struct answer *answer, bool last)
     const size_t space = sizeof answer->text - 1 - answer->used;
     alr_copy(answer->text + answer->used, part.data, size < space ? size : space);
     answer->used += size < space ? size : space;
+    if (lists) {
+        alr_table_add(part.data, size);
+    }
     const bool printed = size == 0 || alr_output_write(ALR_OUTPUT_STDOUT, part.data, size);
     alr_copy(part.data, rest, kept);
     part.used = kept;
@@ -142,7 +156,9 @@ static void add_row(char *text)
 static void add_data(const struct request *request, struct answer *answer)
 {
     answer->text[answer->used] = '\0';
-    if (request->operation == ALR_OPERATION_SYSTEM_INFO) {
+    if (lists) {
+        alr_table_finish();
+    } else if (request->operation == ALR_OPERATION_SYSTEM_INFO) {
         add_facts(answer->text);
     } else if (request->operation == ALR_OPERATION_SERVICE) {
         add_row(answer->text);
@@ -192,24 +208,32 @@ static int send_request(uint16_t operation, const char *target, const uint8_t *d
     return code;
 }
 
-static int request_list(uint16_t operation, const struct alr_arguments *arguments)
+static int request_text(uint16_t operation, const struct alr_arguments *arguments)
 {
     return arguments->count == 1 ? send_request(operation, arguments->values[0], NULL, 0) : ALR_EXIT_USAGE;
 }
 
+static int request_list(uint16_t operation, const struct alr_arguments *arguments, const char *name,
+                        const struct alr_table_column *columns)
+{
+    lists = true;
+    alr_table_start(name, columns);
+    return request_text(operation, arguments);
+}
+
 int alr_command_info(const struct alr_arguments *arguments)
 {
-    return request_list(ALR_OPERATION_SYSTEM_INFO, arguments);
+    return request_text(ALR_OPERATION_SYSTEM_INFO, arguments);
 }
 
 int alr_command_ps(const struct alr_arguments *arguments)
 {
-    return request_list(ALR_OPERATION_PROCESSES, arguments);
+    return request_list(ALR_OPERATION_PROCESSES, arguments, "processes", process_columns);
 }
 
 int alr_command_services(const struct alr_arguments *arguments)
 {
-    return request_list(ALR_OPERATION_SERVICES, arguments);
+    return request_list(ALR_OPERATION_SERVICES, arguments, "services", service_columns);
 }
 
 int alr_command_kill(const struct alr_arguments *arguments)

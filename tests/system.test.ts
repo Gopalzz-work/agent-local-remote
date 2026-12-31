@@ -218,9 +218,14 @@ test("the JSON object has the values of info and kill", async () => {
     .toMatchObject({ exitCode: 255, error: "No process has the number " + child.pid + ".", data: {}, stdout: "" });
 });
 
-test("the JSON object has the list of the processes, or the file with it", async () => {
+test("the JSON object has each process as an object, and the text table too", async () => {
   const answer = await json("ps", rig.address);
-  expect({ code: answer.exitCode, error: answer.error, data: answer.data }).toEqual({ code: 0, error: null, data: {} });
+  expect({ code: answer.exitCode, error: answer.error, names: Object.keys(answer.data) }).toEqual({ code: 0, error: null, names: ["processes"] });
+  const own = answer.data.processes.find((row: { id: number }) => row.id === process.pid);
+  expect(own).toEqual({
+    id: process.pid, parent: process.ppid, user: expect.any(String), memory_bytes: expect.any(Number), cpu_seconds: expect.any(Number),
+    name: expect.stringMatching(/^bun/), command: expect.any(String),
+  });
   const text = answer.stdoutCut ? await Bun.file(answer.stdoutFile).text() : answer.stdout;
   expect(tables(text)[0]!.some((row) => row.id === String(process.pid))).toBe(true);
 });
@@ -228,7 +233,10 @@ test("the JSON object has the list of the processes, or the file with it", async
 test.if(windows || systemd)("the JSON object has the services and the error of a service", async () => {
   const list = await json("services", rig.address);
   const text = list.stdoutCut ? await Bun.file(list.stdoutFile).text() : list.stdout;
-  expect(tables(text)[0]!.length).toBeGreaterThan(5);
+  const rows = tables(text)[0]!;
+  expect(rows.length).toBeGreaterThan(5);
+  const value = (name: string, text: string) => text === "-" ? null : name === "process" ? Number(text) : text;
+  expect(list.data).toEqual({ services: rows.map((row) => Object.fromEntries(Object.entries(row).map(([name, text]) => [name, value(name, text)]))) });
   expect(await json("service", rig.address, "start", "alr-no-such-service")).toMatchObject({
     exitCode: 255, error: "There is no service with the name alr-no-such-service.", data: {},
   });

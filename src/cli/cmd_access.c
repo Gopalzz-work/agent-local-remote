@@ -134,6 +134,7 @@ static int print_controllers(void)
 {
     int code = alr_output_text("name\tid\tadded\tlast_connection\tthis_controller\n");
     alr_output_data_number("count", count);
+    alr_output_list("controllers");
     for (size_t i = 0; i < count && code == EXIT_SUCCESS; i++) {
         char line[LINE_BYTES];
         const struct controller *controller = &controllers[i];
@@ -142,6 +143,12 @@ static int print_controllers(void)
                        controller->id, or_mark(controller->added), or_mark(controller->connected),
                        controller->asks ? "yes" : "no");
         code = alr_output_text(line);
+        alr_output_row();
+        alr_output_row_known("name", controller->name);
+        alr_output_row_known("id", controller->id);
+        alr_output_row_known("added", controller->added);
+        alr_output_row_known("last_connection", controller->connected);
+        alr_output_row_bool("this_controller", controller->asks);
     }
     return code;
 }

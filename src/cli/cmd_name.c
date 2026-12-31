@@ -72,6 +72,7 @@ int alr_command_targets(const struct alr_arguments *arguments)
         return alr_program_error(ALR_KNOWN_ERROR);
     }
     alr_output_data_number("count", count);
+    alr_output_list("targets");
     if (count == 0) {
         return alr_output_text("No Target is known. Use alr connect.\n");
     }
@@ -82,6 +83,10 @@ int alr_command_targets(const struct alr_arguments *arguments)
         (void)snprintf(text, sizeof text, "%s\t%s\t%.16s\n", targets[i].name[0] == '\0' ? "-" : targets[i].name,
                        targets[i].address[0] == '\0' ? "-" : targets[i].address, targets[i].key);
         code = alr_output_text(text);
+        alr_output_row();
+        alr_output_row_known("name", targets[i].name);
+        alr_output_row_known("address", targets[i].address);
+        alr_output_row_known("key", targets[i].key);
     }
     return code;
 }

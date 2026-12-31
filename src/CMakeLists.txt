@@ -85,7 +85,7 @@ add_executable(alr
   cli/run_arguments.c)
 target_sources(alr PRIVATE cli/broker_check.c)
 target_sources(alr PRIVATE cli/cmd_access.c)
-target_sources(alr PRIVATE cli/cmd_system.c)
+target_sources(alr PRIVATE cli/cmd_system.c cli/table.c)
 target_sources(alr PRIVATE cli/cmd_script.c)
 target_link_libraries(alr PRIVATE alr_copy)
 

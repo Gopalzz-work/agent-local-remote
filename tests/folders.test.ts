@@ -41,7 +41,34 @@ test("list prints kind, size, time and name of each entry", async () => {
   expect(rest.map((line) => line.replace(/\t20[2-9][^\t]*Z\t/, "\ttime\t")).sort()).toEqual([
     "file\t5\t2000-02-29T00:00:00Z\ta \u65e5.txt", "folder\t-\ttime\tsub", "link\t-\ttime\tlink",
   ]);
-  expect(JSON.parse((await rig.alr("--json", "list", rig.address, folder)).out).data).toEqual({ count: 3 });
+});
+
+const data = async (command: string, ...more: string[]) =>
+  JSON.parse((await rig.alr("--json", command, rig.address, folder, ...more)).out).data;
+test("--json gives each entry and each found line as an object", async () => {
+  utimesSync(put("a \u65e5.txt", "one\n\tneedle \"x\"\n"), 951_782_400, 951_782_400);
+  put("sub/b.txt", "z".repeat(9000) + "needle\n");
+  const time = expect.stringMatching(/^20\d\d-\d\d-\d\dT\d\d:\d\d:\d\dZ$/);
+  const byName = (rows: { name?: string; path?: string }[]) => rows.toSorted((a, b) => (a.name ?? a.path)! < (b.name ?? b.path)! ? -1 : 1);
+  const list = await data("list");
+  expect({ ...list, entries: byName(list.entries) }).toEqual({ count: 2, entries: [
+    { kind: "file", bytes: 16, modified: "2000-02-29T00:00:00Z", name: "a \u65e5.txt" }, { kind: "folder", bytes: null, modified: time, name: "sub" }] });
+  const found = await data("find", "*");
+  expect({ ...found, entries: byName(found.entries) }).toEqual({ count: 3, entries: [
+    { kind: "file", path: "a \u65e5.txt" }, { kind: "folder", path: "sub" }, { kind: "file", path: "sub/b.txt" }] });
+  const search = await data("search", "needle");
+  expect({ ...search, matches: byName(search.matches) }).toEqual({ count: 2, matches: [
+    { path: "a \u65e5.txt", line: 2, text: "\tneedle \"x\"", cutStart: false, cutEnd: false },
+    { path: "sub/b.txt", line: 1, text: expect.stringMatching(/^z+needle$/), cutStart: true, cutEnd: false }] });
+  expect(await data("find", "*.none")).toEqual({ count: 0, entries: [] });
+});
+
+test("a long list is complete in the JSON object, also if the text is cut", async () => {
+  const names = Array.from({ length: 1000 }, (_, i) => `${i} ${"x".repeat(60)}`);
+  for (const name of names) put(name);
+  const answer = JSON.parse((await rig.alr("--json", "find", rig.address, folder, "*")).out);
+  expect(answer.stdoutCut).toBeTrue();
+  expect(answer.data.entries.map((row: { path: string }) => row.path).sort()).toEqual(names.toSorted());
 });
 
 test("list opens the folder of a link, and tells what is wrong with a path", async () => {

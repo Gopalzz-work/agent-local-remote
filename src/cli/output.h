@@ -13,7 +13,7 @@
  * The full text can contain secrets. So only the user account can read the file, and the first command
  * after ALR_OUTPUT_KEEP_SECONDS deletes it.
  *
- * JSON: one object in one line on stdout, at the end of the command. See alr_output_finish. */
+ * JSON: one object in one line on stdout, at the end of the command. Only a list starts it earlier. */
 
 #include <stdbool.h>
 #include <stddef.h>
@@ -41,6 +41,19 @@ int alr_output_text(const char *text);
  * valid. A text has ALR_MAX_RESULT_TEXT_BYTES at most, and the rest is lost. */
 void alr_output_data_text(const char *name, const char *value);
 void alr_output_data_number(const char *name, uint64_t value);
+
+/* A list for the member "data": an array of objects. It has no limit, so it is printed immediately and it is the first
+ * member of the JSON object. A command has one list at most. alr_output_list starts it, and it changes nothing the
+ * second time. So a command calls it before each row, and at a good end for a list with no row.
+ * alr_output_row starts an object, and the calls after it add its values. <name> is a constant. */
+void alr_output_list(const char *name);
+void alr_output_row(void);
+void alr_output_row_text(const char *name, const uint8_t *data, size_t size);
+void alr_output_row_number(const char *name, uint64_t value);
+void alr_output_row_bool(const char *name, bool value);
+void alr_output_row_null(const char *name);
+/* A text, or null for an empty one. */
+void alr_output_row_known(const char *name, const char *text);
 
 /* The command returns the exit code of a remote command: return alr_output_remote_code(code). */
 int alr_output_remote_code(uint32_t code);

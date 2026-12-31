@@ -67,7 +67,11 @@ test("the list shows the name and the dates of each Controller", async () => {
   expect(later[1]).toEqual(list[1]!);
   expect(seconds(later[0]!.last_connection!)).toBeGreaterThan(seconds(list[0]!.last_connection!));
   const json = JSON.parse((await rig.alr("--json", "controllers", rig.address)).out);
-  expect(json).toMatchObject({ exitCode: 0, data: { count: 2 } });
+  expect(json.exitCode).toBe(0);
+  expect(json.data).toEqual({ count: 2, controllers: [
+    { name: hostname(), id: own, added: null, last_connection: later[0]!.last_connection, this_controller: true },
+    { name: hostname(), id: other.id, added: later[1]!.added, last_connection: later[1]!.last_connection, this_controller: false },
+  ] });
 });
 
 test("a removed Controller loses its open connection and needs the Tools Password again", async () => {

@@ -37,8 +37,13 @@ struct data {
     char text[ALR_MAX_RESULT_TEXT_BYTES + 1];
 };
 
+/* The list in the JSON object. */
+enum list_state { NO_LIST, LIST_EMPTY, LIST_IN_ROW };
+
 static struct {
     struct alr_output_options options;
+    enum list_state list;
+    bool row_empty; /* The object of the row has no value yet. */
     char folder[ALR_MAX_PATH_BYTES];
     bool failed;
     bool line_open; /* The last output did not end with a line end. */
@@ -226,7 +231,7 @@ static void print_json_data(void)
 {
     for (size_t i = 0; i < output.data_count; i++) {
         const struct data *data = &output.data[i];
-        (void)printf("%s\"%s\":", i == 0 ? "" : ",", data->name);
+        (void)printf("%s\"%s\":", i == 0 && output.list == NO_LIST ? "" : ",", data->name);
         if (data->is_text) {
             (void)fputc('"', stdout);
             alr_json_text(stdout, (const uint8_t *)data->text, strlen(data->text));
@@ -237,8 +242,8 @@ static void print_json_data(void)
     }
 }
 
-/* The result of each printf is ignored, because ferror at the end finds each error. */
-static void print_json(uint32_t code)
+/* The members exitCode and error. The result of each printf is ignored, because ferror at the end finds each error. */
+static void print_json_code(uint32_t code)
 {
     static const char prefix[] = "error: ";
     const char *error = alr_program_held_errors();
@@ -246,7 +251,7 @@ static void print_json(uint32_t code)
     if (error[0] == '\0' && code == ALR_EXIT_ERROR && !output.remote) {
         error = "The command failed. The standard error of alr has the reason.";
     }
-    (void)printf("{\"exitCode\":%" PRIu32 ",\"error\":", code);
+    (void)printf("\"exitCode\":%" PRIu32 ",\"error\":", code);
     if (error[0] == '\0') {
         (void)fputs("null", stdout);
     } else {
@@ -256,9 +261,22 @@ static void print_json(uint32_t code)
         alr_json_text(stdout, (const uint8_t *)error, length - (error[length - 1] == '\n' ? 1 : 0));
         (void)fputc('"', stdout);
     }
-    (void)printf(",\"data\":{");
-    print_json_data();
-    (void)fputc('}', stdout);
+}
+
+static void print_json(uint32_t code)
+{
+    if (output.list == NO_LIST) {
+        (void)fputc('{', stdout);
+        print_json_code(code);
+        (void)fputs(",\"data\":{", stdout);
+        print_json_data();
+        (void)fputc('}', stdout);
+    } else {
+        (void)fputs(output.list == LIST_IN_ROW ? "}]" : "]", stdout);
+        print_json_data();
+        (void)fputs("},", stdout);
+        print_json_code(code);
+    }
     for (size_t i = 0; i < CHANNELS; i++) {
         finish_channel(i);
     }
@@ -357,6 +375,75 @@ void alr_output_data_text(const char *name, const char *value)
 void alr_output_data_number(const char *name, uint64_t value)
 {
     next_data(name)->number = value;
+}
+
+void alr_output_list(const char *name)
+{
+    if (output.options.json && output.list == NO_LIST) {
+        (void)printf("{\"data\":{\"%s\":[", name); /* print_json finds each write error. */
+        output.list = LIST_EMPTY;
+    }
+}
+
+void alr_output_row(void)
+{
+    if (output.options.json) {
+        assert(output.list != NO_LIST);
+        (void)fputs(output.list == LIST_EMPTY ? "{" : "},{", stdout);
+        output.list = LIST_IN_ROW;
+        output.row_empty = true;
+    }
+}
+
+/* Returns false if the value has no use. */
+static bool row_name(const char *name)
+{
+    if (!output.options.json) {
+        return false;
+    }
+    assert(output.list == LIST_IN_ROW);
+    (void)printf("%s\"%s\":", output.row_empty ? "" : ",", name);
+    output.row_empty = false;
+    return true;
+}
+
+void alr_output_row_text(const char *name, const uint8_t *data, size_t size)
+{
+    if (row_name(name)) {
+        (void)fputc('"', stdout);
+        alr_json_text(stdout, data, size);
+        (void)fputc('"', stdout);
+    }
+}
+
+void alr_output_row_number(const char *name, uint64_t value)
+{
+    if (row_name(name)) {
+        (void)printf("%" PRIu64, value);
+    }
+}
+
+void alr_output_row_bool(const char *name, bool value)
+{
+    if (row_name(name)) {
+        (void)fputs(value ? "true" : "false", stdout);
+    }
+}
+
+void alr_output_row_null(const char *name)
+{
+    if (row_name(name)) {
+        (void)fputs("null", stdout);
+    }
+}
+
+void alr_output_row_known(const char *name, const char *text)
+{
+    if (text[0] == '\0') {
+        alr_output_row_null(name);
+    } else {
+        alr_output_row_text(name, (const uint8_t *)text, strlen(text));
+    }
 }
 
 int alr_output_remote_code(uint32_t code)

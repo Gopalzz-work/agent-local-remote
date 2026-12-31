@@ -79,6 +79,25 @@ test("a Target cannot change the JSON object of info and service", async () => {
   expect(service.out).toStartWith('{"exitCode":0,"error":null,"data":{"name":"ssh","process":22},"stdout"');
 });
 
+test("a Target cannot change the JSON object of a list", async () => {
+  const json = async (command: string, ...args: string[]) => JSON.parse((await rig.alr("--json", command, rig.address, ...args)).out).data;
+  answer({ data: 'id\tid\tx":1}]\tname\tparent\n1\t2\t3\ta"}],"b":[{' + CLEAR + "\t-5\n\n9\t9\t9\t9\t9\n" });
+  const row = { id: 1, parent: null, user: null, memory_bytes: null, cpu_seconds: null, name: 'a"}],"b":[{?2J', command: null };
+  expect(await json("ps")).toEqual({ processes: [row] });
+  // The last line has no end, and the second one has no fields.
+  answer({ data: "id\tname\n\t\n7\tend" });
+  expect((await json("ps")).processes).toMatchObject([{ id: null, name: "" }, { id: 7, name: "end" }]);
+  answer({ data: "id\n" + "1".repeat(40_000) + "\n3\n" });
+  expect((await json("ps")).processes).toMatchObject([{ id: null }, { id: 3 }]);
+  answer({ status: FAILED, text: "no", data: "id\n4\n" });
+  const failed = JSON.parse((await rig.alr("--json", "ps", rig.address)).out);
+  expect(failed).toMatchObject({ exitCode: 255, error: "no", data: { processes: [{ id: 4 }] } });
+  answer({ channel: 0, data: sized([1], '"a' + TITLE) });
+  expect((await json("find", "/x", "*")).entries).toEqual([{ kind: "file", path: '"a?]0;title?' }]);
+  answer({ channel: 0, data: sized([0, 0, 0, 0, 7, 0, 1], "p", TITLE) });
+  expect((await json("search", "/x", "text")).matches).toEqual([{ path: "p", line: 7, text: TITLE, cutStart: false, cutEnd: false }]);
+});
+
 test("the names of Controllers and the commands of Jobs have no control characters", async () => {
   answer({ channel: 0, data: Buffer.concat([Buffer.alloc(33), Buffer.from([0, 0]), Buffer.from("pc\nx\ty" + CLEAR)]) });
   expect((await alr("controllers")).out.split("\n")[1]).toBe("pc?x?y?2J\t0000000000000000\t-\t-\tno");

@@ -353,7 +353,13 @@ test("each command has JSON values, and the log has the Target", async () => {
   expect(running.data).not.toHaveProperty("jobExitCode");
   expect(await json("send", String(waiting), "a line")).toMatchObject({ exitCode: 0, error: null });
   expect(await json("stop", String(waiting))).toMatchObject({ exitCode: 0, data: { state: "stopped" } });
-  expect((await json("list")).stdout.split("\n").length).toBe(3);
+  const all = await json("list");
+  expect(all.stdout.split("\n").length).toBe(3);
+  const common = { seconds: expect.any(Number), own: true, controller: hostname(), controllerId: expect.stringMatching(/^[0-9a-f]{8}$/) };
+  expect(all.data).toEqual({ count: 2, jobs: [
+    { job: 1, state: "ended", jobExitCode: 6, command: expect.stringContaining("exit 6"), ...common },
+    { job: waiting, state: "stopped", jobExitCode: expect.any(Number), command: waits.join(" "), ...common },
+  ] });
   expect(await json("wait", "99")).toMatchObject({ exitCode: 255, error: "The Target has no Job 99.", data: {} });
   const folder = join(rig.controller, "log");
   const log = readFileSync(join(folder, readdirSync(folder)[0]!), "utf8");

@@ -198,6 +198,32 @@ static void print_line(void)
     }
 }
 
+/* The same Job as an object in the JSON list. */
+static void put_row(void)
+{
+    const struct record *record = &exchange.record;
+    char id[sizeof "01234567"];
+    (void)snprintf(id, sizeof id, "%08" PRIx32, alr_get_u32(record->controller_id)); /* It always fits. */
+    alr_output_list("jobs");
+    alr_output_row();
+    alr_output_row_number("job", record->number);
+    alr_output_row_known("state", state_name(record->state));
+    if (record->state == ALR_JOB_ENDED || record->state == ALR_JOB_STOPPED) {
+        alr_output_row_number("jobExitCode", record->code);
+    } else {
+        alr_output_row_null("jobExitCode");
+    }
+    if (record->state == ALR_JOB_LOST) {
+        alr_output_row_null("seconds");
+    } else {
+        alr_output_row_number("seconds", record->seconds);
+    }
+    alr_output_row_known("command", record->command);
+    alr_output_row_known("controller", record->controller);
+    alr_output_row_known("controllerId", id);
+    alr_output_row_bool("own", record->own);
+}
+
 /* The values for JSON, after a request about one Job. */
 static void report_record(void)
 {
@@ -222,6 +248,7 @@ static void receive_chunk(const struct alr_chunk *chunk)
         exchange.records++;
         if (exchange.list) {
             print_line();
+            put_row(); /* print_line made the texts safe. */
         }
     } else if (chunk->channel == ALR_JOB_GAP) {
         const uint64_t missing = chunk->size == GAP_BYTES ? alr_get_u64(chunk->data) : 0;
@@ -368,6 +395,8 @@ static int list_jobs(const struct alr_arguments *arguments)
     if (request(ALR_OPERATION_JOB_LIST, arguments->values[0], NULL, 0) == NULL) {
         return ALR_EXIT_ERROR;
     }
+    alr_output_list("jobs");
+    alr_output_data_number("count", exchange.records);
     if (exchange.records == 0) {
         write_note("The Target has no Jobs.");
     }

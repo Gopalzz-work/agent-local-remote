@@ -107,25 +107,49 @@ static void put_name(struct line *line, const uint8_t *name, size_t size)
     line->used = start + alr_safe_bytes(line->text + start, line->used - start, ALR_SAFE_NAME);
 }
 
-static bool print_list(struct line *line, const uint8_t *record, size_t size)
+static const char *kind_name(uint8_t number)
 {
     static const char *const kinds[] = {"other", "file", "folder", "link", "special"};
-    enum { KINDS = sizeof kinds / sizeof kinds[0], NUMBERS_BYTES = 128 };
+    return kinds[number < sizeof kinds / sizeof kinds[0] ? number : 0];
+}
+
+/* The part of the line from <start> as a value for JSON. */
+static void put_value(const char *name, const struct line *line, size_t start)
+{
+    alr_output_row_text(name, line->text + start, line->used - start);
+}
+
+static void start_row(uint16_t operation)
+{
+    alr_output_list(operation == ALR_OPERATION_SEARCH ? "matches" : "entries");
+    alr_output_row();
+}
+
+static bool print_list(struct line *line, const uint8_t *record, size_t size)
+{
+    enum { NUMBERS_BYTES = 128 };
     char numbers[NUMBERS_BYTES];
     char time[TIME_BYTES];
     if (size < ALR_LIST_HEADER_BYTES) {
         return false;
     }
-    const size_t kind = record[0] < KINDS ? record[0] : 0;
+    const char *kind = kind_name(record[0]);
     time_text((int64_t)get_u64(record + 9), time);
-    if (kind == ALR_ENTRY_FILE) {
+    start_row(ALR_OPERATION_LIST);
+    alr_output_row_known("kind", kind);
+    if (record[0] == ALR_ENTRY_FILE) {
+        alr_output_row_number("bytes", get_u64(record + 1));
         (void)snprintf(numbers, sizeof numbers, "\t%" PRIu64 "\t%s\t", get_u64(record + 1), time);
     } else {
+        alr_output_row_null("bytes");
         (void)snprintf(numbers, sizeof numbers, "\t-\t%s\t", time);
     }
-    put_text(line, kinds[kind]);
+    alr_output_row_known("modified", strcmp(time, "-") == 0 ? "" : time);
+    put_text(line, kind);
     put_text(line, numbers);
+    const size_t start = line->used;
     put_name(line, record + ALR_LIST_HEADER_BYTES, size - ALR_LIST_HEADER_BYTES);
+    put_value("name", line, start);
     return true;
 }
 
@@ -135,6 +159,9 @@ static bool print_find(struct line *line, const uint8_t *record, size_t size)
         return false;
     }
     put_name(line, record + ALR_FIND_HEADER_BYTES, size - ALR_FIND_HEADER_BYTES);
+    start_row(ALR_OPERATION_FIND);
+    alr_output_row_known("kind", kind_name(record[0]));
+    put_value("path", line, 0);
     put_text(line, record[0] == ALR_ENTRY_FOLDER ? "/" : "");
     return true;
 }
@@ -152,11 +179,19 @@ static bool print_search(struct line *line, const uint8_t *record, size_t size)
     }
     const uint8_t *path = record + ALR_SEARCH_HEADER_BYTES;
     (void)snprintf(number, sizeof number, ":%" PRIu32 ":", alr_get_u32(record + 1));
+    const bool cut_start = (flags & (uint32_t)ALR_FOUND_CUT_START) != 0;
+    const bool cut_end = (flags & (uint32_t)ALR_FOUND_CUT_END) != 0;
     put_name(line, path, length);
+    start_row(ALR_OPERATION_SEARCH);
+    put_value("path", line, 0);
+    alr_output_row_number("line", alr_get_u32(record + 1));
+    alr_output_row_text("text", path + length, size - ALR_SEARCH_HEADER_BYTES - length);
+    alr_output_row_bool("cutStart", cut_start);
+    alr_output_row_bool("cutEnd", cut_end);
     put_text(line, number);
-    put_text(line, (flags & (uint32_t)ALR_FOUND_CUT_START) != 0 ? "..." : "");
+    put_text(line, cut_start ? "..." : "");
     put(line, path + length, size - ALR_SEARCH_HEADER_BYTES - length);
-    put_text(line, (flags & (uint32_t)ALR_FOUND_CUT_END) != 0 ? "..." : "");
+    put_text(line, cut_end ? "..." : "");
     return true;
 }
 
@@ -203,12 +238,13 @@ static bool take(struct records *records, uint16_t operation, const uint8_t *dat
     return true;
 }
 
-static int print_end(const struct alr_result *result)
+static int print_end(uint16_t operation, const struct alr_result *result)
 {
     char note[NOTE_BYTES] = "";
     if (result->status != ALR_STATUS_OK) {
         return alr_client_report(result);
     }
+    alr_output_list(operation == ALR_OPERATION_SEARCH ? "matches" : "entries");
     alr_output_data_number("count", result->code);
     if (result->text[0] != '\0') {
         alr_output_data_text("note", result->text);
@@ -241,7 +277,7 @@ static int receive(const char *target, const struct request *request)
         }
         result = alr_stream_result(stream);
     }
-    return print_end(result);
+    return print_end(request->operation, result);
 }
 
 static int run(const char *target, const struct request *request)
