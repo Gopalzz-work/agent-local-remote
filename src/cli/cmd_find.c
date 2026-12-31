@@ -197,6 +197,8 @@ static bool take(struct records *records, uint16_t operation, const uint8_t *dat
                 return false;
             }
             records->used = 0;
+        } else if (part == 0) {
+            return false; /* An empty record. */
         }
     }
     return true;

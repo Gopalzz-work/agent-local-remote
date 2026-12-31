@@ -126,8 +126,8 @@ static bool continues_character(uint8_t byte)
     return ((uint32_t)byte & 0xC0U) == 0x80U;
 }
 
-/* Adds the record of a line. <place> is the found text. */
-static void report(const struct search *search, const uint8_t *line, size_t size, size_t place)
+/* Adds the record of a line. <place> is the found text. <is_open>: the line has more text after <size>. */
+static void report(const struct search *search, const uint8_t *line, size_t size, size_t place, bool is_open)
 {
     size_t start = 0;
     size_t end = size;
@@ -146,19 +146,19 @@ static void report(const struct search *search, const uint8_t *line, size_t size
     const size_t length = strlen(path);
     uint8_t *record = alr_visit_record(search->visit, ALR_SEARCH_HEADER_BYTES + length + (end - start));
     record[0] = (uint8_t)((start > 0 || search->start_is_cut ? ALR_FOUND_CUT_START : 0) |
-                          (end < size ? ALR_FOUND_CUT_END : 0));
+                          (end < size || is_open ? ALR_FOUND_CUT_END : 0));
     alr_put_u32(record + 1, search->line);
     alr_put_u16(record + 5, (uint16_t)length);
     alr_copy(record + ALR_SEARCH_HEADER_BYTES, path, length);
     alr_copy(record + ALR_SEARCH_HEADER_BYTES + length, line + start, end - start);
 }
 
-static void check_line(struct search *search, const uint8_t *line, size_t size)
+static void check_line(struct search *search, const uint8_t *line, size_t size, bool is_open)
 {
     if (!search->reported) {
         const size_t place = find_text(search, line, size);
         if (place < size) {
-            report(search, line, size, place);
+            report(search, line, size, place, is_open);
             search->reported = true;
         }
     }
@@ -184,7 +184,7 @@ static bool check_lines(struct alr_request *request, struct search *search)
         if (size > 0 && !is_open && line[size - 1] == '\r') {
             size--;
         }
-        check_line(search, line, size);
+        check_line(search, line, size, is_open);
         if (is_open) {
             /* A long line. The wanted text can start in this part and end in the next one. */
             search->position -= search->wanted_size - 1;

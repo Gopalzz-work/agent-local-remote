@@ -48,7 +48,7 @@ add_library(alr_secure STATIC
 target_link_libraries(alr_secure PUBLIC alr_link alr_tls)
 
 add_executable(alr
-  cli/client.c cli/cmd_connect.c cli/cmd_edit.c cli/cmd_kit.c cli/cmd_ping.c cli/cmd_read.c
+  cli/client.c cli/cmd_connect.c cli/cmd_delete.c cli/cmd_edit.c cli/cmd_find.c cli/cmd_kit.c cli/cmd_ping.c cli/cmd_read.c
   cli/cmd_run.c cli/cmd_stop.c cli/cmd_write.c cli/json.c cli/log.c cli/main.c cli/output.c)
 target_link_libraries(alr PRIVATE alr_link)
 
@@ -56,9 +56,10 @@ add_executable(alr-broker broker/broker.c broker/login.c broker/main.c broker/op
 target_link_libraries(alr-broker PRIVATE alr_secure)
 
 add_executable(alr-target
-  target/login_delay.c target/logins.c target/main.c target/op_edit.c target/op_ping.c target/op_read.c
-  target/op_run.c target/op_write.c target/operations.c target/replace.c target/requests.c target/server.c
-  target/set_password.c target/text.c target/version.c)
+  target/login_delay.c target/logins.c target/main.c target/op_delete.c target/op_edit.c target/op_find.c
+  target/op_ping.c target/op_read.c target/op_run.c target/op_search.c target/op_write.c target/operations.c
+  target/pattern.c target/replace.c target/requests.c target/server.c
+  target/set_password.c target/text.c target/version.c target/visit.c)
 target_link_libraries(alr-target PRIVATE alr_secure)
 
 # "alr kit" copies this folder. A release adds the programs for the other systems.
