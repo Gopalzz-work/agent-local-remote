@@ -1,0 +1,285 @@
+{
+  "version": 6,
+  "cmakeMinimumRequired": {
+    "major": 3,
+    "minor": 25,
+    "patch": 0
+  },
+  "configurePresets": [
+    {
+      "name": "base",
+      "hidden": true,
+      "binaryDir": "${sourceDir}/build/${presetName}"
+    },
+    {
+      "name": "linux",
+      "hidden": true,
+      "inherits": "base",
+      "generator": "Ninja",
+      "condition": {
+        "type": "equals",
+        "lhs": "${hostSystemName}",
+        "rhs": "Linux"
+      },
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Release"
+      }
+    },
+    {
+      "name": "windows",
+      "hidden": true,
+      "inherits": "base",
+      "condition": {
+        "type": "equals",
+        "lhs": "${hostSystemName}",
+        "rhs": "Windows"
+      }
+    },
+    {
+      "name": "linux-gcc",
+      "displayName": "Linux, GCC",
+      "inherits": "linux",
+      "cacheVariables": {
+        "CMAKE_C_COMPILER": "gcc"
+      }
+    },
+    {
+      "name": "linux-clang",
+      "displayName": "Linux, Clang",
+      "inherits": "linux",
+      "cacheVariables": {
+        "CMAKE_C_COMPILER": "clang"
+      }
+    },
+    {
+      "name": "linux-tidy",
+      "displayName": "Linux, clang-tidy",
+      "inherits": "linux",
+      "cacheVariables": {
+        "CMAKE_C_COMPILER": "clang",
+        "ALR_CLANG_TIDY": "ON"
+      }
+    },
+    {
+      "name": "linux-sanitize",
+      "displayName": "Linux, address and undefined-behaviour sanitizers",
+      "inherits": "linux",
+      "cacheVariables": {
+        "CMAKE_C_COMPILER": "clang",
+        "CMAKE_BUILD_TYPE": "Debug",
+        "ALR_SANITIZE": "ON"
+      }
+    },
+    {
+      "name": "windows-msvc",
+      "displayName": "Windows, newest Visual Studio",
+      "inherits": "windows",
+      "cacheVariables": {}
+    },
+    {
+      "name": "windows-tidy",
+      "displayName": "Windows, clang-tidy (developer prompt)",
+      "inherits": "windows",
+      "cacheVariables": {
+        "CMAKE_C_COMPILER": "cl",
+        "CMAKE_BUILD_TYPE": "Release",
+        "ALR_CLANG_TIDY": "ON"
+      },
+      "generator": "Ninja"
+    }
+  ],
+  "buildPresets": [
+    {
+      "name": "linux-gcc",
+      "configurePreset": "linux-gcc"
+    },
+    {
+      "name": "linux-clang",
+      "configurePreset": "linux-clang"
+    },
+    {
+      "name": "linux-tidy",
+      "configurePreset": "linux-tidy"
+    },
+    {
+      "name": "linux-sanitize",
+      "configurePreset": "linux-sanitize"
+    },
+    {
+      "name": "windows-msvc",
+      "configurePreset": "windows-msvc",
+      "configuration": "Release"
+    },
+    {
+      "name": "windows-tidy",
+      "configurePreset": "windows-tidy"
+    }
+  ],
+  "testPresets": [
+    {
+      "name": "linux-gcc",
+      "configurePreset": "linux-gcc",
+      "output": {
+        "outputOnFailure": true
+      },
+      "execution": {
+        "noTestsAction": "error"
+      }
+    },
+    {
+      "name": "linux-clang",
+      "configurePreset": "linux-clang",
+      "output": {
+        "outputOnFailure": true
+      },
+      "execution": {
+        "noTestsAction": "error"
+      }
+    },
+    {
+      "name": "linux-tidy",
+      "configurePreset": "linux-tidy",
+      "output": {
+        "outputOnFailure": true
+      },
+      "execution": {
+        "noTestsAction": "error"
+      }
+    },
+    {
+      "name": "linux-sanitize",
+      "configurePreset": "linux-sanitize",
+      "output": {
+        "outputOnFailure": true
+      },
+      "execution": {
+        "noTestsAction": "error"
+      }
+    },
+    {
+      "name": "windows-msvc",
+      "configurePreset": "windows-msvc",
+      "configuration": "Release",
+      "output": {
+        "outputOnFailure": true
+      },
+      "execution": {
+        "noTestsAction": "error"
+      }
+    },
+    {
+      "name": "windows-tidy",
+      "configurePreset": "windows-tidy",
+      "output": {
+        "outputOnFailure": true
+      },
+      "execution": {
+        "noTestsAction": "error"
+      }
+    }
+  ],
+  "workflowPresets": [
+    {
+      "name": "linux-gcc",
+      "steps": [
+        {
+          "type": "configure",
+          "name": "linux-gcc"
+        },
+        {
+          "type": "build",
+          "name": "linux-gcc"
+        },
+        {
+          "type": "test",
+          "name": "linux-gcc"
+        }
+      ]
+    },
+    {
+      "name": "linux-clang",
+      "steps": [
+        {
+          "type": "configure",
+          "name": "linux-clang"
+        },
+        {
+          "type": "build",
+          "name": "linux-clang"
+        },
+        {
+          "type": "test",
+          "name": "linux-clang"
+        }
+      ]
+    },
+    {
+      "name": "linux-tidy",
+      "steps": [
+        {
+          "type": "configure",
+          "name": "linux-tidy"
+        },
+        {
+          "type": "build",
+          "name": "linux-tidy"
+        },
+        {
+          "type": "test",
+          "name": "linux-tidy"
+        }
+      ]
+    },
+    {
+      "name": "linux-sanitize",
+      "steps": [
+        {
+          "type": "configure",
+          "name": "linux-sanitize"
+        },
+        {
+          "type": "build",
+          "name": "linux-sanitize"
+        },
+        {
+          "type": "test",
+          "name": "linux-sanitize"
+        }
+      ]
+    },
+    {
+      "name": "windows-msvc",
+      "steps": [
+        {
+          "type": "configure",
+          "name": "windows-msvc"
+        },
+        {
+          "type": "build",
+          "name": "windows-msvc"
+        },
+        {
+          "type": "test",
+          "name": "windows-msvc"
+        }
+      ]
+    },
+    {
+      "name": "windows-tidy",
+      "steps": [
+        {
+          "type": "configure",
+          "name": "windows-tidy"
+        },
+        {
+          "type": "build",
+          "name": "windows-tidy"
+        },
+        {
+          "type": "test",
+          "name": "windows-tidy"
+        }
+      ]
+    }
+  ]
+}

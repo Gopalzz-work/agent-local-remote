@@ -1,0 +1,7 @@
+#ifndef ALR_COMMON_VERSION_H
+#define ALR_COMMON_VERSION_H
+
+/* The version comes from project() in the top CMakeLists.txt. */
+#define ALR_VERSION "@PROJECT_VERSION@"
+
+#endif
