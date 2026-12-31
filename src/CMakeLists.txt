@@ -21,10 +21,11 @@ endif()
 if(WIN32)
   target_sources(alr_platform PRIVATE
     platform/account_windows.c platform/copy_windows.c platform/service_windows.c)
+  target_sources(alr_platform PRIVATE platform/uninstall_windows.c)
   target_link_libraries(alr_platform PRIVATE secur32 userenv wtsapi32)
 else()
   target_sources(alr_platform PRIVATE
-    platform/account_linux.c platform/copy_linux.c platform/service_linux.c)
+    platform/account_linux.c platform/copy_linux.c platform/service_linux.c platform/uninstall_linux.c)
 endif()
 target_include_directories(alr_platform PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}")
 target_link_libraries(alr_platform PUBLIC alr_options)
@@ -45,20 +46,25 @@ target_link_libraries(alr_tls PUBLIC alr_options alr_openssl)
 # The connection between two PCs, and the keys that have access.
 add_library(alr_secure STATIC
   access/identity.c access/login.c access/password.c access/scram.c link/secure.c)
+target_sources(alr_secure PRIVATE access/trust_list.c)
 target_link_libraries(alr_secure PUBLIC alr_link alr_tls)
 
 add_executable(alr
   cli/client.c cli/cmd_connect.c cli/cmd_edit.c cli/cmd_kit.c cli/cmd_ping.c cli/cmd_read.c
   cli/cmd_run.c cli/cmd_stop.c cli/cmd_write.c cli/json.c cli/log.c cli/main.c cli/output.c)
+target_sources(alr PRIVATE cli/cmd_access.c)
 target_link_libraries(alr PRIVATE alr_link)
 
 add_executable(alr-broker broker/broker.c broker/login.c broker/main.c broker/operations.c broker/relays.c broker/targets.c)
+# The window for a new Tools Password sends its request as the CLI does.
+target_sources(alr-broker PRIVATE broker/new_password.c cli/client.c)
 target_link_libraries(alr-broker PRIVATE alr_secure)
 
 add_executable(alr-target
   target/check.c target/login_delay.c target/logins.c target/main.c target/op_edit.c target/op_ping.c target/op_read.c
   target/op_run.c target/op_write.c target/operations.c target/replace.c target/requests.c target/server.c
   target/set_password.c target/text.c target/version.c)
+target_sources(alr-target PRIVATE target/controllers.c target/op_access.c)
 target_link_libraries(alr-target PRIVATE alr_secure)
 
 # "alr kit" copies this folder. A release adds the programs for the other systems.

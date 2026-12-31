@@ -13,5 +13,9 @@ bool alr_requests_accept(struct alr_link *link);
 bool alr_requests_step(void);
 /* Stops all requests of one connection. Call it before the link closes. */
 void alr_requests_drop(const struct alr_link *link);
+/* The same, but the request with the stream <keep> continues. */
+void alr_requests_drop_others(const struct alr_link *link, const struct alr_stream *keep);
+/* True if a request of this connection did not send its result. */
+bool alr_requests_run(const struct alr_link *link);
 
 #endif

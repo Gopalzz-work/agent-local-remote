@@ -3,6 +3,7 @@
 #include "access/identity.h"
 #include "broker/broker.h"
 #include "broker/login.h"
+#include "broker/new_password.h"
 #include "common/limits.h"
 #include "common/program.h"
 
@@ -45,5 +46,12 @@ int main(int argc, char *argv[])
     if (arguments.count == 3 && strcmp(arguments.values[1], "login-window") == 0) {
         return alr_login_run(folder, arguments.values[2], true);
     }
-    return alr_program_usage("alr-broker run | key | login <target> | --version");
+    /* "alr password" uses password-window. */
+    if (arguments.count == 3 && strcmp(arguments.values[1], "password") == 0) {
+        return alr_new_password_run(arguments.values[2], false);
+    }
+    if (arguments.count == 3 && strcmp(arguments.values[1], "password-window") == 0) {
+        return alr_new_password_run(arguments.values[2], true);
+    }
+    return alr_program_usage("alr-broker run | key | login <target> | password <target> | --version");
 }

@@ -11,6 +11,11 @@ static const struct alr_operation operations[] = {
     {ALR_OPERATION_WRITE, alr_write_start, alr_write_step, alr_write_stop},
     {ALR_OPERATION_EDIT, alr_edit_start, alr_edit_step, alr_edit_stop},
     {ALR_OPERATION_RUN, alr_run_start, alr_run_step, alr_run_stop},
+    {ALR_OPERATION_INTRODUCE, alr_introduce_start, alr_access_step, NULL},
+    {ALR_OPERATION_CONTROLLERS, alr_controllers_op_start, alr_controllers_op_step, NULL},
+    {ALR_OPERATION_REMOVE_CONTROLLER, alr_remove_controller_start, alr_access_step, NULL},
+    {ALR_OPERATION_SET_PASSWORD, alr_set_password_start, alr_access_step, NULL},
+    {ALR_OPERATION_LEAVE, alr_leave_start, alr_access_step, NULL},
 };
 
 const struct alr_operation *alr_operation_find(uint16_t id)

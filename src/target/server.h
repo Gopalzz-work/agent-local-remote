@@ -3,6 +3,9 @@
 
 #include <stdint.h>
 
+#include "link/link.h"
+#include "tls/tls.h"
+
 struct alr_server_options {
     const char *folder;
     const char *address;
@@ -11,5 +14,18 @@ struct alr_server_options {
 
 /* Serves Controllers until the process ends. Returns an exit code after an error at the start. */
 int alr_server_run(const struct alr_server_options *options);
+
+/* The key ID of the Controller at the other end of <link>. Returns false if there is no such connection. */
+bool alr_server_controller(const struct alr_link *link, uint8_t id[ALR_TLS_KEY_ID_BYTES]);
+
+/* The state folder of this Target Tool. */
+const char *alr_server_folder(void);
+
+/* Ends each connection of this Controller and all its requests. Remove its key from the list first. If <last> is
+ * the stream of a request, its connection stays until the result of this request is sent. <last> can be NULL. */
+void alr_server_remove(const uint8_t id[ALR_TLS_KEY_ID_BYTES], const struct alr_stream *last);
+
+/* For some time, no new connection and no login is possible. The Target Tool removes itself in this time. */
+void alr_server_refuse_all(void);
 
 #endif

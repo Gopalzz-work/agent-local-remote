@@ -16,6 +16,12 @@ enum alr_operation_id {
     ALR_OPERATION_READ = 16,
     ALR_OPERATION_WRITE = 17,
     ALR_OPERATION_EDIT = 18,
+    /* The access to a Target. See common/access.h. */
+    ALR_OPERATION_INTRODUCE = 44,
+    ALR_OPERATION_CONTROLLERS = 45,
+    ALR_OPERATION_REMOVE_CONTROLLER = 46,
+    ALR_OPERATION_SET_PASSWORD = 47,
+    ALR_OPERATION_LEAVE = 48,
 
     /* Operations of the Broker. See broker/operations.c. The request has no Target. */
     ALR_OPERATION_STOP_BROKER = 0x8001

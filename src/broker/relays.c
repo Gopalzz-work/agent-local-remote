@@ -17,6 +17,7 @@ struct relay {
     struct alr_stream *local;   /* NULL: this entry is free. */
     struct alr_target *target;  /* NULL: the Broker does the operation. */
     struct alr_stream *remote;  /* NULL: the connection to the Target is not ready. */
+    uint16_t operation;
     bool end_sent;
     bool finished;
     struct alr_result result;
@@ -45,8 +46,9 @@ static void start(struct relay *relay, uint64_t now)
         return;
     }
     const size_t length = open.data[OPERATION_BYTES];
+    relay->operation = alr_get_u16(open.data);
     if (length == 0) {
-        alr_broker_operation(alr_get_u16(open.data), &relay->result);
+        alr_broker_operation(relay->operation, &relay->result);
         relay->finished = true;
         return;
     }
@@ -136,6 +138,18 @@ static bool copy_chunk(struct alr_stream *from, struct alr_stream *to)
     return sent > 0;
 }
 
+/* The Target removed the key of this Controller, so the Controller forgets the Target too. */
+static void on_leave(struct relay *relay)
+{
+    if (!alr_target_forget(relay->target)) {
+        relay->result.status = ALR_STATUS_FAILED;
+        /* The text always fits. */
+        (void)snprintf(relay->result.text, sizeof relay->result.text,
+                       "The Target removed the access, but the list trusted_targets in the state folder of this "
+                       "Controller cannot be changed.");
+    }
+}
+
 static bool transfer(struct relay *relay)
 {
     if (alr_stream_canceled(relay->local)) {
@@ -145,6 +159,9 @@ static bool transfer(struct relay *relay)
     if (result != NULL) {
         relay->result = *result;
         relay->finished = true;
+        if (relay->operation == ALR_OPERATION_LEAVE && result->status == ALR_STATUS_OK) {
+            on_leave(relay);
+        }
         return true;
     }
     bool moved = copy_chunk(relay->local, relay->remote);

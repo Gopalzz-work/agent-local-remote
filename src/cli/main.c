@@ -16,12 +16,15 @@ struct command {
 
 static const struct command commands[] = {
     {"connect", alr_command_connect, true, "alr connect <target>"},
+    {"controllers", alr_command_controllers, true, "alr controllers <target> [--remove <name or id>]"},
     {"edit", alr_command_edit, true,
      "alr edit <target> <path> --version <version> (--old <text> | --old-file <file>)\n"
      "                (--new <text> | --new-file <file>) [--all]"},
     {"kit", alr_command_kit, false, "alr kit <folder>"},
+    {"password", alr_command_password, true, "alr password <target>"},
     {"ping", alr_command_ping, true, "alr ping <target> [--bytes <number>]"},
     {"read", alr_command_read, true, "alr read <target> <path> [--lines <first>-<last>]"},
+    {"remove", alr_command_remove, true, "alr remove <target>"},
     {"run", alr_command_run, true,
      "alr run <target> [<options>] <command>\n"
      "       alr run <target> [<options>] --exec <program> [<argument>...]"},
@@ -39,6 +42,9 @@ static int print_usage(void)
         (void)fprintf(stderr, "       %s\n", commands[i].usage);
     }
     (void)fprintf(stderr,
+                  "\nOnly when the person asks for it: \"alr controllers\" with --remove takes the access from another\n"
+                  "Controller, \"alr password\" opens a window for a new Tools Password, and \"alr remove\" removes\n"
+                  "the access of this Controller. The last Controller also removes the Target Tool.\n"
                   "\nOptions before the command, for example \"alr --json ping <target>\":\n"
                   "  --json  print one JSON object with exitCode, error, data, stdout and stderr\n"
                   "  --full  do not cut long output\n"
