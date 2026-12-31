@@ -1,13 +1,13 @@
 // Everything that a Script can do on one Target. To add a function:
 // 1. describe it in alr.d.ts, 2. write it in files.ts, jobs.ts or a new file, 3. add it to makeTarget.
 // main.ts then makes it a global name too.
-import { request, Status } from "./broker";
+import { readAlr, request, Status } from "./broker";
 import { Command, type Settings } from "./command";
-import { AlrError } from "./errors";
+import { AlrError, callSite, traced } from "./errors";
 import { makeFiles } from "./files";
 import { makeJobs } from "./jobs";
 import type { ShellKind } from "./quote";
-import type { AlrShell, AlrTarget } from "./alr";
+import type { AlrKnownTarget, AlrShell, AlrTarget } from "./alr";
 
 const LIST = 32;
 
@@ -69,6 +69,15 @@ export function makeTarget(name: string): AlrTarget {
   };
   targets.set(name, made);
   return made;
+}
+
+/** The list of "alr targets". Its lines have a name, an address and the start of the key, with "-" for no value. */
+export function knownTargets(): Promise<AlrKnownTarget[]> {
+  return traced(callSite(), async () => (await readAlr(["targets"])).split("\n").flatMap((line) => {
+    const [name, address, key] = line.split("\t");
+    if (name === undefined || address === undefined || key === undefined) return [];
+    return [{ name: name === "-" ? null : name, address: address === "-" ? null : address, key }];
+  }));
 }
 
 /** The same names for a Script that did not select a Target. */

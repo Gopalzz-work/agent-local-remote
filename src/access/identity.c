@@ -12,15 +12,17 @@
 
 enum { HEX_CHARS = 2 * ALR_TLS_KEY_ID_BYTES };
 
-static void write_hex(const uint8_t id[ALR_TLS_KEY_ID_BYTES], char hex[HEX_CHARS + 1])
+_Static_assert(HEX_CHARS + 1 == ALR_KEY_TEXT_BYTES, "The text of a key ID has another size.");
+
+void alr_key_text(const uint8_t id[ALR_TLS_KEY_ID_BYTES], char text[ALR_KEY_TEXT_BYTES])
 {
     static const char digits[] = "0123456789abcdef";
     for (size_t i = 0; i < ALR_TLS_KEY_ID_BYTES; i++) {
         const uint32_t byte = id[i];
-        hex[2 * i] = digits[byte >> 4U];
-        hex[(2 * i) + 1] = digits[byte & 0x0FU];
+        text[2 * i] = digits[byte >> 4U];
+        text[(2 * i) + 1] = digits[byte & 0x0FU];
     }
-    hex[HEX_CHARS] = '\0';
+    text[HEX_CHARS] = '\0';
 }
 
 static bool create(const char *path, struct alr_tls_identity *identity)
@@ -74,7 +76,7 @@ bool alr_trusted(const char *folder, const char *list, const uint8_t id[ALR_TLS_
     char path[ALR_MAX_PATH_BYTES];
     char hex[HEX_CHARS + 1];
     size_t size = 0;
-    write_hex(id, hex);
+    alr_key_text(id, hex);
     if (!alr_path_join(folder, list, path, sizeof path) ||
         alr_file_read(path, text, sizeof text, &size) != ALR_FILE_OK) {
         return false;
@@ -105,7 +107,7 @@ static bool add_line(const char *path, const uint8_t id[ALR_TLS_KEY_ID_BYTES])
         text[size] = '\n';
         size++;
     }
-    write_hex(id, hex);
+    alr_key_text(id, hex);
     alr_copy(text + size, hex, HEX_CHARS);
     text[size + HEX_CHARS] = '\n';
     return alr_file_write(path, text, size + HEX_CHARS + 1);
@@ -141,6 +143,6 @@ int alr_identity_print(const char *folder)
     if (!known) {
         return ALR_EXIT_ERROR;
     }
-    write_hex(id, hex);
+    alr_key_text(id, hex);
     return printf("%s\n", hex) > 0 && fflush(stdout) == 0 ? EXIT_SUCCESS : ALR_EXIT_ERROR;
 }

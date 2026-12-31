@@ -15,8 +15,8 @@ bool alr_client_open(void);
 /* Connects only if a Broker runs. <running> is false if there is none. */
 bool alr_client_open_existing(bool *running);
 
-/* Starts a request. <target> is an IP address with an optional port, or "" for an operation of the
- * Broker. NULL after an error. */
+/* Starts a request. <target> is an IP address with an optional port, a name, or "" for an operation of
+ * the Broker. NULL after an error. */
 struct alr_stream *alr_client_request(uint16_t operation, const char *target, const uint8_t *arguments,
                                       size_t size);
 

@@ -10,8 +10,8 @@
 #include "common/release.h"
 #include "platform/io.h"
 
-/* The OPEN packet of a local connection: the operation, the length of the address of the Target, the
- * address, and the arguments. The Target gets only the operation and the arguments. */
+/* The OPEN packet of a local connection: the operation, the length of the name or address of the Target,
+ * this text, and the arguments. The Target gets only the operation and the arguments. */
 enum { OPERATION_BYTES = 2, OPEN_FIXED_BYTES = 3 };
 
 struct relay {
@@ -22,6 +22,7 @@ struct relay {
     uint16_t operation;
     bool end_sent;
     bool finished;
+    char key[ALR_KEY_TEXT_BYTES]; /* The key that the Target must have. "": its address is new. */
     struct alr_result result;
 };
 
@@ -41,7 +42,7 @@ static void finish(struct relay *relay, enum alr_status status, const char *text
 static void start(struct relay *relay, uint64_t now)
 {
     struct alr_chunk open;
-    struct alr_address address;
+    const char *problem = NULL;
     if (!alr_stream_peek(relay->local, &open) || open.size < OPEN_FIXED_BYTES ||
         open.size - OPEN_FIXED_BYTES < open.data[OPERATION_BYTES]) {
         finish(relay, ALR_STATUS_BAD_REQUEST, "The request is not complete.");
@@ -54,13 +55,11 @@ static void start(struct relay *relay, uint64_t now)
         relay->finished = true;
         return;
     }
-    if (!alr_address_parse((const char *)open.data + OPEN_FIXED_BYTES, length, &address) ||
-        !alr_io_address_valid(address.host)) {
-        finish(relay, ALR_STATUS_BAD_REQUEST, "The Target is not a correct IP address.");
-        return;
-    }
-    relay->target = alr_target_join(&address, now);
-    if (relay->target == NULL) {
+    relay->target =
+        alr_target_join((const char *)open.data + OPEN_FIXED_BYTES, length, now, relay->key, &problem);
+    if (problem != NULL) {
+        finish(relay, ALR_STATUS_BAD_REQUEST, problem);
+    } else if (relay->target == NULL) {
         finish(relay, ALR_STATUS_NO_CONNECTION, "The Broker cannot start one more connection.");
     }
 }
@@ -87,14 +86,39 @@ bool alr_relays_accept(struct alr_link *local, uint64_t now)
     return started;
 }
 
+/* The address belongs to another Target. The key of the PC that answered was not accepted. */
+static void finish_different(struct relay *relay, const char *address)
+{
+    const struct alr_known_target *owner = &relay->target->owner;
+    const bool named = owner->name[0] != '\0';
+    char name[ALR_MAX_NAME_CHARS + 1];
+    char text[ALR_MAX_RESULT_TEXT_BYTES];
+    /* 16 characters of the key are sufficient for a person. */
+    (void)snprintf(name, sizeof name, "%.*s", named ? (int)ALR_MAX_NAME_CHARS : 16,
+                   named ? owner->name : owner->key);
+    /* A text that is too long is cut. */
+    (void)snprintf(text, sizeof text,
+                   "%s: A different PC answers at the address of the Target %s. The operation did not start. "
+                   "If %s has a new address, use that address. If the different PC is correct, use alr connect with "
+                   "this address.",
+                   address, name, name);
+    finish(relay, ALR_STATUS_DIFFERENT_TARGET, text);
+}
+
 /* Reports why the connection to the Target ended. */
 static void finish_lost(struct relay *relay)
 {
     const struct alr_target *target = relay->target;
     char text[ALR_MAX_RESULT_TEXT_BYTES];
     const char *reason = target->secure.reason == NULL ? "The connection was lost." : target->secure.reason;
-    const bool brackets = strchr(target->address.host, ':') != NULL; /* An IPv6 address. */
+    char address[ALR_ADDRESS_TEXT_BYTES];
     enum alr_status status = relay->remote == NULL ? ALR_STATUS_NO_CONNECTION : ALR_STATUS_CONNECTION_LOST;
+    alr_address_text(&target->address, address);
+    /* A request that already started was on an old connection to the correct PC. */
+    if (target->different && relay->remote == NULL) {
+        finish_different(relay, address);
+        return;
+    }
     if (target->secure.refused) {
         status = ALR_STATUS_ACCESS_REFUSED;
         reason = "The Target does not know the key of this Controller. Use alr connect.";
@@ -103,8 +127,7 @@ static void finish_lost(struct relay *relay)
         reason = "The Controller does not know the key of this Target. Use alr connect.";
     }
     /* A text that is too long is cut. */
-    (void)snprintf(text, sizeof text, "%s%s%s:%u: %s", brackets ? "[" : "", target->address.host,
-                   brackets ? "]" : "", (unsigned int)target->address.port, reason);
+    (void)snprintf(text, sizeof text, "%s: %s", address, reason);
     relay->remote = NULL; /* It ended with the connection. */
     finish(relay, status, text);
 }
@@ -168,8 +191,8 @@ static void on_leave(struct relay *relay)
         relay->result.status = ALR_STATUS_FAILED;
         /* The text always fits. */
         (void)snprintf(relay->result.text, sizeof relay->result.text,
-                       "The Target removed the access, but the list trusted_targets in the state folder of this "
-                       "Controller cannot be changed.");
+                       "The Target removed the access, but the lists trusted_targets and known_targets in the state "
+                       "folder of this Controller cannot be changed.");
     }
 }
 
@@ -234,7 +257,16 @@ static bool step(struct relay *relay)
         finish(relay, ALR_STATUS_CANCELED, "The request was canceled.");
         return true;
     }
-    return alr_target_ready(relay->target) && open_remote(relay);
+    if (!alr_target_ready(relay->target)) {
+        return false;
+    }
+    /* The list of known Targets can change while a connection starts. */
+    if (relay->key[0] != '\0' && strcmp(relay->key, relay->target->key) != 0) {
+        finish(relay, ALR_STATUS_DIFFERENT_TARGET,
+               "The Target of this address changed now. The operation did not start.");
+        return true;
+    }
+    return open_remote(relay);
 }
 
 bool alr_relays_step(void)

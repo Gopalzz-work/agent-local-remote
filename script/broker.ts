@@ -304,6 +304,18 @@ export async function runAlr(args: string[]) {
   return { error: textOf("error"), stderr: textOf("stderr"), numberOf };
 }
 
+/** The full plain output of a command of alr. */
+export async function readAlr(args: string[]) {
+  const child = Bun.spawn([alrProgram, "--full", ...args], {
+    env: { ...process.env, ALR_STATE_DIR: stateFolder() }, stdin: "ignore", stdout: "pipe", stderr: "pipe",
+  });
+  const [out, err, code] = await Promise.all([
+    new Response(child.stdout).text(), new Response(child.stderr).text(), child.exited,
+  ]);
+  if (code !== 0) throw new AlrError(err.trim().replace(/^error: /, "") || "The program alr failed.");
+  return out;
+}
+
 async function connect(target: string): Promise<Connection> {
   const open = await Connection.open();
   if (open && (await open.keep())) return open;

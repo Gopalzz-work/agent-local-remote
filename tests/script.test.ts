@@ -289,6 +289,22 @@ test("a copy between Targets that fails leaves no file", async () => {
   expect(readdirSync(work).sort()).toEqual(["a.bin", "blocked"]);
 });
 
+test("a Script selects a Target by its name", async () => {
+  folder();
+  expect((await rig.alr("name", other.address, "Second-PC")).err).toBe("");
+  const file = put("a.txt", "one\n");
+  const source = "const two = target('second-pc'); await two.read(file); const n = await two.edit(file, 'one', 'two');"
+    + "done([n, await two.read(file), await copyTo(file, two, file + '.copy'), (await two.pull(file, file + '.back')).files, await targets()])";
+  const [n, text, copied, pulled, list] = await value(source, { file });
+  expect([n, text, copied.files, pulled]).toEqual([1, "two\n", 1, 1]);
+  expect(list).toContainEqual({ name: "Second-PC", address: other.address, key: expect.stringMatching(/^[0-9a-f]{16}$/) });
+  expect(list).toContainEqual({ name: null, address: rig.address, key: expect.any(String) });
+  expect(await rig.alrInput("console.log((await $`echo hi`.text()).trim())", "script", "SECOND-PC")).toEqual({ code: 0, out: "hi\n", err: "" });
+  const unknown = await rig.alrInput("\nawait $`echo hi`", "script", "no-such-name");
+  expect(unknown).toMatchObject({ code: 1, out: "" });
+  expect(unknown.err).toContain("\n  at line 2 of the Script: ");
+});
+
 test("without a Target, only target() works", async () => {
   const result = await rig.alrInput("console.log((await target(" + JSON.stringify(rig.address) + ").$`echo hi`.text()).trim()); await read('/x')", "script");
   expect(result).toMatchObject({ code: 1, out: "hi\n", err: expect.stringMatching(/^error: No Target is selected\.[^\n]*\n  at line 1 of the Script: /) });
@@ -456,5 +472,5 @@ test("the type definitions name each function", async () => {
   const text = readFileSync(join(dirname(program("alr")), "script", "alr.d.ts"), "utf8");
   const described = [...text.matchAll(/^  (?:const|function) ([\w$]+)/gm)].map((match) => match[1]!).sort();
   const names = await value("done(Object.keys(target(" + JSON.stringify(rig.address) + ")).filter((n) => n !== 'name' && typeof globalThis[n] === 'function'))");
-  expect([...names, "target"].sort()).toEqual(described);
+  expect([...names, "target", "targets"].sort()).toEqual(described);
 });

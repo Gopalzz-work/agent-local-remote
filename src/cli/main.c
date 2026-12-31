@@ -39,6 +39,7 @@ static const struct command commands[] = {
     {"kit", alr_command_kit, false, "alr kit <folder>"},
     {"list", alr_command_list, true, "alr list <target> <folder>"},
     {"move", alr_command_move, true, "alr move <target> <path> <new path> [--replace]"},
+    {"name", alr_command_name, true, "alr name <target> <name>"},
     {"password", alr_command_password, true, "alr password <target>"},
     {"ping", alr_command_ping, true, "alr ping <target> [--bytes <number>]"},
     {"pull", alr_command_pull, true, "alr pull <target> <path on the Target> <path on this PC>"},
@@ -55,12 +56,14 @@ static const struct command commands[] = {
     {"script", alr_command_script, true,
      "alr script [<target>]   (a JavaScript program from standard input, for many steps. It needs Bun)\n"
      "       Its functions work on the Target: $, exec, read, write, edit, glob, grep, list, move, rm, push,\n"
-     "       pull, copyTo, job and jobs. target(\"<target>\") gives them for another Target. The file\n"
+     "       pull, copyTo, job and jobs. target(\"<name>\") gives them for another Target, and\n"
+     "       targets() lists the known ones. The file\n"
      "       script/alr.d.ts beside alr describes them. An error in the Script gives exit code 1"},
     {"search", alr_command_search, true,
      "alr search <target> <folder or file> <text> [--files <pattern>] [--ignore-case]"},
     {"setup", alr_command_setup, true, ALR_SETUP_USAGE},
     {"stop", alr_command_stop, false, "alr stop"},
+    {"targets", alr_command_targets, false, "alr targets"},
     {"write", alr_command_write, true, "alr write <target> <path>   (the content comes from standard input)"},
 };
 
@@ -74,6 +77,8 @@ static int print_usage(void)
         (void)fprintf(stderr, "       %s\n", commands[i].usage);
     }
     (void)fprintf(stderr,
+                  "\n<target> is an IP address with an optional port, or a name. \"alr targets\" shows the name,\n"
+                  "the newest address and the key of each known Target.\n"
                   "\nOnly when the person asks for it: \"alr controllers\" with --remove takes the access from another\n"
                   "Controller, \"alr password\" opens a window for a new Tools Password, and \"alr remove\" removes\n"
                   "the access of this Controller. The last Controller also removes the Target Tool.\n"

@@ -178,9 +178,20 @@ export interface AlrTarget extends AlrFiles {
   jobs(): Promise<AlrJobInfo[]>;
 }
 
+export interface AlrKnownTarget {
+  /** null: it has no name. "alr name" gives one. */
+  readonly name: string | null;
+  /** The newest address with its port. */
+  readonly address: string | null;
+  /** The start of its key. */
+  readonly key: string;
+}
+
 declare global {
-  /** Selects a Target by its address or name: const other = target("192.168.1.21"); await other.$`hostname`. */
+  /** Selects a Target by its name or address: const other = target("build-pc"); await other.$`hostname`. */
   function target(name: string): AlrTarget;
+  /** The Targets that this PC knows. */
+  function targets(): Promise<AlrKnownTarget[]>;
   // These work on the Target of "alr script <target>".
   const $: AlrTarget["$"];
   const exec: AlrTarget["exec"];

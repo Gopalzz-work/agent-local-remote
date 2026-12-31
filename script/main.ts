@@ -4,7 +4,7 @@ import { rmSync, writeFileSync, writeSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { AlrError, siteOf } from "./errors";
 import { setRelease, setStateFolder } from "./state";
-import { makeTarget, withoutTarget } from "./target";
+import { knownTargets, makeTarget, withoutTarget } from "./target";
 import { ShellError } from "./command";
 
 const [folder, version, targetName] = process.argv.slice(2);
@@ -96,7 +96,7 @@ Bun.plugin({
 });
 
 const selected = targetName === undefined ? withoutTarget() : makeTarget(targetName);
-Object.assign(globalThis, selected, { target: makeTarget, name: undefined });
+Object.assign(globalThis, selected, { target: makeTarget, targets: knownTargets, name: undefined });
 
 try {
   await import(path);
