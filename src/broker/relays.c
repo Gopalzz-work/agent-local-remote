@@ -90,7 +90,8 @@ static void finish_different(struct relay *relay, const char *address)
     char name[ALR_MAX_NAME_CHARS + 1];
     char text[ALR_MAX_RESULT_TEXT_BYTES];
     /* 16 characters of the key are sufficient for a person. */
-    (void)snprintf(name, sizeof name, "%.*s", named ? (int)ALR_MAX_NAME_CHARS : 16, named ? owner->name : owner->key);
+    (void)snprintf(name, sizeof name, "%.*s", named ? (int)ALR_MAX_NAME_CHARS : 16,
+                   named ? owner->name : owner->key);
     /* A text that is too long is cut. */
     (void)snprintf(text, sizeof text,
                    "%s: A different PC answers at the address of the Target %s. The operation did not start. "
@@ -214,7 +215,8 @@ static bool step(struct relay *relay)
     }
     /* The list of known Targets can change while a connection starts. */
     if (relay->key[0] != '\0' && strcmp(relay->key, relay->target->key) != 0) {
-        finish(relay, ALR_STATUS_DIFFERENT_TARGET, "The Target of this address changed now. The operation did not start.");
+        finish(relay, ALR_STATUS_DIFFERENT_TARGET,
+               "The Target of this address changed now. The operation did not start.");
         return true;
     }
     return open_remote(relay);
