@@ -22,6 +22,7 @@ bool alr_secure_open(struct alr_secure *secure, struct alr_io *io, const struct 
     secure->refused = false;
     secure->asked = false;
     secure->output_ended = false;
+    secure->no_compression = false;
     secure->deadline = now + (context->role == ALR_TLS_TARGET ? ALR_GUEST_MS : ALR_CONNECT_MS);
     secure->last_received = now;
     secure->in_start = 0;
@@ -47,8 +48,17 @@ void alr_secure_stop(struct alr_secure *secure, const char *reason, uint64_t now
 void alr_secure_admit(struct alr_secure *secure)
 {
     assert(secure != NULL && secure->phase == ALR_SECURE_CHECK_KEY);
+    if (!secure->no_compression) {
+        alr_link_allow_compression(&secure->link);
+    }
     alr_link_hello(&secure->link, true);
     secure->phase = ALR_SECURE_HELLO;
+}
+
+void alr_secure_no_compression(struct alr_secure *secure)
+{
+    assert(secure != NULL && secure->phase == ALR_SECURE_CHECK_KEY);
+    secure->no_compression = true;
 }
 
 void alr_secure_refuse(struct alr_secure *secure, const char *reason, uint64_t now)

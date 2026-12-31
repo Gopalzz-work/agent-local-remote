@@ -49,6 +49,10 @@ enum alr_operation_id {
     /* See common/update.h. Only the Broker sends it. */
     ALR_OPERATION_UPDATE = 70,
 
+    /* Compression of the packets of new connections, for all Controllers. No argument: only the state. One
+     * byte: 1 turns it on, 0 turns it off. The code of the result is the state after it. */
+    ALR_OPERATION_COMPRESSION = 80,
+
     /* Operations of the Broker. See broker/operations.c. The request has no Target. */
     ALR_OPERATION_STOP_BROKER = 0x8001,
     /* From a newer CLI. The Broker stops only if no other program uses it. */
