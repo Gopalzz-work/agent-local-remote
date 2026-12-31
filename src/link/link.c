@@ -9,6 +9,11 @@
 /* Received data is in a ring. Each part starts with its channel and its size. */
 enum { PART_HEADER_BYTES = 4, HELLO_FIXED_BYTES = 4, RESULT_FIXED_BYTES = 8 };
 
+/* The fixed bytes of HELLO: access (1), features (1), zero (2). An older version sends a zero for the
+ * features and does not read them. */
+enum { HELLO_ACCESS = 0, HELLO_FEATURES = 1 };
+#define FEATURE_LZ4 0x01U /* The side that sends HELLO can read compressed packets. */
+
 /* A packet costs its content and its header. So the ring always has space for the part headers, and a
  * flood of small packets cannot fill it. */
 #define COST(size) ((uint32_t)(size) + ALR_PACKET_HEADER_BYTES)
@@ -29,6 +34,8 @@ void alr_link_open(struct alr_link *link, bool opens, struct alr_stream *pool, s
     link->hello_received = false;
     link->version[0] = '\0';
     link->admitted = false;
+    link->compression = false;
+    link->compresses = false;
     link->pong_due = false;
     link->pong_received = false;
     link->last_id = 0;
@@ -100,6 +107,12 @@ static bool put_result(struct alr_link *link, uint32_t stream, const struct alr_
     return true;
 }
 
+void alr_link_allow_compression(struct alr_link *link)
+{
+    assert(link != NULL && link->out_end == 0 && !link->hello_received);
+    link->compression = true;
+}
+
 void alr_link_hello(struct alr_link *link, bool admit)
 {
     assert(link != NULL && link->out_end == 0);
@@ -111,7 +124,8 @@ void alr_link_hello(struct alr_link *link, bool admit)
         return; /* Not possible, because the output is empty. */
     }
     alr_put_u32(content, 0);
-    content[0] = admit ? 1 : 0;
+    content[HELLO_ACCESS] = admit ? 1 : 0;
+    content[HELLO_FEATURES] = link->compression ? FEATURE_LZ4 : 0;
     alr_copy(content + HELLO_FIXED_BYTES, version, length);
 }
 
@@ -204,9 +218,13 @@ static void next_part(struct alr_stream *stream)
     ring_skip(stream, PART_HEADER_BYTES);
 }
 
-/* Returns an error text if the other side sent more than its credit. */
-static const char *store(struct alr_stream *stream, uint8_t channel, const uint8_t *data, uint32_t size)
+/* Returns an error text if the other side sent more than its credit. The limits apply to the size after
+ * decompression, and they come before it. */
+static const char *store(struct alr_stream *stream, const struct alr_packet *packet, const uint8_t *content)
 {
+    static uint8_t unpacked[ALR_BLOCK_BYTES];
+    const uint32_t size = packet->full_size;
+    const uint8_t *data = content;
     if (COST(size) > stream->receive_credit) {
         return "The other side sent more data than permitted.";
     }
@@ -214,9 +232,15 @@ static const char *store(struct alr_stream *stream, uint8_t channel, const uint8
     if (stream->abandoned) {
         return NULL;
     }
+    if ((packet->flags & ALR_PACKET_LZ4) != 0) {
+        if (!alr_decompress(content, packet->size, unpacked, size)) {
+            return "A compressed packet has a wrong content.";
+        }
+        data = unpacked;
+    }
     uint8_t header[PART_HEADER_BYTES];
     alr_put_u32(header, size); /* The size needs less than 24 bits, so the first byte is free. */
-    header[0] = channel;
+    header[0] = packet->channel;
     ring_put(stream, header, sizeof header);
     ring_put(stream, data, size);
     next_part(stream);
@@ -284,6 +308,7 @@ static struct alr_stream *stream_new(struct alr_link *link, uint32_t id)
     stream->returned = 0;
     stream->part_left = 0;
     stream->part_channel = 0;
+    stream->compressor = (struct alr_compressor){0};
     stream->start = 0;
     stream->used = 0;
     return stream;
@@ -384,8 +409,17 @@ size_t alr_stream_send(struct alr_stream *stream, uint8_t channel, const uint8_t
     if (space == NULL) {
         return 0;
     }
-    alr_copy(space, data, part);
-    stream->send_credit -= COST(part);
+    const size_t packed =
+        stream->link->compresses ? alr_compress(&stream->compressor, data, part, space) : 0;
+    if (packed > 0) {
+        packet.flags = ALR_PACKET_LZ4;
+        packet.size = (uint32_t)packed;
+        alr_packet_write(&packet, space - ALR_PACKET_HEADER_BYTES);
+        stream->link->out_end -= part - packed;
+    } else {
+        alr_copy(space, data, part);
+    }
+    stream->send_credit -= COST(part); /* Without compression, so that the ring of the receiver has space. */
     return part;
 }
 
@@ -409,7 +443,8 @@ static const char *on_hello(struct alr_link *link, const struct alr_packet *pack
         return "The other side sent HELLO two times.";
     }
     link->hello_received = true;
-    link->admitted = content[0] == 1;
+    link->admitted = content[HELLO_ACCESS] == 1;
+    link->compresses = link->compression && ((uint32_t)content[HELLO_FEATURES] & FEATURE_LZ4) != 0;
     /* A text that is not a version has no effect. See alr_release_newer. */
     const size_t length = packet->size - HELLO_FIXED_BYTES;
     if (length < sizeof link->version) {
@@ -431,7 +466,7 @@ static const char *on_open(struct alr_link *link, const struct alr_packet *packe
     if (stream == NULL) {
         return put_result(link, packet->stream, &too_many) ? NULL : "The output is full.";
     }
-    return store(stream, 0, content, packet->size);
+    return store(stream, packet, content);
 }
 
 static const char *on_stream_packet(struct alr_link *link, const struct alr_packet *packet,
@@ -446,7 +481,7 @@ static const char *on_stream_packet(struct alr_link *link, const struct alr_pack
     case ALR_PACKET_DATA:
         return stream->end_received || stream->has_result
                    ? "Data followed the end of a stream."
-                   : store(stream, packet->channel, content, packet->size);
+                   : store(stream, packet, content);
     case ALR_PACKET_END:
         stream->end_received = true;
         return NULL;
@@ -551,8 +586,8 @@ void alr_link_received(struct alr_link *link, size_t size)
         }
         if (!link->hello_received && packet.type != ALR_PACKET_HELLO) {
             link->error = "The other side did not start with HELLO.";
-        } else if ((packet.flags & ALR_PACKET_LZ4) != 0) {
-            link->error = "The other side sent a compressed packet, but this version cannot read it.";
+        } else if ((packet.flags & ALR_PACKET_LZ4) != 0 && !link->compression) {
+            link->error = "The other side sent a compressed packet, but this side does not permit it.";
         } else {
             link->error = handlers[packet.type](link, &packet, bytes + ALR_PACKET_HEADER_BYTES);
         }

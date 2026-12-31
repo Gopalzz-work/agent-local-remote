@@ -9,6 +9,7 @@
 
 /* A command gets its own arguments, without the name of the command. It returns the exit code.
  * ALR_EXIT_USAGE prints the usage text of the command. */
+int alr_command_compression(const struct alr_arguments *arguments);
 int alr_command_connect(const struct alr_arguments *arguments);
 int alr_command_controllers(const struct alr_arguments *arguments);
 int alr_command_delete(const struct alr_arguments *arguments);
