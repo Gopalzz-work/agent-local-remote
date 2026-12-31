@@ -1,4 +1,5 @@
 #include "platform/disk.h"
+#include "platform/memory.h"
 #include "platform/platform.h"
 #include "target/operations_list.h"
 #include "target/version.h"
@@ -13,7 +14,13 @@ struct writing {
     uint64_t commit_end; /* 0: the commit did not start. */
 };
 
-static struct writing writings[ALR_MAX_REQUESTS];
+static struct writing *writings; /* ALR_MAX_REQUESTS entries. */
+
+bool alr_write_open(void)
+{
+    writings = alr_start_memory(ALR_MAX_REQUESTS, sizeof *writings);
+    return writings != NULL;
+}
 
 static void fail(struct alr_request *request, enum alr_disk_status status)
 {

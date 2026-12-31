@@ -3,14 +3,14 @@ configure_file(common/version.h.in "${CMAKE_CURRENT_BINARY_DIR}/generated/common
 # The only code that can use operating system headers and conditions.
 if(WIN32)
   add_library(alr_platform STATIC
-    platform/disk.c platform/disk_windows.c platform/files_windows.c platform/folder_windows.c platform/io_windows.c
+    platform/disk.c platform/memory.c platform/disk_windows.c platform/files_windows.c platform/folder_windows.c platform/io_windows.c
     platform/network.c platform/network_windows.c platform/platform_windows.c
     platform/process_windows.c platform/records_windows.c
     platform/shell.c platform/store.c platform/store_windows.c platform/walk.c platform/terminal_windows.c)
   target_link_libraries(alr_platform PRIVATE advapi32 bcrypt iphlpapi mswsock ntdll shell32 ws2_32)
 else()
   add_library(alr_platform STATIC
-    platform/disk.c platform/disk_linux.c platform/files_linux.c platform/folder_linux.c platform/io_linux.c
+    platform/disk.c platform/memory.c platform/disk_linux.c platform/files_linux.c platform/folder_linux.c platform/io_linux.c
     platform/network.c platform/network_linux.c platform/platform_linux.c
     platform/process_linux.c platform/records_linux.c
     platform/shell.c platform/store.c platform/store_linux.c platform/walk.c platform/terminal_linux.c)

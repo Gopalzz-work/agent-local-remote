@@ -1,3 +1,4 @@
+#include "platform/memory.h"
 #include "target/server.h"
 
 #include <assert.h>
@@ -12,6 +13,7 @@
 #include "platform/service.h"
 #include "target/jobs.h"
 #include "target/logins.h"
+#include "target/operations.h"
 #include "target/requests.h"
 
 enum { PLACES = ALR_LOGIN_PLACES, ACCEPTS_PER_PASS = 4 };
@@ -29,11 +31,18 @@ struct server {
     struct alr_io *listener;
     struct alr_tls_context tls;
     uint64_t last_number;
-    struct controller controllers[PLACES];
+    struct controller *controllers; /* PLACES entries. */
 };
 
 static struct server server;
-static struct alr_stream streams[ALR_MAX_REQUESTS];
+static struct alr_stream *streams; /* ALR_MAX_REQUESTS entries. */
+
+static bool get_memory(void)
+{
+    server.controllers = alr_start_memory(PLACES, sizeof *server.controllers);
+    streams = alr_start_memory(ALR_MAX_REQUESTS, sizeof *streams);
+    return server.controllers != NULL && streams != NULL && alr_operations_open();
+}
 
 static void close_controller(size_t place)
 {
@@ -199,6 +208,9 @@ int alr_server_run(const struct alr_server_options *options)
     assert(options != NULL && options->folder != NULL && options->address != NULL);
     struct alr_tls_identity identity;
     server.folder = options->folder;
+    if (!get_memory()) {
+        return alr_program_error("The Target Tool gets no memory.");
+    }
     if (!alr_identity_open(options->folder, &identity)) {
         return alr_program_error("The key file in the state folder cannot be used.");
     }

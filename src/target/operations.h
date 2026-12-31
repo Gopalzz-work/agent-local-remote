@@ -5,6 +5,8 @@
  *   1. Add its number to common/operations.h.
  *   2. Write its functions in a new file target/op_<name>.c.
  *   3. Add one line to the table in operations.c.
+ *   4. If its array has more than 200 KB, get it with alr_start_memory and add the function to the list in
+ *      operations.c. The test alr-target.memory finds larger static arrays.
  * The Broker sends each operation of a Target on with no change. */
 
 #include <stdbool.h>
@@ -39,6 +41,9 @@ struct alr_operation {
 
 /* Ends the request. The result goes out after all data that was sent before. <text> can be "". */
 void alr_request_finish(struct alr_request *request, enum alr_status status, uint32_t code, const char *text);
+
+/* Gets the memory of all operations. Call it at the start. False: there is no memory. */
+bool alr_operations_open(void);
 
 /* NULL if this version does not know the operation. */
 const struct alr_operation *alr_operation_find(uint16_t id);

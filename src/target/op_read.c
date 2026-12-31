@@ -3,6 +3,7 @@
 #include "common/bytes.h"
 #include "platform/disk.h"
 #include "platform/files.h"
+#include "platform/memory.h"
 #include "target/operations_list.h"
 #include "target/text.h"
 #include "target/version.h"
@@ -30,7 +31,13 @@ struct reading {
     uint8_t text[ALR_DECODED_BYTES(ALR_BLOCK_BYTES)];
 };
 
-static struct reading readings[ALR_MAX_REQUESTS];
+static struct reading *readings; /* ALR_MAX_REQUESTS entries. */
+
+bool alr_read_open(void)
+{
+    readings = alr_start_memory(ALR_MAX_REQUESTS, sizeof *readings);
+    return readings != NULL;
+}
 
 bool alr_request_path(struct alr_request *request, const uint8_t *data, size_t size,
                       char path[ALR_MAX_FILE_PATH_BYTES])

@@ -1,6 +1,7 @@
 #include <string.h>
 
 #include "common/bytes.h"
+#include "platform/memory.h"
 #include "target/operations_list.h"
 #include "target/pattern.h"
 #include "target/text.h"
@@ -33,7 +34,13 @@ struct search {
     size_t used;
 };
 
-static struct search searches[ALR_MAX_REQUESTS];
+static struct search *searches; /* ALR_MAX_REQUESTS entries. */
+
+bool alr_search_open(void)
+{
+    searches = alr_start_memory(ALR_MAX_REQUESTS, sizeof *searches);
+    return searches != NULL;
+}
 /* The text of the current file, with the index of the visit. */
 static uint8_t texts[ALR_MAX_FOLDER_REQUESTS][TEXT_BYTES];
 

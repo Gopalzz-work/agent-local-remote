@@ -1,6 +1,7 @@
 #include <string.h>
 
 #include "common/bytes.h"
+#include "platform/memory.h"
 #include "target/operations_list.h"
 #include "target/pattern.h"
 #include "target/visit.h"
@@ -17,7 +18,13 @@ struct finding {
     char path[ALR_MAX_FILE_PATH_BYTES];
 };
 
-static struct finding findings[ALR_MAX_REQUESTS];
+static struct finding *findings; /* ALR_MAX_REQUESTS entries. */
+
+bool alr_find_open(void)
+{
+    findings = alr_start_memory(ALR_MAX_REQUESTS, sizeof *findings);
+    return findings != NULL;
+}
 
 bool alr_list_start(struct alr_request *request, const uint8_t *arguments, size_t size)
 {

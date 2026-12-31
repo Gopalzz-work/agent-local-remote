@@ -20,6 +20,8 @@ struct alr_visit {
     struct alr_walk walk;
 };
 
+/* Gets the memory at the start. False: there is none. */
+bool alr_visit_open(void);
 /* NULL: all are in use. Try again in the next turn. */
 struct alr_visit *alr_visit_get(void);
 /* NULL is correct too. It also stops the walk. */

@@ -84,6 +84,8 @@
 /* Connections */
 /* Each remote command uses three streams, and a fourth one during its start. Each Job uses one. */
 #define ALR_MAX_IO 480U
+/* The CLI and the holder of a command: a listener with its backlog, some connections, one process. */
+#define ALR_SMALL_IO 32U
 #define ALR_IO_BUFFER_BYTES 16384U
 /* New connections that the operating system can finish before the program asks for them. */
 #define ALR_IO_BACKLOG 8U

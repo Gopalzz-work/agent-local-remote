@@ -1,3 +1,4 @@
+#include "platform/memory.h"
 #include "target/jobs.h"
 
 #include <assert.h>
@@ -38,7 +39,7 @@ struct alr_holder_link {
 };
 
 static struct alr_job jobs[JOBS];
-static struct alr_holder_link channels[ALR_MAX_JOBS_PER_TARGET];
+static struct alr_holder_link *channels; /* ALR_MAX_JOBS_PER_TARGET entries. */
 static char jobs_folder[ALR_MAX_PATH_BYTES];
 static uint32_t last_number;
 
@@ -428,7 +429,8 @@ static void load(uint32_t number)
 bool alr_jobs_open(const char *state_folder)
 {
     static uint32_t numbers[FOUND];
-    if (!alr_path_join(state_folder, "jobs", jobs_folder, sizeof jobs_folder) ||
+    channels = alr_start_memory(ALR_MAX_JOBS_PER_TARGET, sizeof *channels);
+    if (channels == NULL || !alr_path_join(state_folder, "jobs", jobs_folder, sizeof jobs_folder) ||
         !alr_folder_create(jobs_folder)) {
         return false;
     }

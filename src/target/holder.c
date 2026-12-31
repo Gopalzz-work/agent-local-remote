@@ -447,7 +447,7 @@ int alr_holder_run(const char *folder)
     holder.folder = folder;
     holder.writer.folder = folder;
     if (!alr_path_join(folder, ALR_HOLDER_LOCK_FILE, path, sizeof path) ||
-        !alr_file_lock(path, ALR_CLOSE_MS, &lock) || !alr_io_start()) {
+        !alr_file_lock(path, ALR_CLOSE_MS, &lock) || !alr_io_start_small()) {
         return ALR_EXIT_ERROR;
     }
     holder.listener = alr_io_listen_local(folder, endpoint, sizeof endpoint);

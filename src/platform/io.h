@@ -23,7 +23,9 @@ enum alr_io_status {
 
 struct alr_io;
 
+/* Two sizes: up to ALR_MAX_IO streams, or up to ALR_SMALL_IO for a program with only a few of them. */
 bool alr_io_start(void);
+bool alr_io_start_small(void);
 void alr_io_stop(void);
 
 /* A numeric IPv4 or IPv6 address. */
