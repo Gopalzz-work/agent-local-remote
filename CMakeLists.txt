@@ -5,6 +5,7 @@ project(agent-local-remote VERSION 0.1.0 LANGUAGES C)
 
 option(ALR_CLANG_TIDY "Run clang-tidy on each C file. A finding fails the build." OFF)
 option(ALR_SANITIZE "Use the address and undefined-behaviour sanitizers (Linux)." OFF)
+option(ALR_STATIC "Link the programs with no shared library. It needs a musl system, for example Alpine." OFF)
 
 if(NOT WIN32 AND NOT CMAKE_SYSTEM_NAME STREQUAL "Linux")
   message(FATAL_ERROR "Only Windows and Linux are supported.")
@@ -17,9 +18,11 @@ set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 set(CMAKE_COMPILE_WARNING_AS_ERROR ON)
 # A Target has no other software, so the programs must not need the Visual C++ runtime DLL.
 set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
+set(CMAKE_POSITION_INDEPENDENT_CODE ON)
 set(CMAKE_RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin")
 
 include(cmake/AlrOptions.cmake)
+include(cmake/AlrOpenSSL.cmake)
 include(cmake/AlrSourceScan.cmake)
 
 add_subdirectory(src)

@@ -61,6 +61,15 @@
       }
     },
     {
+      "name": "linux-musl",
+      "displayName": "Linux, static musl programs (Alpine)",
+      "inherits": "linux",
+      "cacheVariables": {
+        "CMAKE_C_COMPILER": "gcc",
+        "ALR_STATIC": "ON"
+      }
+    },
+    {
       "name": "linux-sanitize",
       "displayName": "Linux, address and undefined-behaviour sanitizers",
       "inherits": "linux",
@@ -104,6 +113,10 @@
     {
       "name": "linux-sanitize",
       "configurePreset": "linux-sanitize"
+    },
+    {
+      "name": "linux-musl",
+      "configurePreset": "linux-musl"
     },
     {
       "name": "windows-msvc",
@@ -158,6 +171,16 @@
       "environment": {
         "ASAN_OPTIONS": "exitcode=99",
         "UBSAN_OPTIONS": "exitcode=99:print_stacktrace=1"
+      }
+    },
+    {
+      "name": "linux-musl",
+      "configurePreset": "linux-musl",
+      "output": {
+        "outputOnFailure": true
+      },
+      "execution": {
+        "noTestsAction": "error"
       }
     },
     {
@@ -248,6 +271,23 @@
         {
           "type": "test",
           "name": "linux-sanitize"
+        }
+      ]
+    },
+    {
+      "name": "linux-musl",
+      "steps": [
+        {
+          "type": "configure",
+          "name": "linux-musl"
+        },
+        {
+          "type": "build",
+          "name": "linux-musl"
+        },
+        {
+          "type": "test",
+          "name": "linux-musl"
         }
       ]
     },

@@ -20,6 +20,11 @@ if(ALR_SANITIZE)
   target_link_options(alr_options INTERFACE ${alr_sanitize})
 endif()
 
+if(ALR_STATIC)
+  # A plain -static program has a fixed address, which helps an attacker.
+  target_link_options(alr_options INTERFACE -static-pie)
+endif()
+
 if(ALR_CLANG_TIDY)
   find_program(ALR_CLANG_TIDY_EXE NAMES clang-tidy REQUIRED)
   execute_process(COMMAND "${ALR_CLANG_TIDY_EXE}" --version
