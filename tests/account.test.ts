@@ -49,22 +49,26 @@ test.if(existsSync(slowStart))("the arguments of no process have the value of a 
   await rig.startTarget();
   const command = rig.open("run", rig.address, "--env", "TOKEN=alr-secret", "--exec", "printenv", "TOKEN");
   // The leak check of a sanitizer build copies the client at its end. The copy has the arguments of the client.
-  const client = readFileSync("/proc/" + command.pid + "/cmdline", "utf8").replaceAll("\0", " ");
-  expect(client).toContain("TOKEN=alr-secret");
+  let client = "";
   const seen: string[] = [];
   let starts = 0;
   while (command.exitCode === null) {
-    for (const id of readdirSync("/proc").filter((name) => /^\d+$/.test(name) && Number(name) !== command.pid)) {
+    for (const id of readdirSync("/proc").filter((name) => /^\d+$/.test(name))) {
       let text = "";
       try { text = readFileSync("/proc/" + id + "/cmdline", "utf8").replaceAll("\0", " "); } catch { continue; }
+      if (Number(id) === command.pid) {
+        client ||= text.includes("alr-secret") ? text : "";
+        continue;
+      }
       if (text.includes(" launch ") && text.includes("printenv")) starts++;
-      if (text.includes("alr-secret") && text !== client) seen.push(text);
+      if (text.includes("alr-secret")) seen.push(text);
     }
     await Bun.sleep(5);
   }
   expect(await new Response(command.stdout).text()).toBe("alr-secret\n");
   expect(starts).toBeGreaterThan(0);
-  expect(seen).toEqual([]);
+  expect(client).toContain("TOKEN=alr-secret");
+  expect(seen.filter((text) => text !== client)).toEqual([]);
 });
 
 test.if(linux)("the standard input goes to the command and not to a login file", async () => {
