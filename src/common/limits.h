@@ -125,6 +125,14 @@
 /* An address as text: with a port, and with brackets for IPv6. */
 #define ALR_ADDRESS_TEXT_BYTES 144U
 #define ALR_TRUST_LOCK_MS 1000U
+/* The keys of one list. A full file has fewer. */
+#define ALR_MAX_TRUSTED_KEYS 1024U
+/* The Controllers whose name and dates are saved. */
+#define ALR_MAX_CONTROLLER_DETAILS 200U
+/* The last Controller removes the Target Tool. The Target Tool starts the removal after this time, and the
+ * Controller waits for its end. */
+#define ALR_UNINSTALL_DELAY_SECONDS 3U
+#define ALR_UNINSTALL_MS 60000U
 #define ALR_MAX_ARGUMENTS 256U
 #define ALR_MAX_ARGUMENT_BYTES 65536U
 

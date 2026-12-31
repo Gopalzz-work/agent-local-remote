@@ -223,6 +223,25 @@ test("the JSON output has the name, the address, the key and each error", async 
   });
 });
 
+test("alr remove accepts a name, and the Controller forgets the name and the address", async () => {
+  rig = await Rig.start();
+  const other = await otherTarget({ known: true });
+  await rig.alr("ping", rig.address);
+  await rig.alr("ping", newAddress(rig));
+  await name(rig.address, "pc1");
+  await rig.alr("ping", other.address);
+  await name(other.address, "pc2");
+  const result = await rig.alr("remove", "pc1");
+  expect(result.err).toBe("");
+  expect(result.out).toStartWith("This Controller has no access to pc1 now.");
+  expect((await rig.alr("targets")).out).toBe(`pc2\t${other.address}\t${(await keyOf(other)).slice(0, 16)}\n`);
+  expect((await rig.alr("ping", "pc1")).err).toContain("No Target has this name.");
+  expect((await rig.alr("remove", "pc1")).err).toContain("No Target has this name.");
+  // The address is free for another Target.
+  await replaceTarget(other);
+  expect((await rig.alr("ping", rig.address)).code).toBe(0);
+});
+
 test("a damaged list of known Targets stops the work", async () => {
   rig = await Rig.start();
   await rig.alr("ping", rig.address);

@@ -46,6 +46,9 @@ bool alr_known_seen(const char *folder, const char *key, const struct alr_addres
  * text of an error. */
 const char *alr_known_set_name(const char *folder, const char *key, const char *name);
 
+/* Removes the addresses and the name of a key. True if the list has none of them after the call. */
+bool alr_known_forget(const char *folder, const char *key);
+
 /* Copies all Targets. Returns false after an error. */
 bool alr_known_list(const char *folder, struct alr_known_target targets[ALR_MAX_KNOWN_LINES], size_t *found);
 

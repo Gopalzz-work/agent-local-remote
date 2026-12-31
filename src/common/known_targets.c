@@ -327,6 +327,35 @@ const char *alr_known_set_name(const char *folder, const char *key, const char *
     return problem;
 }
 
+static bool forget(const char *folder, const char *key)
+{
+    if (!load(folder)) {
+        return false;
+    }
+    size_t kept = 0;
+    for (size_t i = 0; i < count; i++) {
+        if (strcmp(lines[i].key, key) != 0) {
+            lines[kept] = lines[i];
+            kept++;
+        }
+    }
+    const bool changed = kept != count;
+    count = kept;
+    return !changed || save(folder);
+}
+
+bool alr_known_forget(const char *folder, const char *key)
+{
+    assert(folder != NULL && key != NULL);
+    struct alr_lock lock;
+    if (!lock_list(folder, &lock)) {
+        return false;
+    }
+    const bool removed = forget(folder, key);
+    alr_file_unlock(&lock);
+    return removed;
+}
+
 bool alr_known_list(const char *folder, struct alr_known_target targets[ALR_MAX_KNOWN_LINES], size_t *found)
 {
     *found = 0;

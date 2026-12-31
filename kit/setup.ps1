@@ -26,12 +26,22 @@ administrator rights.
 
 .PARAMETER NewPassword
 Asks for a new Tools Password. Controllers that have access keep it.
+
+.PARAMETER Remove
+Deletes everything that the setup made: the service, the program, all settings and the firewall rule. The last
+Controller does the same with "alr remove". For that, the setup puts a copy of this script beside the program.
+
+.PARAMETER DelaySeconds
+Only for the Target Tool. The removal waits for this time, and an error goes to the file remove.log in
+"Program Files\alr".
 #>
-[CmdletBinding()]
+[CmdletBinding(DefaultParameterSetName = 'Install')]
 param(
-    [ValidateRange(1, 65535)][int]$Port,
-    [string]$Account,
-    [switch]$NewPassword
+    [Parameter(ParameterSetName = 'Install')][ValidateRange(1, 65535)][int]$Port,
+    [Parameter(ParameterSetName = 'Install')][string]$Account,
+    [Parameter(ParameterSetName = 'Install')][switch]$NewPassword,
+    [Parameter(ParameterSetName = 'Remove', Mandatory = $true)][switch]$Remove,
+    [Parameter(ParameterSetName = 'Remove')][ValidateRange(0, 60)][int]$DelaySeconds
 )
 
 Set-StrictMode -Version 2
@@ -247,6 +257,10 @@ function Install-Alr([int]$Port, [string]$Account, [bool]$NewPassword) {
     Set-FolderRights $state $StateRights
     Set-FolderRights $folder $ProgramRights 'state'
     $program = @(Install-Program $source $folder)[-1]
+    # "alr remove" uses this copy.
+    $copy = Join-Path $folder 'setup.ps1'
+    if ($PSCommandPath -ne $copy) { Copy-Item -LiteralPath $PSCommandPath -Destination $copy -Force }
+    Unblock-File -LiteralPath $copy
     if ($NewPassword -or -not (Test-Path -LiteralPath (Join-Path $state 'tools_password'))) { Set-ToolsPassword $program }
     Set-AlrService (New-ServiceCommand $program $Port $sid)
     Set-FirewallRule $program $Port
@@ -255,12 +269,60 @@ function Install-Alr([int]$Port, [string]$Account, [bool]$NewPassword) {
     Show-Result $Port
 }
 
+# The processes that use the program: the holders of the Jobs. Each Job stops together with its holder.
+function Stop-ProgramProcess([string]$Folder) {
+    $prefix = $Folder + '\'
+    Get-Process | Where-Object { $_.Path -and $_.Path.StartsWith($prefix, [StringComparison]::OrdinalIgnoreCase) } |
+        Stop-Process -Force -ErrorAction SilentlyContinue
+}
+
+# Windows can keep a file of a process for a short time after its end.
+function Remove-Folder([string]$Folder) {
+    for ($try = 1; Test-Path -LiteralPath $Folder; $try++) {
+        try { Remove-Item -LiteralPath $Folder -Recurse -Force }
+        catch {
+            if ($try -ge 40) { throw "The folder $Folder cannot be deleted: $($_.Exception.Message)" }
+            Stop-ProgramProcess $Folder
+            Start-Sleep -Milliseconds 500
+        }
+    }
+}
+
+function Uninstall-Alr {
+    Assert-System
+    $folder = Join-Path $env:ProgramFiles 'alr'
+    $service = Get-CimInstance Win32_Service -Filter "Name='$ServiceName'"
+    if (-not $service -and -not (Test-Path -LiteralPath $folder)) {
+        Write-Host 'The Target Tool is not installed on this PC.'
+        return
+    }
+    if ($service) {
+        Stop-Service -Name $ServiceName -Force
+        $result = Invoke-CimMethod -InputObject $service -MethodName Delete
+        if ($result.ReturnValue -ne 0) { throw "Windows cannot delete the service (error $($result.ReturnValue))." }
+    }
+    Get-NetFirewallRule -Name $RuleName -ErrorAction SilentlyContinue | Remove-NetFirewallRule
+    Stop-ProgramProcess $folder
+    Remove-Folder $folder
+    Write-Host 'The Target Tool is removed. The service, the program, the settings and the firewall rule are deleted.'
+}
+
 # The tests load the functions with ". setup.ps1" and install nothing.
 if ($MyInvocation.InvocationName -ne '.') {
     try {
-        Install-Alr -Port $Port -Account $Account -NewPassword $NewPassword.IsPresent
+        if ($Remove) {
+            Start-Sleep -Seconds $DelaySeconds
+            Uninstall-Alr
+        } else {
+            Install-Alr -Port $Port -Account $Account -NewPassword $NewPassword.IsPresent
+        }
     } catch {
         [Console]::Error.WriteLine("error: $($_.Exception.Message)")
+        # The Target Tool starts the removal with no window, so nobody can read the line above.
+        $folder = Join-Path $env:ProgramFiles 'alr'
+        if ($DelaySeconds -and (Test-Path -LiteralPath $folder)) {
+            "error: $($_.Exception.Message)" | Out-File (Join-Path $folder 'remove.log')
+        }
         exit 1
     }
     exit 0

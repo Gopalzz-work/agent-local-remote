@@ -17,6 +17,7 @@ struct command {
 
 static const struct command commands[] = {
     {"connect", alr_command_connect, true, "alr connect <target>"},
+    {"controllers", alr_command_controllers, true, "alr controllers <target> [--remove <name or id>]"},
     {"delete", alr_command_delete, true, "alr delete <target> <path> [--folder]"},
     {"edit", alr_command_edit, true,
      "alr edit <target> <path> --version <version> (--old <text> | --old-file <file>)\n"
@@ -34,6 +35,7 @@ static const struct command commands[] = {
     {"list", alr_command_list, true, "alr list <target> <folder>"},
     {"move", alr_command_move, true, "alr move <target> <path> <new path> [--replace]"},
     {"name", alr_command_name, true, "alr name <target> <name>"},
+    {"password", alr_command_password, true, "alr password <target>"},
     {"ping", alr_command_ping, true, "alr ping <target> [--bytes <number>]"},
     {"pull", alr_command_pull, true, "alr pull <target> <path on the Target> <path on this PC>"},
     {"push", alr_command_push, true,
@@ -42,6 +44,7 @@ static const struct command commands[] = {
      "       folder above it. An existing folder keeps its other files. Links are not copied.\n"
      "       --executable \"*.sh\" gives these files the execute permission on Linux"},
     {"read", alr_command_read, true, "alr read <target> <path> [--lines <first>-<last>]"},
+    {"remove", alr_command_remove, true, "alr remove <target>"},
     {"run", alr_command_run, true,
      "alr run <target> [<options>] <command>\n"
      "       alr run <target> [<options>] --exec <program> [<argument>...]"},
@@ -65,6 +68,9 @@ static int print_usage(void)
     (void)fprintf(stderr,
                   "\n<target> is an IP address with an optional port, or a name. \"alr targets\" shows the name,\n"
                   "the newest address and the key of each known Target.\n"
+                  "\nOnly when the person asks for it: \"alr controllers\" with --remove takes the access from another\n"
+                  "Controller, \"alr password\" opens a window for a new Tools Password, and \"alr remove\" removes\n"
+                  "the access of this Controller. The last Controller also removes the Target Tool.\n"
                   "\nOptions before the command, for example \"alr --json ping <target>\":\n"
                   "  --json  print one JSON object with exitCode, error, data, stdout and stderr\n"
                   "  --full  do not cut long output\n"

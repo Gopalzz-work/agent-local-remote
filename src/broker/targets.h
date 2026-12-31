@@ -16,6 +16,8 @@ struct alr_target {
     uint32_t users;
     struct alr_address address;
     bool used;
+    bool ended; /* The connection is over. The requests can still take a result that came just before. */
+    bool introduced; /* The Target got the name of this PC. */
     bool unknown; /* The Controller does not know its key. */
     /* The address belongs to the Target <owner>, but a different PC answered. */
     bool different;
@@ -34,6 +36,10 @@ void alr_targets_stop(void);
 struct alr_target *alr_target_join(const char *text, size_t size, uint64_t now, char key[ALR_KEY_TEXT_BYTES],
                                    const char **problem);
 void alr_target_leave(struct alr_target *target);
+
+/* Removes the key, the addresses and the name of the Target from the lists of this Controller. The connection
+ * does not change. */
+bool alr_target_forget(const struct alr_target *target);
 
 /* Returns true if something moved. */
 bool alr_targets_step(uint64_t now);

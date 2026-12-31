@@ -7,6 +7,7 @@
 #include "access/login.h"
 #include "access/password.h"
 #include "common/bytes.h"
+#include "target/controllers.h"
 #include "target/login_delay.h"
 
 struct place {
@@ -102,9 +103,13 @@ static void finish(struct place *place, struct alr_secure *secure, const struct 
                0, now);
         return;
     }
+    const bool has_access = alr_trusted(state_folder, ALR_TRUSTED_CONTROLLERS, id);
     if (!alr_login_delay_clear(state_folder) || !alr_trust(state_folder, ALR_TRUSTED_CONTROLLERS, id)) {
         refuse(secure, ALR_REFUSAL_FAILED, 0, now);
         return;
+    }
+    if (!has_access) {
+        alr_controllers_added(id);
     }
     send_text(secure, &out, now);
     alr_secure_stop(secure, "The login is complete.", now);

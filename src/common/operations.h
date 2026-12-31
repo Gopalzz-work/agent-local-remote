@@ -29,6 +29,12 @@ enum alr_operation_id {
     ALR_OPERATION_SEARCH = 34,
     ALR_OPERATION_MOVE = 35,
     ALR_OPERATION_DELETE = 36,
+    /* The access to a Target. See common/access.h. */
+    ALR_OPERATION_INTRODUCE = 44,
+    ALR_OPERATION_CONTROLLERS = 45,
+    ALR_OPERATION_REMOVE_CONTROLLER = 46,
+    ALR_OPERATION_SET_PASSWORD = 47,
+    ALR_OPERATION_LEAVE = 48,
 
     /* Copies of files and folders. See common/copy.h. 50 to 59 are for them. */
     ALR_OPERATION_PUT = 50,
