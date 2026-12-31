@@ -35,8 +35,9 @@ bool alr_holder_start_step(struct alr_holder_start *start, struct alr_io **io, c
         return true;
     }
     *end = '\0';
-    alr_holder_start_stop(start);
+    /* First the connection: the holder ends if nobody reads its report and there is no connection. */
     *io = alr_io_connect_local(start->endpoint);
+    alr_holder_start_stop(start);
     if (*io == NULL) {
         *error = "The Target cannot connect to the process of the command.";
     }

@@ -155,6 +155,16 @@ test("a normal command leaves nothing on the Target and is not in the list", asy
   await until(onlySpare);
 });
 
+test("the process that waits for the next command ends with the Target Tool, also during its start", async () => {
+  for (let i = 0; i < 12; i++) {
+    await run("exit 0");
+    await Bun.sleep(i * 5); // The Target Tool ends at different moments of that start.
+    await rig.stopTarget();
+    await rig.startTarget(); // It deletes each folder with no process.
+    await until(() => folders().length === 0, 8_000);
+  }
+}, 120_000);
+
 test("before the change, a lost connection and the end of the Target Tool stop all processes", async () => {
   gate = new Gate(rig.port);
   for (const [address, lose] of [[gate.address, () => gate!.block()], [rig.address, () => rig.stopTarget()]] as const) {

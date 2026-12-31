@@ -772,6 +772,13 @@ static _Noreturn void run_separate(const char *const *arguments, int output)
     _exit(EXIT_FAILURE);
 }
 
+bool alr_process_report(const char *text)
+{
+    const size_t size = strlen(text);
+    /* Without this, the write would stop the process. A small write to a pipe is always complete. */
+    return signal(SIGPIPE, SIG_IGN) != SIG_ERR && write(STDOUT_FILENO, text, size) == (ssize_t)size;
+}
+
 struct alr_io *alr_process_detach(const char *const *arguments)
 {
     int ends[2] = {-1, -1};

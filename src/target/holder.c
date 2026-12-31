@@ -600,12 +600,20 @@ static void serve(void)
 {
     uint64_t last = alr_platform_now_ms() + ALR_HOLDER_START_MS;
     bool ends = false;
+    bool heard = true;
     /* The main event loop. Each pass has a limit. */
     while (!holder.abandoned) {
         const uint64_t now = alr_platform_now_ms();
         bool moved = step_links();
         moved = step_command() || moved;
         moved = step_rest() || moved;
+        if (!holder.served) {
+            if (!heard) {
+                return; /* The Target Tool ended. If it connected before that, this pass found the connection. */
+            }
+            heard = alr_process_report("\n");
+            moved = moved || !heard;
+        }
         if (!ends && (holder.complete || holder.failed)) {
             ends = true;
             last = now + ALR_CLOSE_MS;
@@ -644,10 +652,12 @@ int alr_holder_run(const char *folder)
         return ALR_EXIT_ERROR;
     }
     holder.listener = alr_io_listen_local(folder, holder.endpoint, sizeof holder.endpoint);
-    if (holder.listener == NULL || printf("%s\n", holder.endpoint) < 0 || fflush(stdout) != 0) {
+    if (holder.listener == NULL) {
         return ALR_EXIT_ERROR;
     }
-    serve();
+    if (alr_process_report(holder.endpoint) && alr_process_report("\n")) {
+        serve();
+    }
     for (size_t i = 0; i < LINKS; i++) {
         if (links[i].io != NULL) {
             drop_link(&links[i]);
