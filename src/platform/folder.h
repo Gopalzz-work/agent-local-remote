@@ -64,6 +64,8 @@ enum alr_disk_status alr_folder_open(const char *path, struct alr_folder *folder
 /* Opens the folder above. The current entry is then the last name of <path>, also if it is a link. A path with
  * no name, for example "/", gives BAD_PATH. */
 enum alr_disk_status alr_folder_open_above(const char *path, struct alr_folder *folder, struct alr_entry *entry);
+/* Linux: the permission bits of an open folder. Windows: ALR_DISK_MODE_DEFAULT. */
+uint32_t alr_folder_mode(const struct alr_folder *folder);
 /* A folder that is not open is correct too. */
 void alr_folder_close(struct alr_folder *folder);
 

@@ -53,6 +53,12 @@
 #define ALR_MAX_EDIT_TEXT_BYTES 131072U
 /* The path of a file on a Target. ALR_MAX_PATH_BYTES is for the state files. */
 #define ALR_MAX_FILE_PATH_BYTES 4096U
+/* Copies at the same time on one Target. */
+#define ALR_MAX_COPIES 8U
+/* A copy puts the data on the disk after each part of this size. The disk stops the event loop for that time,
+ * so the parts are small. */
+#define ALR_COPY_SAVE_BYTES 4194304U
+#define ALR_MAX_EXECUTABLE_PATTERNS 16U
 /* The hexadecimal characters of a file version. */
 #define ALR_FILE_VERSION_CHARS 16U
 /* The time to put a new file in place while another program, for example a virus scanner, uses the old one. */

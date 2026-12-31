@@ -132,6 +132,10 @@ export class Rig {
     this.port = Number(match[1]);
   }
 
+  get targetProcess() {
+    return this.#process!.pid;
+  }
+
   async stopTarget() {
     this.#process?.kill();
     await this.#process?.exited;
