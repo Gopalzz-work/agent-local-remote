@@ -10,6 +10,7 @@
 
 struct copy {
     const struct alr_request *request; /* NULL: this place is free. */
+    const struct alr_link *link;       /* The Controller. */
     bool puts;
     struct alr_sender sender;
     struct alr_receiver receiver;
@@ -30,11 +31,23 @@ static struct copy *find(const struct alr_request *request)
 static struct copy *take_place(struct alr_request *request, bool puts)
 {
     struct copy *copy = find(NULL);
+    const struct alr_link *link = request->stream->link;
+    size_t count = 0;
+    for (size_t i = 0; i < ALR_MAX_COPIES; i++) {
+        count += copies[i].request != NULL && copies[i].link == link ? 1U : 0U;
+    }
+    if (count >= ALR_MAX_COPIES_PER_CONTROLLER) {
+        _Static_assert(ALR_MAX_COPIES_PER_CONTROLLER == 4U, "Change the text below too.");
+        alr_request_finish(request, ALR_STATUS_TOO_MANY, 0,
+                           "4 copies of this Controller run on the Target. Wait until one ends.");
+        return NULL;
+    }
     if (copy == NULL) {
         alr_request_finish(request, ALR_STATUS_TOO_MANY, 0, "Too many copies run at the same time.");
         return NULL;
     }
     copy->request = request;
+    copy->link = link;
     copy->puts = puts;
     return copy;
 }

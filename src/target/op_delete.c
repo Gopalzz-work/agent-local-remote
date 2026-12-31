@@ -121,7 +121,7 @@ bool alr_delete_step(struct alr_request *request)
 {
     struct deletion *deletion = &deletions[request->slot];
     if (deletion->visit == NULL) {
-        deletion->visit = alr_visit_get();
+        deletion->visit = alr_visit_get(request);
         if (deletion->visit == NULL) {
             return false;
         }

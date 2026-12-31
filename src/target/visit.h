@@ -2,14 +2,15 @@
 #define ALR_TARGET_VISIT_H
 
 /* The common part of all operations that visit folders: the walk, the records for the Controller, and the
- * entries that were not possible. ALR_MAX_FOLDER_REQUESTS requests can have one, and the others wait. */
+ * entries that were not possible. ALR_MAX_FOLDER_REQUESTS requests can have one, and the others wait. A Controller
+ * that does not read its results keeps its places, so it can have only a part of them. */
 
 #include "common/found.h"
 #include "platform/walk.h"
 #include "target/operations.h"
 
 struct alr_visit {
-    bool used;
+    const struct alr_link *link; /* The Controller. NULL: this place is free. */
     bool ended; /* The caller found everything. */
     size_t index;
     uint32_t found;
@@ -20,8 +21,8 @@ struct alr_visit {
     struct alr_walk walk;
 };
 
-/* NULL: all are in use. Try again in the next turn. */
-struct alr_visit *alr_visit_get(void);
+/* NULL: all are in use, or this Controller has too many. Try again in the next turn. */
+struct alr_visit *alr_visit_get(const struct alr_request *request);
 /* NULL is correct too. It also stops the walk. */
 void alr_visit_free(struct alr_visit *visit);
 

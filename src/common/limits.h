@@ -41,8 +41,10 @@
 #define ALR_MAX_EDIT_TEXT_BYTES 131072U
 /* The path of a file on a Target. ALR_MAX_PATH_BYTES is for the state files. */
 #define ALR_MAX_FILE_PATH_BYTES 4096U
-/* Copies at the same time on one Target. */
+/* Copies at the same time on one Target. One Controller can have only a part of them, because its connection can be
+ * slow or stop. */
 #define ALR_MAX_COPIES 8U
+#define ALR_MAX_COPIES_PER_CONTROLLER 4U
 /* A copy puts the data on the disk after each part of this size. The disk stops the event loop for that time,
  * so the parts are small. */
 #define ALR_COPY_SAVE_BYTES 4194304U
@@ -59,8 +61,9 @@
 #define ALR_MAX_FILE_NAME_BYTES 768U
 /* Names that the system gives in one call: 4 KB in 64-bit words. */
 #define ALR_FOLDER_DATA_WORDS 512U
-/* Requests that can visit folders at the same time. The others wait. */
+/* Requests that can visit folders at the same time. The others wait. The same rule as for copies. */
 #define ALR_MAX_FOLDER_REQUESTS 8U
+#define ALR_MAX_FOLDER_REQUESTS_PER_CONTROLLER 4U
 /* A longer list of found files or lines stops here. */
 #define ALR_MAX_FOUND 100000U
 #define ALR_MAX_PATTERN_BYTES 256U
