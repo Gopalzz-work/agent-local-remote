@@ -68,15 +68,15 @@ static bool news;
 static bool start(size_t count)
 {
     WSADATA data;
-    /* After an update, the old process starts this module a second time. */
+    /* Some programs start this module a second time. The memory of the first start sets the number of streams. */
     if (streams == NULL) {
         streams = alr_start_memory(count, sizeof *streams);
+        stream_count = count;
     }
     if (streams == NULL || WSAStartup(MAKEWORD(2, 2), &data) != 0) {
         return false;
     }
     completions = CreateIoCompletionPort(INVALID_HANDLE_VALUE, NULL, 0, 1);
-    stream_count = count;
     return completions != NULL;
 }
 

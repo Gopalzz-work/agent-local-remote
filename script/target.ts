@@ -5,7 +5,7 @@ import { readAlr, request, Status } from "./broker";
 import { Command, type Settings } from "./command";
 import { AlrError, callSite, traced } from "./errors";
 import { makeFiles } from "./files";
-import { makeJobs } from "./jobs";
+import { makeJobs, readRecord } from "./jobs";
 import type { ShellKind } from "./quote";
 import type { AlrKnownTarget, AlrShell, AlrTarget } from "./alr";
 
@@ -32,7 +32,7 @@ export function makeTarget(name: string): AlrTarget {
   const { job, jobs, startJob } = makeJobs(name);
   let shell: Promise<ShellKind> | undefined;
   const host = {
-    name, startJob,
+    name, startJob, job, readRecord,
     shell: () => {
       const waiting = (shell ??= findShell(name));
       waiting.catch(() => (shell = undefined)); // The caller gets the error. The next command tries again.

@@ -1,13 +1,18 @@
 // The commands: $ and exec.
+import { hostname } from "node:os";
 import { request, type Chunk } from "./broker";
 import { AlrError, callSite, traced } from "./errors";
 import { logged } from "./log";
 import { compose, shellKind, type ShellKind } from "./quote";
-import type { AlrShellOutput, AlrCommand, AlrData, AlrJob } from "./alr";
+import type { AlrShellOutput, AlrCommand, AlrData, AlrJob, AlrLongCommandError } from "./alr";
 
 const RUN = 10;
-const Tag = { command: 1, argument: 2, shell: 3, folder: 4, environment: 5, root: 16 } as const;
+const Tag = { command: 1, argument: 2, shell: 3, folder: 4, environment: 5, limit: 6, controller: 7, root: 16 } as const;
+const RECORD = 0;
 const STDERR = 2;
+/** The status of a command that runs longer than its limit. */
+const BECAME_JOB = 13;
+const MAX_LIMIT_SECONDS = 4_000_000;
 
 export type Settings = {
   cwd?: string;
@@ -27,7 +32,17 @@ export type Host = {
   /** The default shell of the Target. */
   shell: () => Promise<ShellKind>;
   startJob: (fields: Uint8Array) => Promise<AlrJob>;
+  job: (number: number) => AlrJob;
+  readRecord: (data: Uint8Array) => { number: number; position: number };
 };
+
+/** The command did not end in its limit. It continues as a Job. */
+export class LongCommandError extends AlrError implements AlrLongCommandError {
+  override name = "LongCommandError";
+  constructor(message: string, readonly job: AlrJob, readonly position: number, readonly stdout: Buffer, readonly stderr: Buffer) {
+    super(message, BECAME_JOB);
+  }
+}
 
 export class ShellError extends Error implements AlrShellOutput {
   override name = "ShellError";
@@ -100,6 +115,7 @@ export class Command implements AlrCommand {
   readonly #site = callSite();
   #quiet = false;
   #input?: AlrData;
+  #limit?: number;
   #running?: Promise<Output>;
 
   constructor(host: Host, source: Source, settings: Settings) {
@@ -130,6 +146,12 @@ export class Command implements AlrCommand {
   }
   stdin(data: AlrData) {
     return this.#change(() => (this.#input = data));
+  }
+  limit(seconds: number) {
+    if (!Number.isInteger(seconds) || seconds < 1 || seconds > MAX_LIMIT_SECONDS) {
+      throw new TypeError("The limit is a number of seconds from 1 to " + MAX_LIMIT_SECONDS + ".");
+    }
+    return this.#change(() => (this.#limit = seconds));
   }
   quiet() {
     return this.#change(() => (this.#quiet = true));
@@ -168,18 +190,25 @@ export class Command implements AlrCommand {
 
   #run(): Promise<Output> {
     return (this.#running ??= traced(this.#site, async () => {
-      const fields = await this.#fields();
+      const fields = [await this.#fields(), field(Tag.controller, hostname().slice(0, 100))];
+      if (this.#limit !== undefined) fields.push(field(Tag.limit, String(this.#limit)));
+      let became: { number: number; position: number } | undefined;
       const parts: [Buffer[], Buffer[]] = [[], []];
       const input = this.#input;
       const { code } = await logged(this.#host.name, "run", () => request({
-        operation: RUN, target: this.#host.name, arguments: fields,
+        operation: RUN, target: this.#host.name, arguments: Buffer.concat(fields),
         ...(input === undefined ? {} : { input: chunksOf(input) }),
         onData: (channel, data) => {
+          if (channel === RECORD) return void (became = this.#host.readRecord(data));
           const isError = channel === STDERR;
           parts[isError ? 1 : 0].push(Buffer.from(data));
           if (!this.#quiet) (isError ? process.stderr : process.stdout).write(data);
         },
-      }), (result) => result.code);
+      }), (result) => result.code).catch((error: unknown) => {
+        if (!became || !(error instanceof AlrError) || error.status !== BECAME_JOB) throw error;
+        throw new LongCommandError(error.message, this.#host.job(became.number), became.position,
+          Buffer.concat(parts[0]), Buffer.concat(parts[1]));
+      });
       const output = new Output(code, Buffer.concat(parts[0]), Buffer.concat(parts[1]));
       if (code !== 0 && this.#settings.throws) throw new ShellError(output, this.#quiet);
       return output;
@@ -217,6 +246,7 @@ export class Command implements AlrCommand {
 
   /** Starts the command as a Job and does not wait for its end. */
   job() {
+    if (this.#limit !== undefined) throw new TypeError("A Job has no limit.");
     if (this.#input !== undefined) throw new TypeError("Send the input with send() of the Job, not with .stdin().");
     return traced(this.#site, async () => this.#host.startJob(await this.#fields()));
   }
