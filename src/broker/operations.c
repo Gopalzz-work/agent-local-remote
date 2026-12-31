@@ -16,8 +16,19 @@ static void stop(struct alr_result *result)
     alr_broker_stop();
 }
 
+/* A command of another program must not stop. The Broker of an older version can do its work too. */
+static void replace(struct alr_result *result)
+{
+    if (alr_broker_has_one_client()) {
+        alr_broker_stop();
+    } else {
+        result->status = ALR_STATUS_TOO_MANY;
+    }
+}
+
 static const struct broker_operation operations[] = {
     {ALR_OPERATION_STOP_BROKER, stop},
+    {ALR_OPERATION_REPLACE_BROKER, replace},
 };
 
 void alr_broker_operation(uint16_t id, struct alr_result *result)

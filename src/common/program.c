@@ -7,7 +7,7 @@
 #include <string.h>
 
 #include "common/limits.h"
-#include "common/version.h"
+#include "common/release.h"
 #include "platform/files.h"
 
 enum { HELD_BYTES = 4096 };
@@ -45,7 +45,7 @@ int alr_program_version(const char *name)
 {
     assert(name != NULL);
     /* The flush finds a write error, for example a full disk. */
-    if (printf("%s %s\n", name, ALR_VERSION) < 0 || fflush(stdout) != 0) {
+    if (printf("%s %s\n", name, alr_release()) < 0 || fflush(stdout) != 0) {
         return ALR_EXIT_ERROR;
     }
     return EXIT_SUCCESS;

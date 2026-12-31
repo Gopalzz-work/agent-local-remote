@@ -8,6 +8,7 @@ import { chmodSync, copyFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, re
 import { tmpdir, userInfo } from "node:os";
 import { join } from "node:path";
 import { run } from "./rig";
+import { controller, NEXT, OLD } from "./versions";
 
 const active = process.platform === "linux" && process.env.ALR_INSTALL_TESTS === "1";
 const PASSWORD = "correct horse battery";
@@ -238,6 +239,36 @@ test.if(active && existsSync("/usr/bin/firewall-cmd"))("the firewall firewalld g
     expect(rules.every((rule) => rule.includes(`port="${next}"`) && rule.includes("source address="))).toBeTrue();
     expect(rules.some((rule) => rule.includes('"192.168.0.0/16"'))).toBeTrue();
   }
+});
+
+only("a newer Controller updates the service, a Job continues, and a version that does not start has no effect", async () => {
+  const port = (await good("systemctl", "cat", "alr-target")).match(/^# port=(\d+)$/m)![1]!;
+  const place = `127.0.0.1:${port}`;
+  const version = async () => (await good(PROGRAM, "--version")).trim();
+  const service = async () => (await good("systemctl", "show", "--property=MainPID,NRestarts,ActiveState", "alr-target")).trim();
+  const newer = (kind: "next" | "broken") => {
+    const cli = controller(root, "next", kind);
+    return (...args: string[]) => run(cli, args, env);
+  };
+  const [broken, next] = [newer("broken"), newer("next")];
+  const job = (await alr("job", "start", place, "sleep 5; id -un")).out.trim();
+  const before = await service();
+  expect(await broken("run", place, "id -un")).toEqual({ code: 0, out: `${PERSON}\n`, err: "" });
+  expect(await version()).toBe(`alr-target ${OLD}`);
+  await next("stop");
+  expect(await next("run", place, "id -un")).toEqual({ code: 0, out: `${PERSON}\n`, err: "" });
+  expect(await version()).toBe(`alr-target ${NEXT}`);
+  // systemd saw no change.
+  expect(await service()).toBe(before);
+  expect(await next("job", "wait", place, job)).toMatchObject({ code: 0 });
+  expect((await next("job", "read", place, job)).out).toContain(PERSON);
+  expect((await good("stat", "-c", "%U:%G %a", PROGRAM)).trim()).toBe("root:root 755");
+  expect((await good("ls", "/opt/alr/bin")).trim().split("\n")).toEqual(["alr-target", "setup.sh"]);
+  expect(await good("tail", "-n", "1", "/opt/alr/bin/setup.sh")).toBe("# next\n");
+  expect((await good("stat", "-c", "%U:%G %a", "/opt/alr/bin/setup.sh")).trim()).toBe("root:root 644");
+  // The next start of the service uses the new file directly, and the older setup keeps it.
+  expect((await setup([])).out).toContain(`The installed version ${NEXT} is newer than the Setup Kit (${OLD}). It stays.`);
+  expect(await alr("run", place, "id -un")).toEqual({ code: 0, out: `${PERSON}\n`, err: "" });
 });
 
 /** Everything that the setup makes. */

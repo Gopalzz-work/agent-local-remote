@@ -43,8 +43,22 @@ void alr_targets_stop(void)
 
 static bool usable(const struct alr_target *target)
 {
-    return target->used && target->secure.phase != ALR_SECURE_CLOSED &&
-           target->secure.phase != ALR_SECURE_STOPPING;
+    return target->used && ((target->secure.phase != ALR_SECURE_CLOSED &&
+                             target->secure.phase != ALR_SECURE_STOPPING) ||
+                            alr_update_reconnects(&target->update));
+}
+
+static bool connect(struct alr_target *target, const struct alr_address *address, uint64_t now)
+{
+    struct alr_io *io = alr_io_connect_tcp(address->host, address->port);
+    target->connection++;
+    /* Another PC can answer after a restart, so each connection proves its key again. */
+    target->different = false;
+    target->key[0] = '\0';
+    target->introduced = false;
+    target->ended = false;
+    return io != NULL &&
+           alr_secure_open(&target->secure, io, &tls, streams, sizeof streams / sizeof streams[0], now);
 }
 
 /* After a login, an address can belong to another key than the one of an old connection. */
@@ -66,19 +80,14 @@ static struct alr_target *join(const struct alr_address *address, const char *ke
             target = &targets[i];
         }
     }
-    struct alr_io *io = target == NULL ? NULL : alr_io_connect_tcp(address->host, address->port);
-    if (io == NULL || !alr_secure_open(&target->secure, io, &tls, streams,
-                                       sizeof streams / sizeof streams[0], now)) {
+    if (target == NULL || !connect(target, address, now)) {
         return NULL;
     }
+    alr_update_reset(&target->update);
     target->used = true;
     target->address = *address;
     target->users = 1;
     target->unknown = false;
-    target->different = false;
-    target->key[0] = '\0';
-    target->introduced = false;
-    target->ended = false;
     return target;
 }
 
@@ -131,6 +140,26 @@ static void check_key(struct alr_target *target, uint64_t now)
     }
 }
 
+bool alr_target_lost(const struct alr_target *target)
+{
+    return target->secure.phase == ALR_SECURE_CLOSED && !alr_update_reconnects(&target->update);
+}
+
+bool alr_target_ready(const struct alr_target *target)
+{
+    return target->secure.phase == ALR_SECURE_READY && !alr_update_holds(&target->update);
+}
+
+/* The Target ended the connection for its new version. The address does not answer until that version runs. */
+static bool reconnect(struct alr_target *target, uint64_t now)
+{
+    if (target->unknown || target->different || target->secure.refused) {
+        alr_update_stop_waiting(&target->update);
+        return true;
+    }
+    return alr_update_try_now(&target->update, now) && connect(target, &target->address, now);
+}
+
 bool alr_target_forget(const struct alr_target *target)
 {
     assert(target != NULL);
@@ -158,6 +187,23 @@ static void introduce(struct alr_target *target)
     }
 }
 
+/* The connection is over. */
+static bool step_closed(struct alr_target *target, uint64_t now)
+{
+    if (target->secure.io == NULL) {
+        return alr_update_reconnects(&target->update) && reconnect(target, now);
+    }
+    /* The last result and the end can come together. So the requests get one more turn. */
+    if (target->ended) {
+        alr_secure_close(&target->secure);
+        alr_update_disconnected(&target->update);
+    } else if (target->update.stream != NULL) {
+        (void)alr_update_work(&target->update, &target->secure.link, now); /* This is a change in each case. */
+    }
+    target->ended = true;
+    return true;
+}
+
 bool alr_targets_step(uint64_t now)
 {
     bool moved = false;
@@ -175,15 +221,12 @@ bool alr_targets_step(uint64_t now)
             introduce(target);
             moved = true;
         }
-        if (target->secure.phase == ALR_SECURE_CLOSED && target->secure.io != NULL) {
-            /* The last result and the end can come together. So the requests get one more turn. */
-            if (target->ended) {
-                alr_secure_close(&target->secure);
-            }
-            target->ended = true;
-            moved = true;
+        if (target->secure.phase == ALR_SECURE_READY) {
+            moved = alr_update_work(&target->update, &target->secure.link, now) || moved;
+        } else if (target->secure.phase == ALR_SECURE_CLOSED) {
+            moved = step_closed(target, now) || moved;
         }
-        if (target->secure.phase == ALR_SECURE_CLOSED && target->secure.io == NULL && target->users == 0) {
+        if (alr_target_lost(target) && target->secure.io == NULL && target->users == 0) {
             target->used = false;
         }
     }

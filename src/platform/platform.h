@@ -22,6 +22,8 @@ void alr_platform_sleep_ms(uint32_t time);
 /* Gives an empty text if the variable does not exist. Returns false if <value> is too small. */
 bool alr_platform_environment(const char *name, char *value, size_t size);
 
+uint32_t alr_platform_process_id(void);
+
 /* The name of this PC. Returns false if <name> is too small. */
 bool alr_platform_computer_name(char *name, size_t size);
 
