@@ -19,7 +19,16 @@
 /* realpath writes up to PATH_MAX bytes. */
 _Static_assert(ALR_MAX_FILE_PATH_BYTES >= PATH_MAX, "a resolved path must fit");
 
-enum { PRIVATE_MODE = 0600, NEW_FILE_MODE = 0666, NEW_FOLDER_MODE = 0777, MODE_BITS = 07777, ACL_BYTES = 4096, NAME_TRIES = 8 };
+enum {
+    PRIVATE_MODE = 0600,
+    NEW_FILE_MODE = 0666,
+    NEW_FOLDER_MODE = 0777,
+    EXECUTE_BITS = 0111,
+    PERMISSION_BITS = 0777,
+    MODE_BITS = 07777,
+    ACL_BYTES = 4096,
+    NAME_TRIES = 8
+};
 
 static const char access_list[] = "system.posix_acl_access";
 
@@ -94,6 +103,7 @@ enum alr_disk_status alr_linux_disk_take(int descriptor, struct alr_disk_file *f
     }
     file->descriptor = descriptor;
     file->open = true;
+    file->mode = (uint32_t)data.st_mode & (uint32_t)PERMISSION_BITS;
     file->stamp = stamp_of(&data);
     return ALR_DISK_OK;
 }
@@ -127,8 +137,7 @@ void alr_disk_close(struct alr_disk_file *file)
     *file = (struct alr_disk_file){.descriptor = -1};
 }
 
-/* Makes each folder above the file. */
-static enum alr_disk_status create_folders(const char *path)
+enum alr_disk_status alr_linux_create_folders(const char *path)
 {
     char part[ALR_MAX_FILE_PATH_BYTES];
     const size_t length = strlen(path);
@@ -162,7 +171,7 @@ static enum alr_disk_status resolve_new(const char *path, char *result)
     if (lstat(path, &data) == 0) {
         return ALR_DISK_MISSING; /* A link to a file that does not exist. */
     }
-    const enum alr_disk_status status = create_folders(path);
+    const enum alr_disk_status status = alr_linux_create_folders(path);
     if (status != ALR_DISK_OK) {
         return status;
     }
@@ -182,8 +191,8 @@ static enum alr_disk_status resolve_new(const char *path, char *result)
     return added > 0 && (size_t)added < ALR_MAX_FILE_PATH_BYTES - used ? ALR_DISK_OK : ALR_DISK_BAD_PATH;
 }
 
-/* Gives the new file the owner and the permissions of the old one, before it has data. */
-static enum alr_disk_status copy_rights(const char *path, const struct stat *old, int file)
+/* Gives the new file the owner of the old one and its own permissions, before it has data. */
+static enum alr_disk_status copy_rights(const char *path, const struct stat *old, uint32_t mode, int file)
 {
     struct stat now;
     if (fstat(file, &now) != 0) {
@@ -193,7 +202,7 @@ static enum alr_disk_status copy_rights(const char *path, const struct stat *old
         return ALR_DISK_RIGHTS;
     }
     /* A new owner removes the set-user-ID bit, so the mode comes second. */
-    if (fchmod(file, old->st_mode & (mode_t)MODE_BITS) != 0) {
+    if (fchmod(file, (mode_t)mode) != 0) {
         return ALR_DISK_RIGHTS;
     }
     char list[ACL_BYTES];
@@ -238,33 +247,60 @@ static enum alr_disk_status create_temporary(struct alr_disk_replace *replace, m
 
 enum alr_disk_status alr_disk_replace_start(const char *path, struct alr_disk_replace *replace)
 {
+    return alr_disk_replace_start_mode(path, ALR_DISK_MODE_DEFAULT, replace);
+}
+
+/* The permissions of the new version of an old file. */
+static uint32_t next_mode(uint32_t old, uint32_t mode)
+{
+    if (mode == ALR_DISK_MODE_DEFAULT) {
+        return old & (uint32_t)MODE_BITS;
+    }
+    if (mode == ALR_DISK_MODE_EXECUTE) {
+        return (old | ((old >> 2U) & (uint32_t)EXECUTE_BITS)) & (uint32_t)MODE_BITS;
+    }
+    return mode & (uint32_t)PERMISSION_BITS;
+}
+
+enum alr_disk_status alr_disk_replace_start_mode(const char *path, uint32_t mode, struct alr_disk_replace *replace)
+{
+    const bool exact = mode != ALR_DISK_MODE_DEFAULT && mode != ALR_DISK_MODE_EXECUTE;
     struct stat old;
     replace->open = false;
     replace->exists = false;
+    replace->no_wait = false;
+    replace->set_mode = exact;
+    replace->mode = next_mode(0, mode);
     replace->expected = false;
     replace->descriptor = -1;
     replace->temporary[0] = '\0';
     if (realpath(path, replace->path) == NULL) {
-        const enum alr_disk_status status = errno == ENOENT ? resolve_new(path, replace->path) : alr_linux_disk_reason(errno);
-        return status == ALR_DISK_OK ? create_temporary(replace, NEW_FILE_MODE) : status;
+        const enum alr_disk_status status =
+            errno == ENOENT ? resolve_new(path, replace->path) : alr_linux_disk_reason(errno);
+        if (status != ALR_DISK_OK) {
+            return status;
+        }
+        const mode_t first = mode == ALR_DISK_MODE_EXECUTE ? PERMISSION_BITS : NEW_FILE_MODE;
+        return create_temporary(replace, exact ? PRIVATE_MODE : first);
     }
     if (stat(replace->path, &old) != 0) {
         return alr_linux_disk_reason(errno);
     }
     enum alr_disk_status status = kind_of(&old);
     /* A folder can permit a new file while the old one is read-only. */
-    if (status == ALR_DISK_OK && faccessat(AT_FDCWD, replace->path, W_OK, AT_EACCESS) != 0) {
+    if (status == ALR_DISK_OK && !exact && faccessat(AT_FDCWD, replace->path, W_OK, AT_EACCESS) != 0) {
         status = alr_linux_disk_reason(errno);
     }
     if (status == ALR_DISK_OK) {
         replace->exists = true;
-        replace->mode = (uint32_t)(old.st_mode & (mode_t)MODE_BITS);
+        replace->set_mode = true;
+        replace->mode = next_mode((uint32_t)old.st_mode, mode);
         status = create_temporary(replace, PRIVATE_MODE);
     }
     if (status != ALR_DISK_OK || replace->descriptor < 0) {
         return status;
     }
-    return copy_rights(replace->path, &old, replace->descriptor);
+    return copy_rights(replace->path, &old, replace->mode, replace->descriptor);
 }
 
 void alr_disk_replace_expect(struct alr_disk_replace *replace, const struct alr_disk_stamp *stamp)
@@ -287,6 +323,12 @@ enum alr_disk_status alr_disk_replace_write(struct alr_disk_replace *replace, co
     return ALR_DISK_OK;
 }
 
+enum alr_disk_status alr_disk_replace_save(struct alr_disk_replace *replace)
+{
+    assert(replace->open);
+    return fdatasync(replace->descriptor) == 0 ? ALR_DISK_OK : alr_linux_disk_reason(errno);
+}
+
 static bool is_expected(const struct alr_disk_replace *replace)
 {
     struct stat data;
@@ -304,8 +346,8 @@ enum alr_disk_status alr_disk_replace_commit(struct alr_disk_replace *replace)
     if (replace->open) {
         /* A write removes the set-user-ID bit, so the mode is set again. Without fsync, a power failure can
          * leave an empty file at the path. */
-        const bool saved = (!replace->exists || fchmod(replace->descriptor, (mode_t)replace->mode) == 0) &&
-                           fsync(replace->descriptor) == 0;
+        const bool saved = (!replace->set_mode || fchmod(replace->descriptor, (mode_t)replace->mode) == 0) &&
+                           (replace->no_wait || fsync(replace->descriptor) == 0);
         const int error = errno;
         const bool closed = close(replace->descriptor) == 0;
         replace->open = false;

@@ -116,7 +116,7 @@ static enum alr_disk_status open_wide(const wchar_t *path, DWORD access, HANDLE 
 enum alr_disk_status alr_windows_disk_take(HANDLE handle, struct alr_disk_file *file)
 {
     enum alr_disk_status status = ALR_DISK_OK;
-    *file = (struct alr_disk_file){.handle = handle, .descriptor = -1, .open = true};
+    *file = (struct alr_disk_file){.handle = handle, .descriptor = -1, .mode = ALR_DISK_MODE_DEFAULT, .open = true};
     if (!stamp_of(handle, &file->stamp)) {
         status = alr_windows_disk_reason(GetLastError());
         alr_disk_close(file);
@@ -173,8 +173,7 @@ void alr_disk_close(struct alr_disk_file *file)
     *file = (struct alr_disk_file){.descriptor = -1};
 }
 
-/* Makes each folder above the file. The rights come from the folder above. */
-static enum alr_disk_status create_folders(wchar_t *path)
+enum alr_disk_status alr_windows_create_folders(wchar_t *path)
 {
     wchar_t *name = wcsrchr(path, L'\\');
     if (name == NULL) {
@@ -284,6 +283,8 @@ enum alr_disk_status alr_disk_replace_start(const char *path, struct alr_disk_re
     HANDLE old = NULL;
     replace->open = false;
     replace->exists = false;
+    replace->no_wait = false;
+    replace->set_mode = false;
     replace->expected = false;
     replace->temporary[0] = '\0';
     enum alr_disk_status status = alr_windows_disk_path(path, wide);
@@ -296,7 +297,7 @@ enum alr_disk_status alr_disk_replace_start(const char *path, struct alr_disk_re
         if (GetFileAttributesW(wide) != INVALID_FILE_ATTRIBUTES) {
             return status; /* A link to a file that does not exist. */
         }
-        status = create_folders(wide);
+        status = alr_windows_create_folders(wide);
         if (status == ALR_DISK_OK && !alr_windows_narrow(wide, replace->path, sizeof replace->path)) {
             status = ALR_DISK_BAD_PATH;
         }
@@ -321,6 +322,12 @@ enum alr_disk_status alr_disk_replace_start(const char *path, struct alr_disk_re
     return status;
 }
 
+enum alr_disk_status alr_disk_replace_start_mode(const char *path, uint32_t mode, struct alr_disk_replace *replace)
+{
+    (void)mode; /* Windows has no such permissions. */
+    return alr_disk_replace_start(path, replace);
+}
+
 void alr_disk_replace_expect(struct alr_disk_replace *replace, const struct alr_disk_stamp *stamp)
 {
     replace->stamp = *stamp;
@@ -340,6 +347,12 @@ enum alr_disk_status alr_disk_replace_write(struct alr_disk_replace *replace, co
         done += part;
     }
     return ALR_DISK_OK;
+}
+
+enum alr_disk_status alr_disk_replace_save(struct alr_disk_replace *replace)
+{
+    assert(replace->open);
+    return FlushFileBuffers(replace->handle) ? ALR_DISK_OK : alr_windows_disk_reason(GetLastError());
 }
 
 static bool is_expected(const struct alr_disk_replace *replace, const wchar_t *path)
@@ -365,7 +378,7 @@ enum alr_disk_status alr_disk_replace_commit(struct alr_disk_replace *replace)
         return ALR_DISK_BAD_PATH;
     }
     if (replace->open) {
-        const bool saved = FlushFileBuffers(replace->handle) != 0;
+        const bool saved = replace->no_wait || FlushFileBuffers(replace->handle) != 0;
         const DWORD error = GetLastError();
         const bool closed = CloseHandle(replace->handle) != 0;
         replace->open = false;
@@ -376,7 +389,8 @@ enum alr_disk_status alr_disk_replace_commit(struct alr_disk_replace *replace)
     if (replace->expected && !is_expected(replace, path)) {
         return ALR_DISK_CHANGED;
     }
-    if (!MoveFileExW(temporary, path, MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH)) {
+    const DWORD wait = replace->no_wait ? 0 : MOVEFILE_WRITE_THROUGH;
+    if (!MoveFileExW(temporary, path, MOVEFILE_REPLACE_EXISTING | wait)) {
         const enum alr_disk_status status = alr_windows_disk_reason(GetLastError());
         /* The old file can be written, so another program that has it open gives this error too. */
         return status == ALR_DISK_DENIED && replace->exists ? ALR_DISK_BUSY : status;

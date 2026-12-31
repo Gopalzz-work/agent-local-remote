@@ -142,7 +142,7 @@ bool alr_targets_step(uint64_t now)
             target->ended = true;
             moved = true;
         }
-        if (target->secure.phase == ALR_SECURE_CLOSED && target->users == 0) {
+        if (target->secure.phase == ALR_SECURE_CLOSED && target->secure.io == NULL && target->users == 0) {
             target->used = false;
         }
     }

@@ -37,6 +37,12 @@ const char *alr_disk_text(enum alr_disk_status status)
         return "The new path is on another disk. Copy the data there, and then delete the old one.";
     case ALR_DISK_INSIDE:
         return "A folder cannot move into itself.";
+    case ALR_DISK_NAME:
+        return "This system does not permit the name.";
+    case ALR_DISK_LINK:
+        return "There is a link at this place. A copy does not follow links in the destination folder.";
+    case ALR_DISK_OTHER_CASE:
+        return "The folder has an entry with the same name in other upper and lower case letters.";
     case ALR_DISK_FAILED:
     default:
         return "The system reported an error for the file.";
