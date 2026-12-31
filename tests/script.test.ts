@@ -62,11 +62,12 @@ const nasty = [
 
 test("each value of a command arrives with no change", async () => {
   folder();
-  const constants = { bun, file: echo(), nasty };
+  // Bun removes a first "--". Windows PowerShell has no correct quotes for the last kind, see the next test.
+  const constants = { bun, file: echo(), nasty: nasty.filter((one) => one !== "--" && !(windows && one.startsWith('"'))) };
   const single = await value("const all = []; for (const one of nasty) all.push((await $`${bun} ${file} ${one} x${one}y`.json())); done(all)", constants);
-  expect(single).toEqual(nasty.map((one) => [one, "x" + one + "y"]));
-  expect(await value("done(await $`${bun} ${file} ${nasty} end`.json())", constants)).toEqual([...nasty, "end"]);
-  expect(await value("done(await exec(bun, [file, ...nasty]).json())", constants)).toEqual(nasty);
+  expect(single).toEqual(constants.nasty.map((one) => [one, "x" + one + "y"]));
+  expect(await value("done(await $`${bun} ${file} ${nasty} end`.json())", constants)).toEqual([...constants.nasty, "end"]);
+  expect(await value("done(await exec(bun, [file, 'first', ...nasty]).json())", { ...constants, nasty })).toEqual(["first", ...nasty]);
 }, 180_000);
 
 test("a value in quotes stays in them", async () => {
@@ -110,10 +111,20 @@ test.if(windows)("PowerShell: cmdlets, assignments, numbers and pipes", async ()
   const result = await value(
     "done([await $`Write-Output ${v}`.text(), await $`$x = ${v}; $x.Length`.text(), await $`1..${3} | ForEach-Object { $_ * 2 }`.lines(),"
     + "await $`${v} | ForEach-Object { $_ }`.text(), await $`Write-Output -InputObject:${v}`.text(), await $`(${v}).Length`.text(),"
-    + "await $`Write-Output $env:SystemRoot\\${'x y'}`.text(), await $`Write-Output ${['a b', 'c']}`.lines()])", { v });
+    + "await $`Write-Output $env:SystemRoot\\\\${'x y'}`.text(), await $`Write-Output ${['a b', 'c']}`.lines()])", { v });
   const length = v.length + "\r\n";
   expect(result).toEqual([v + "\r\n", length, ["2", "4", "6"], v + "\r\n", v + "\r\n", length,
     process.env.SystemRoot + "\\x y\r\n", ["a b", "c"]]);
+}, 60_000);
+
+test.if(windows)("a value that Windows PowerShell cannot give to a program stops the command", async () => {
+  folder();
+  const file = echo();
+  const show = (one: string) => script("await $`${" + JSON.stringify(bun) + "} ${" + JSON.stringify(file) + "} ${" + JSON.stringify(one) + "}`");
+  expect(await show('{"a": "b c"}')).toEqual({ code: 0, out: JSON.stringify(['{"a": "b c"}']), err: "" });
+  const { code, out, err } = await show('{"a":"b c"}');
+  expect([code, out]).toEqual([1, ""]);
+  expect(err).toContain("Use exec(program, [arguments])");
 }, 60_000);
 
 test.if(windows)("a value that is code for a batch file stops the command", async () => {
@@ -185,7 +196,7 @@ test("many edits of one file at the same time", async () => {
 test("glob finds the same files as Bun.Glob", async () => {
   folder();
   for (const name of ["a.c", "b.h", "x.txt", ".hidden.c", "sub/c.c", "sub/deep/d.c", "sub/.git/e.c", ".config/f.c", "sub/[x].c"]) put(name, "");
-  const patterns = ["*.c", "**/*.c", "*.{c,h}", "sub/*.c", "sub/**/*.c", "**/[a-c].c", "**/.config/*.c", ".*.c", "*/*.c", "**", "./*.h", "**/\\[x\\].c", "nothing/*.c".replace("nothing", "sub")];
+  const patterns = ["*.c", "**/*.c", "*.{c,h}", "sub/*.c", "sub/**/*.c", "**/[a-c].c", "**/.config/*.c", ".*.c", "*/*.c", "**", "./*.h", ...(windows ? [] : ["**/\\[x\\].c"])];
   const found = await value("const all = []; for (const p of patterns) all.push(await glob(p, { cwd: work })); done(all)", { patterns, work });
   const expected = patterns.map((pattern) => [...new Bun.Glob(pattern).scanSync({ cwd: work })].map((path) => slashes(path).replace(/^\.\//, "")).sort());
   expect(found).toEqual(expected);

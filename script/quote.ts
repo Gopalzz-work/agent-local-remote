@@ -332,7 +332,8 @@ class PowerShellScanner extends Scanner {
     if (Array.isArray(value)) {
       if (before || /^[^\s;|&(){},]/.test(literals[i + 1] ?? "")) refuse("An array must be a word of its own.");
       const items = value.map((one) => this.#argument(text(one), powershellSingle(text(one))));
-      this.out += items.length === 0 ? "@()" : items.join(",");
+      // A program gets a list with only commas as one argument, but the items of @(...) as many.
+      this.out += "@(" + items.join(",") + ")";
       this.#bareFrom = this.out.length;
       return 1;
     }

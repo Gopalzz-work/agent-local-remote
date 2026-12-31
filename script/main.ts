@@ -33,6 +33,12 @@ function positionOf(error: unknown): Position | undefined {
     const column: unknown = Reflect.get(position, "column");
     if (typeof line === "number" && typeof column === "number" && line > 0) return { line, column };
   }
+  // Bun gives no position for a module that is missing. The import has its name in quotes.
+  const module: unknown = Reflect.get(error, "specifier");
+  if (typeof module === "string") {
+    const line = source.split("\n").findIndex((one) => ["'", '"', "`"].some((quote) => one.includes(quote + module + quote)));
+    if (line >= 0) return { line: line + 1, column: 1 };
+  }
   if (!(error instanceof Error)) return undefined;
   return positionIn(error.stack ?? "") ?? positionIn(siteOf(error));
 }
