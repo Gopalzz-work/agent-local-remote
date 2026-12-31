@@ -32,6 +32,7 @@ int alr_command_read(const struct alr_arguments *arguments);
 int alr_command_remove(const struct alr_arguments *arguments);
 int alr_command_run(const struct alr_arguments *arguments);
 int alr_command_search(const struct alr_arguments *arguments);
+int alr_command_setup(const struct alr_arguments *arguments);
 int alr_command_stop(const struct alr_arguments *arguments);
 int alr_command_write(const struct alr_arguments *arguments);
 

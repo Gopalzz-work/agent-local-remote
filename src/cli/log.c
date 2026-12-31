@@ -20,7 +20,7 @@ static struct {
 /* An agent can forget the Target. Then the first argument is a command, which can have a password. */
 static const char *safe_target(const char *target)
 {
-    static const char permitted[] = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789.:[]%_-";
+    static const char permitted[] = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789.:[]%_-@";
     if (target == NULL || target[0] == '\0') {
         return "-";
     }

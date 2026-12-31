@@ -1,0 +1,7 @@
+# A Linux PC with systemd, sudo and an SSH server, for setup_ssh.test.ts.
+FROM docker.io/library/ubuntu:26.04
+RUN apt-get update \
+ && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends systemd openssh-server sudo iproute2 \
+ && rm -f /etc/ssh/ssh_host_* \
+ && useradd --create-home --shell /bin/bash --groups sudo sam
+CMD ["/usr/lib/systemd/systemd"]

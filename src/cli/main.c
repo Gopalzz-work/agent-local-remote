@@ -6,6 +6,7 @@
 #include "cli/output.h"
 #include "common/limits.h"
 #include "common/program.h"
+#include "common/setup_options.h"
 
 struct command {
     const char *name; /* One or two words. */
@@ -48,6 +49,7 @@ static const struct command commands[] = {
      "       alr run <target> [<options>] --exec <program> [<argument>...]"},
     {"search", alr_command_search, true,
      "alr search <target> <folder or file> <text> [--files <pattern>] [--ignore-case]"},
+    {"setup", alr_command_setup, true, ALR_SETUP_USAGE},
     {"stop", alr_command_stop, false, "alr stop"},
     {"write", alr_command_write, true, "alr write <target> <path>   (the content comes from standard input)"},
 };

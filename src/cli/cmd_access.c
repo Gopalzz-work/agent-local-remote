@@ -223,7 +223,8 @@ int alr_command_password(const struct alr_arguments *arguments)
     if (!has_access(target)) {
         return ALR_EXIT_ERROR;
     }
-    switch (alr_terminal_window("alr-broker", "password-window", target, ALR_ASK_PASSWORD_MS, &code)) {
+    const char *const command[] = {"alr-broker", "password-window", target, NULL};
+    switch (alr_terminal_window(command, ALR_ASK_PASSWORD_MS, &code)) {
     case ALR_WINDOW_ENDED:
         break;
     case ALR_WINDOW_TIMEOUT:
