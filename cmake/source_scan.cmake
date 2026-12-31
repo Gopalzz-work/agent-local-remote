@@ -8,6 +8,8 @@ set(standard_headers
   stdatomic stdbool stddef stdint stdio stdlib stdnoreturn string tgmath threads time uchar wchar wctype)
 # These permitted libraries are the same on each system.
 set(library_header "^(openssl/.*|lz4\\.h)$")
+# A command of the CLI prints only through cli/output.h, so that it has the output limit and the JSON option.
+set(direct_output "(^|[^A-Za-z0-9_])(v?f?printf|f?puts|f?putc|putchar|fwrite|perror|stdout|stderr)([^A-Za-z0-9_]|$)")
 set(os_condition "#[ \t]*(if|ifdef|ifndef|elif)[^\n]*(_WIN32|_WIN64|_MSC_VER|__MINGW|__linux|__unix|__gnu_linux|__GLIBC__)")
 
 file(GLOB_RECURSE files RELATIVE "${ROOT}"
@@ -77,6 +79,9 @@ foreach(file IN LISTS files)
 
   if(code MATCHES "(^|[^A-Za-z0-9_])goto([^A-Za-z0-9_]|$)")
     report("goto is not permitted")
+  endif()
+  if(file MATCHES "^src/cli/cmd_" AND code MATCHES "${direct_output}")
+    report("a command must print through cli/output.h, not with ${CMAKE_MATCH_2}")
   endif()
   if(file MATCHES "^src/platform/")
     continue()

@@ -97,6 +97,9 @@ test("a wrong password gives no access, and the person can try again", async () 
   expect(trusted(rig.target, "trusted_controllers")).toBe("");
   expect(trusted(rig.controller, "trusted_targets")).toBe("");
   expect((await rig.alr("ping", rig.address)).code).toBe(255);
+  const json = await type("alr", ["--json", "connect", rig.address], rig.env, WRONG);
+  expect(json.err).toBe("error: The Tools Password is wrong.\n");
+  expect(JSON.parse(json.out)).toMatchObject({ exitCode: 255, error: expect.any(String) });
   const second = await type("alr", ["connect", rig.address], rig.env, WRONG, PASSWORD);
   expect(second.code).toBe(0);
 });

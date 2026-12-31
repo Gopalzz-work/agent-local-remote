@@ -189,6 +189,31 @@ test("a login after a lost list saves the address, so that the Target can get a 
   expect((await rig.alr("ping", "pc1")).code).toBe(0);
 });
 
+test("the JSON output has the name, the address, the key and each error", async () => {
+  rig = await Rig.start();
+  const other = await otherTarget({ known: false });
+  const json = async (...args: string[]) => {
+    const result = await rig.alr("--json", ...args);
+    expect(result.err).toBe("");
+    return JSON.parse(result.out);
+  };
+  expect(await json("targets")).toMatchObject({ exitCode: 0, error: null, data: { count: 0 } });
+  await rig.alr("ping", rig.address);
+  const key = (await keyOf(rig)).trim();
+  expect(await json("name", rig.address, "pc1")).toMatchObject({
+    exitCode: 0, error: null, data: { name: "pc1", address: rig.address, key },
+  });
+  expect(await json("targets")).toMatchObject({
+    exitCode: 0, data: { count: 1 }, stdout: `pc1\t${rig.address}\t${key.slice(0, 16)}\n`,
+  });
+  expect(await json("name", "pc2", "pc3")).toMatchObject({ exitCode: 255, error: expect.stringMatching(/^No Target has this name/) });
+  expect(await json("run", "pc1", "echo hello")).toMatchObject({ exitCode: 0, error: null });
+  await replaceTarget(other);
+  expect(await json("run", "pc1", "echo hello")).toMatchObject({
+    exitCode: 255, stdout: "", error: expect.stringContaining("A different PC answers at the address of the Target pc1."),
+  });
+});
+
 test("a damaged list of known Targets stops the work", async () => {
   rig = await Rig.start();
   await rig.alr("ping", rig.address);

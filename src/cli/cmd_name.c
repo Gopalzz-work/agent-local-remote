@@ -3,11 +3,15 @@
 #include <string.h>
 
 #include "cli/commands.h"
+#include "cli/output.h"
 #include "common/known_targets.h"
 #include "common/program.h"
 #include "platform/io.h"
 
 /* These commands use only the list on the Controller. They send nothing to a Target. */
+
+/* A line for one Target always fits. */
+enum { LINE_BYTES = ALR_MAX_NAME_CHARS + ALR_ADDRESS_TEXT_BYTES + ALR_KEY_TEXT_BYTES + 32 };
 
 static int set_name(const char *folder, const char *target, const char *name)
 {
@@ -27,9 +31,13 @@ static int set_name(const char *folder, const char *target, const char *name)
     if (problem != NULL) {
         return alr_program_error(problem);
     }
-    const int printed = printf("The Target %s has the name %s.\n",
-                               known.address[0] == '\0' ? target : known.address, name);
-    return printed > 0 && fflush(stdout) == 0 ? EXIT_SUCCESS : ALR_EXIT_ERROR;
+    char text[LINE_BYTES];
+    alr_output_data_text("name", name);
+    alr_output_data_text("address", known.address);
+    alr_output_data_text("key", known.key);
+    (void)snprintf(text, sizeof text, "The Target %s has the name %s.\n",
+                   known.address[0] == '\0' ? target : known.address, name);
+    return alr_output_text(text);
 }
 
 int alr_command_name(const struct alr_arguments *arguments)
@@ -63,12 +71,17 @@ int alr_command_targets(const struct alr_arguments *arguments)
     if (!alr_known_list(folder, targets, &count)) {
         return alr_program_error(ALR_KNOWN_ERROR);
     }
-    bool printed = count > 0 || printf("No Target is known. Use alr connect.\n") > 0;
-    for (size_t i = 0; i < count; i++) {
-        /* 16 characters of the key are sufficient for a person. */
-        printed = printf("%s\t%s\t%.16s\n", targets[i].name[0] == '\0' ? "-" : targets[i].name,
-                         targets[i].address[0] == '\0' ? "-" : targets[i].address, targets[i].key) > 0 &&
-                  printed;
+    alr_output_data_number("count", count);
+    if (count == 0) {
+        return alr_output_text("No Target is known. Use alr connect.\n");
     }
-    return printed && fflush(stdout) == 0 ? EXIT_SUCCESS : ALR_EXIT_ERROR;
+    int code = EXIT_SUCCESS;
+    for (size_t i = 0; i < count && code == EXIT_SUCCESS; i++) {
+        char text[LINE_BYTES];
+        /* 16 characters of the key are sufficient for a person. */
+        (void)snprintf(text, sizeof text, "%s\t%s\t%.16s\n", targets[i].name[0] == '\0' ? "-" : targets[i].name,
+                       targets[i].address[0] == '\0' ? "-" : targets[i].address, targets[i].key);
+        code = alr_output_text(text);
+    }
+    return code;
 }

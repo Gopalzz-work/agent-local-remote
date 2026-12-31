@@ -4,9 +4,13 @@
 
 #include "cli/client.h"
 #include "cli/commands.h"
+#include "cli/output.h"
 #include "common/known_targets.h"
 #include "common/program.h"
 #include "platform/terminal.h"
+
+/* The address of a Target that answered always fits. */
+enum { ANSWER_BYTES = ALR_MAX_ADDRESS_BYTES + 128 };
 
 /* Tries a normal connection with the key of this Controller. Returns false after an error of the Broker,
  * which is already printed. */
@@ -81,6 +85,7 @@ int alr_command_connect(const struct alr_arguments *arguments)
             return alr_client_report(&result);
         }
     }
-    const int printed = printf("This Controller %s access to %s.\n", known ? "already has" : "has", target);
-    return printed > 0 && fflush(stdout) == 0 ? EXIT_SUCCESS : ALR_EXIT_ERROR;
+    char text[ANSWER_BYTES];
+    (void)snprintf(text, sizeof text, "This Controller %s access to %s.\n", known ? "already has" : "has", target);
+    return alr_output_text(text);
 }
