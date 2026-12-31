@@ -88,6 +88,11 @@ bool alr_delete_start(struct alr_request *request, const uint8_t *arguments, siz
 bool alr_delete_step(struct alr_request *request);
 void alr_delete_stop(struct alr_request *request);
 
+/* op_update.c */
+bool alr_update_start(struct alr_request *request, const uint8_t *arguments, size_t size);
+bool alr_update_step(struct alr_request *request);
+void alr_update_stop(struct alr_request *request);
+
 /* op_read.c. For each operation that has a path: checks it and adds a null character. After false, the request is
  * finished with an error. */
 bool alr_request_path(struct alr_request *request, const uint8_t *data, size_t size,

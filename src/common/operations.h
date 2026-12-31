@@ -40,12 +40,17 @@ enum alr_operation_id {
     ALR_OPERATION_PUT = 50,
     ALR_OPERATION_GET = 51,
 
+    /* See common/update.h. Only the Broker sends it. */
+    ALR_OPERATION_UPDATE = 70,
+
     /* Compression of the packets of new connections, for all Controllers. No argument: only the state. One
      * byte: 1 turns it on, 0 turns it off. The code of the result is the state after it. */
     ALR_OPERATION_COMPRESSION = 80,
 
     /* Operations of the Broker. See broker/operations.c. The request has no Target. */
-    ALR_OPERATION_STOP_BROKER = 0x8001
+    ALR_OPERATION_STOP_BROKER = 0x8001,
+    /* From a newer CLI. The Broker stops only if no other program uses it. */
+    ALR_OPERATION_REPLACE_BROKER = 0x8002
 };
 
 /* The result of a request. Every value except OK is an error of alr, not of a remote command. */
@@ -62,7 +67,11 @@ enum alr_status {
     /* The Target does not know the key of the Controller. */
     ALR_STATUS_ACCESS_REFUSED = 8,
     /* The Controller does not know the key of the Target. */
-    ALR_STATUS_UNKNOWN_TARGET = 9
+    ALR_STATUS_UNKNOWN_TARGET = 9,
+    /* The Target Tool starts a new version now. The operation did not start, so it can be tried again. */
+    ALR_STATUS_RESTARTS = 11,
+    /* The Target Tool does not support the version of this Controller. */
+    ALR_STATUS_CONTROLLER_TOO_OLD = 12
 };
 
 struct alr_result {
