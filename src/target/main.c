@@ -15,7 +15,7 @@
 
 static const char usage[] = "alr-target run [--state <folder>] [--address <ip>] [--port <number>] [--account <account>]\n"
                             "       alr-target password [--state <folder>]\n"
-                            "       alr-target check [--state <folder>] [--port <number>]\n"
+                            "       alr-target check [--state <folder>] [--address <ip>] [--port <number>]\n"
                             "       alr-target key [--state <folder>]\n"
                             "       alr-target --version\n"
                             "Without --state, it uses the state folder of the installed Target Tool.";

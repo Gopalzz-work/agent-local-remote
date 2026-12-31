@@ -3,11 +3,12 @@
 #include <stdio.h>
 #include <string.h>
 
+#include "common/limits.h"
 #include "platform/copy.h"
 #include "platform/platform.h"
 #include "platform/windows_common.h"
 
-enum { LOCK_POLL_MS = 10 };
+enum { POLL_MS = 10 };
 
 bool alr_path_join(const char *folder, const char *name, char *path, size_t size)
 {
@@ -101,6 +102,30 @@ static bool write_new(const wchar_t *path, const uint8_t *data, size_t size)
     return CloseHandle(file) && written;
 }
 
+/* The last call failed because another program uses the file, and there is still time. A file that is not permitted gives
+ * the same error, so the time is short. */
+static bool try_again(uint64_t end)
+{
+    const DWORD error = GetLastError();
+    if ((error != ERROR_SHARING_VIOLATION && error != ERROR_ACCESS_DENIED && error != ERROR_LOCK_VIOLATION &&
+         error != ERROR_USER_MAPPED_FILE) ||
+        alr_platform_now_ms() >= end) {
+        return false;
+    }
+    Sleep(POLL_MS);
+    return true;
+}
+
+static bool replace(const wchar_t *from, const wchar_t *to)
+{
+    const uint64_t end = alr_platform_now_ms() + ALR_STATE_FILE_MS;
+    bool done = false;
+    do {
+        done = MoveFileExW(from, to, MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH) != 0;
+    } while (!done && try_again(end));
+    return done;
+}
+
 bool alr_file_write(const char *path, const uint8_t *data, size_t size)
 {
     char temporary[ALR_MAX_PATH_BYTES];
@@ -113,7 +138,7 @@ bool alr_file_write(const char *path, const uint8_t *data, size_t size)
         return false;
     }
     if (!write_new(wide_temporary, data, size) ||
-        !MoveFileExW(wide_temporary, wide, MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH)) {
+        !replace(wide_temporary, wide)) {
         (void)alr_file_remove(temporary); /* The write already failed, and the caller reports it. */
         return false;
     }
@@ -123,8 +148,15 @@ bool alr_file_write(const char *path, const uint8_t *data, size_t size)
 bool alr_file_remove(const char *path)
 {
     wchar_t wide[ALR_MAX_PATH_BYTES];
-    return alr_windows_wide(path, wide, ALR_MAX_PATH_BYTES) &&
-           (DeleteFileW(wide) || GetLastError() == ERROR_FILE_NOT_FOUND);
+    if (!alr_windows_wide(path, wide, ALR_MAX_PATH_BYTES)) {
+        return false;
+    }
+    const uint64_t end = alr_platform_now_ms() + ALR_STATE_FILE_MS;
+    bool done = false;
+    do {
+        done = DeleteFileW(wide) || GetLastError() == ERROR_FILE_NOT_FOUND;
+    } while (!done && try_again(end));
+    return done;
 }
 
 bool alr_file_lock(const char *path, uint32_t wait_ms, struct alr_lock *lock)
@@ -142,7 +174,7 @@ bool alr_file_lock(const char *path, uint32_t wait_ms, struct alr_lock *lock)
         if (GetLastError() != ERROR_SHARING_VIOLATION || alr_platform_now_ms() >= end) {
             return false;
         }
-        Sleep(LOCK_POLL_MS);
+        Sleep(POLL_MS);
         file = CreateFileW(wide, GENERIC_WRITE, 0, NULL, OPEN_ALWAYS, FILE_ATTRIBUTE_NORMAL, NULL);
     }
     lock->handle = file;

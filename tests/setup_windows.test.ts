@@ -163,22 +163,34 @@ test.if(windows)("the setup repairs the rights of the folders", async () => {
   expect(out).toBe("D:PAI(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICI;FA;;;OWN)\nD:AI(A;ID;FA;;;SY)(A;ID;FA;;;BA)(A;ID;FA;;;OWN)\nD:PAI(A;OICI;FA;;;OWN)");
 });
 
-test.if(windows)("the setup shows each address of this PC, and tests the port", async () => {
+test.if(windows)("the setup shows each address of this PC", async () => {
   const own = Object.values(networkInterfaces()).flat()
     .filter((entry) => entry!.family === "IPv4" && !entry!.internal && !entry!.address.startsWith("169.254."))
     .map((entry) => entry!.address);
   const shown = await functions("Get-LocalAddress");
   expect(shown.err).toBe("");
   expect(shown.out.split("\n").filter(Boolean).sort()).toEqual(own.sort());
-  const rig = await Rig.start();
-  try {
-    expect((await functions(`Test-Answer 127.0.0.1 ${rig.port}`)).out).toBe("True");
-    await rig.stopTarget();
-    expect((await functions(`Test-Answer 127.0.0.1 ${rig.port}`)).out).toBe("False");
-  } finally {
-    await rig.stop();
-  }
 });
+
+test.if(windows)("the short test of the setup accepts only the Target Tool with the key of this PC", async () => {
+  const [rig, other] = [await Rig.start(), await Rig.start()];
+  const program = Bun.listen({ hostname: "127.0.0.1", port: 0, socket: { data() {} } });
+  const check = (port: number) => functions(`Test-Target $env:ALR_SOURCE '${rig.target}' 127.0.0.1 ${port} 2`);
+  try {
+    expect(await check(rig.port)).toEqual({ code: 0, out: "", err: "" });
+    expect(await check(other.port)).toEqual({ code: 1, out: "",
+      err: `Test failed on 127.0.0.1:${other.port}: Another program or another Target Tool uses the port.` });
+    const wrong = await check(program.port);
+    expect(wrong.code).toBe(1);
+    expect(wrong.err).toStartWith(`Test failed on 127.0.0.1:${program.port}: `);
+    await rig.stopTarget();
+    expect((await check(rig.port)).err).toBe(`Test failed on 127.0.0.1:${rig.port}: No program listens on this port.`);
+  } finally {
+    program.stop(true);
+    await rig.stop();
+    await other.stop();
+  }
+}, 120_000);
 
 test.if(windows)("the setup asks three times for the Tools Password", async () => {
   const result = await functions("Set-ToolsPassword $env:ALR_SOURCE", "short\n".repeat(3));

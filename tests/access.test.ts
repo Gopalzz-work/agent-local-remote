@@ -17,6 +17,11 @@ afterEach(async () => {
 /** Runs a program that asks for passwords. Each one is a line of stdin. */
 const type = (name: string, args: string[], env: Record<string, string>, ...lines: string[]): Promise<Result> =>
   run(name, args, { ...env, ALR_TEST_PASSWORD_INPUT: "1" }, lines.map((line) => `${line}\n`).join(""));
+/** The text of an error is a part of the comparison, so that a failure shows its cause. */
+const good = async (result: Promise<Result>) => {
+  const { code, err } = await result;
+  expect({ code, err }).toEqual({ code: 0, err: "" });
+};
 const setPassword = () => type("alr-target", ["password", "--state", rig.target], {}, PASSWORD, PASSWORD);
 const connect = (env: Record<string, string>, password = PASSWORD) => type("alr", ["connect", rig.address], env, password);
 
@@ -24,7 +29,7 @@ const connect = (env: Record<string, string>, password = PASSWORD) => type("alr"
 async function otherController() {
   const env = { ALR_STATE_DIR: join(rig.root, `controller${others.length + 2}`) };
   others.push(env);
-  expect((await connect(env)).code).toBe(0);
+  await good(connect(env));
   const id = (await run("alr-broker", ["key"], env)).out.trim();
   return { env, id, alr: (...args: string[]) => run("alr", args, env) };
 }
@@ -92,7 +97,7 @@ test("a removed Controller loses its open connection and needs the Tools Passwor
   expect(refused.err).toContain("The Target does not know the key of this Controller. Use alr connect.");
   expect((await controllers()).map((entry) => entry.this_controller)).toEqual(["yes"]);
   expect((await connect(other.env, "wrong horse battery")).code).toBe(255);
-  expect((await connect(other.env)).code).toBe(0);
+  await good(connect(other.env));
   expect(await controllers()).toHaveLength(2);
 });
 
@@ -125,7 +130,7 @@ test("a changed Tools Password works immediately, and the Controllers keep their
   const third = { ALR_STATE_DIR: join(rig.root, "controller9") };
   others.push(third);
   expect((await connect(third)).err).toBe("error: The Tools Password is wrong.\n");
-  expect((await connect(third, NEW_PASSWORD)).code).toBe(0);
+  await good(connect(third, NEW_PASSWORD));
 });
 
 test("a Tools Password that breaks a rule changes nothing, and no file has the password", async () => {
@@ -155,8 +160,36 @@ test("a Controller that removes itself changes only its own access", async () =>
   expect((await other.alr("ping", rig.address)).code).toBe(255);
   expect((await rig.alr("ping", rig.address)).code).toBe(0);
   expect(await controllers()).toHaveLength(1);
-  expect((await connect(other.env)).code).toBe(0);
+  await good(connect(other.env));
 });
+
+// A virus scanner or a backup program does this. FileShare Read: Windows refuses to replace and to delete the file.
+test.if(process.platform === "win32")("a program that keeps the state files in use for a moment does not stop a change", async () => {
+  rig = await Rig.start({ trust: false });
+  await setPassword();
+  await run("alr-target", ["key", "--state", rig.target]);
+  const files = [join(rig.controller, "trusted_targets"), join(rig.controller, "known_targets"), join(rig.target, "trusted_controllers"),
+    join(rig.target, "login_delay"), join(rig.target, "no_compression")];
+  const holder = Bun.spawn(["powershell.exe", "-NoProfile", "-NonInteractive", "-Command", `
+    $files = $env:ALR_FILES -split '\\|'; 'ready'
+    while ($true) {
+      $open = foreach ($file in $files) { try { [IO.File]::Open($file, 'Open', 'Read', 'Read') } catch { } }
+      [Threading.Thread]::Sleep(150)
+      foreach ($one in $open) { $one.Close() }
+      [Threading.Thread]::Sleep(30)
+    }`], { env: { ...process.env, ALR_FILES: files.join("|") }, stdin: "ignore", stdout: "pipe", stderr: "inherit" });
+  try {
+    await holder.stdout.getReader().read();
+    for (let i = 0; i < 3; i++) {
+      await good(connect(rig.env));
+      for (const state of ["off", "on"]) await good(rig.alr("compression", rig.address, state));
+      await good(rig.alr("remove", rig.address));
+    }
+  } finally {
+    holder.kill();
+    await holder.exited;
+  }
+}, 120_000);
 
 test("the last Controller does not remove a Target Tool that the Setup Kit did not install", async () => {
   rig = await Rig.start();

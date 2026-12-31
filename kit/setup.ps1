@@ -191,11 +191,17 @@ function Get-LocalAddress {
     @($found | Sort-Object Order, Address | ForEach-Object { $_.Address })
 }
 
-function Test-Answer([string]$Address, [int]$Port) {
-    $client = New-Object Net.Sockets.TcpClient
-    try { return $client.ConnectAsync($Address, $Port).Wait(5000) -and $client.Connected }
-    catch { return $false }
-    finally { $client.Close() }
+# The program compares the key of the Target Tool that answers with the key in the state folder, as on Linux. So another
+# program on the port is an error.
+function Test-Target([string]$Program, [string]$State, [string]$Address, [int]$Port, [int]$Tries) {
+    # With 'Stop', Windows PowerShell stops at the first text on the standard error of a program.
+    $ErrorActionPreference = 'Continue'
+    for ($try = 1; ; $try++) {
+        $text = & $Program check --state $State --address $Address --port $Port 2>&1
+        if ($LASTEXITCODE -eq 0) { return }
+        if ($try -ge $Tries) { throw "Test failed on ${Address}:${Port}: $("$text" -replace '^error: ')" }
+        Start-Sleep -Seconds 1
+    }
 }
 
 function Start-Alr([string]$State) {
@@ -222,13 +228,13 @@ function Show-Account([string]$Sid) {
     }
 }
 
-function Show-Result([int]$Port) {
+function Show-Result([string]$Program, [string]$State, [int]$Port) {
     $suffix = if ($Port -eq $DefaultPort) { '' } else { ":$Port" }
     $addresses = @(Get-LocalAddress)
-    if (-not (Test-Answer '127.0.0.1' $Port)) { throw "Test failed: the Target Tool does not answer on port $Port." }
-    foreach ($address in $addresses) {
-        if (-not (Test-Answer $address $Port)) { throw "Test failed: the Target Tool does not answer on ${address}:$Port." }
-    }
+    Test-Target $Program $State '127.0.0.1' $Port 15
+    foreach ($address in $addresses) { Test-Target $Program $State $address $Port 3 }
+    # A program can answer for a moment and then stop.
+    if ((Get-Service -Name $ServiceName).Status -ne 'Running') { throw "The service stopped. See the file $(Join-Path $State 'service.log')." }
     Write-Host "Test passed: the Target Tool answers on port $Port."
     if ($addresses.Count -eq 0) {
         Write-Warning 'This PC has no network address now. Connect it to the local network.'
@@ -266,7 +272,7 @@ function Install-Alr([int]$Port, [string]$Account, [bool]$NewPassword) {
     Set-FirewallRule $program $Port
     Start-Alr $state
     Show-Account $sid
-    Show-Result $Port
+    Show-Result $program $state $Port
 }
 
 # The processes that use the program: the holders of the Jobs. Each Job stops together with its holder.

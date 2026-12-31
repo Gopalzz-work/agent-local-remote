@@ -107,10 +107,10 @@ bool alr_store_remove(const char *path)
         return error == ERROR_FILE_NOT_FOUND || error == ERROR_PATH_NOT_FOUND;
     }
     for (bool more = true; more; more = FindNextFileW(search, &item) != 0) {
-        /* RemoveDirectoryW finds each failure. */
         if ((item.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) == 0 && name_of(&item, name, sizeof name) &&
-            alr_path_join(path, name, full, sizeof full)) {
-            (void)alr_file_remove(full);
+            alr_path_join(path, name, full, sizeof full) && alr_windows_wide(full, wide, ALR_MAX_PATH_BYTES)) {
+            /* RemoveDirectoryW finds each failure. alr_file_remove would wait for each file that is in use. */
+            (void)DeleteFileW(wide);
         }
     }
     (void)FindClose(search); /* It was only for reading. */

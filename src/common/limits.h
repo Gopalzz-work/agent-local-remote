@@ -122,6 +122,8 @@
 /* After this time with no packet, a side asks for a sign of life. The answer must come in time. */
 #define ALR_QUIET_MS 5000U
 #define ALR_ANSWER_MS 10000U
+/* Windows: the wait for the report about a canceled transfer. After it, its buffers stay reserved. */
+#define ALR_CANCEL_MS 1000U
 /* The time to send the last bytes of a connection that stops. */
 #define ALR_CLOSE_MS 2000U
 /* The longest sleep of an event loop. It limits how late a time limit is found. */
@@ -168,6 +170,8 @@
 /* An address as text: with a port, and with brackets for IPv6. */
 #define ALR_ADDRESS_TEXT_BYTES 144U
 #define ALR_TRUST_LOCK_MS 1000U
+/* Windows: the time to replace or delete a state file while another program, for example a virus scanner, uses it. */
+#define ALR_STATE_FILE_MS 1000U
 /* The keys of one list. A full file has fewer. */
 #define ALR_MAX_TRUSTED_KEYS 1024U
 /* The Controllers whose name and dates are saved. */
