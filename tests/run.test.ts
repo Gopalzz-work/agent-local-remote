@@ -305,7 +305,8 @@ test.if(windows)("a program in the working folder has no priority over a program
     copyFileSync(join(process.env.SystemRoot!, "System32", "hostname.exe"), join(folder, "whoami.exe"));
     copyFileSync(join(process.env.SystemRoot!, "System32", "hostname.exe"), join(folder, "alr-only-here.exe"));
     const inFolder = (...args: string[]) => rig.alr("run", rig.address, "--cwd", folder, "--exec", ...args);
-    const good = Bun.spawnSync(["whoami"]).stdout.toString();
+    // Windows looks in its own folder before PATH.
+    const good = Bun.spawnSync([join(process.env.SystemRoot!, "System32", "whoami.exe")]).stdout.toString();
     expect((await inFolder("whoami")).out).toBe(good);
     expect((await inFolder("whoami.exe")).out).toBe(good);
     expect((await inFolder("alr-only-here")).err).toContain("It was not found");
