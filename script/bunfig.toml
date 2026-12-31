@@ -1,0 +1,1 @@
+# "alr script" gives this file to Bun, so that Bun does not read a bunfig.toml of the current folder.
