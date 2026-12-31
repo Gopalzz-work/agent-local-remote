@@ -39,7 +39,7 @@ static const char usage[] =
     "as \"alr run\". The other ones return 0. 255 is an error of alr. Options for all commands, such as\n"
     "--json, go before \"job\".";
 
-enum { ARGUMENT_BYTES = 13, FLAGS_AT = 4, SECOND_AT = 4, POSITION_AT = 5, MS_IN_SECOND = 1000, MAX_LIMIT_SECONDS = 4000000 };
+enum { ARGUMENT_BYTES = 13, FLAGS_AT = 4, SECOND_AT = 4, POSITION_AT = 5, MS_IN_SECOND = 1000 };
 enum { MEGABYTE = 1048576, GAP_BYTES = 8, FIRST_OPTION = 2, NOTE_BYTES = 256, LINE_BYTES = 768 };
 
 struct record {
@@ -162,8 +162,10 @@ static void describe(const struct record *record, char *text, size_t size)
 {
     /* The caller gives a buffer with sufficient space. */
     if (record->state == ALR_JOB_ENDED) {
+        /* A text that is too long is cut. */
         (void)snprintf(text, size, "ended with exit code %" PRIu32, record->code);
     } else {
+        /* A text that is too long is cut. */
         (void)snprintf(text, size, "%s%s",
                        record->state == ALR_JOB_STOPPED ? "was "
                        : record->state == ALR_JOB_LOST  ? "is "
@@ -185,9 +187,11 @@ static void print_line(void)
     alr_safe_text(record->controller, ALR_SAFE_SENTENCE);
     /* Each text fits. */
     if (record->state != ALR_JOB_LOST) {
+        /* A text that is too long is cut. */
         (void)snprintf(time, sizeof time, "%" PRIu64 " s", record->seconds);
     }
     if (!record->own) {
+        /* A text that is too long is cut. */
         (void)snprintf(controller, sizeof controller, "%s (%08" PRIx32 ")", record->controller,
                        alr_get_u32(record->controller_id));
     }
@@ -455,7 +459,7 @@ static int wait_for_job(const struct alr_arguments *arguments, uint8_t *content)
     uint32_t seconds = 0;
     const bool with_limit = arguments->count == FIRST_OPTION + 2 &&
                             strcmp(arguments->values[FIRST_OPTION], "--limit") == 0 &&
-                            alr_parse_number(arguments->values[FIRST_OPTION + 1], 1, MAX_LIMIT_SECONDS, &seconds);
+                            alr_parse_number(arguments->values[FIRST_OPTION + 1], 1, ALR_MAX_LIMIT_SECONDS, &seconds);
     if (arguments->count != FIRST_OPTION && !with_limit) {
         return alr_program_usage(usage);
     }
@@ -523,25 +527,22 @@ static int stop_job(const struct alr_arguments *arguments, uint8_t *content)
     return EXIT_SUCCESS;
 }
 
-typedef int (*job_command)(const struct alr_arguments *arguments, uint8_t *content);
-
 static int finish(int code)
 {
     alr_client_close();
     return code;
 }
 
-/* For the commands that need a Job. The first bytes of the content are its number. */
-static int run_with_number(const struct alr_arguments *arguments, job_command run)
+/* For the commands that need a Job. The first bytes of the content are its number. False: the arguments are wrong. */
+static bool read_number(const struct alr_arguments *arguments, uint8_t content[ARGUMENT_BYTES])
 {
-    uint8_t content[ARGUMENT_BYTES] = {0};
     uint32_t number = 0;
     if (arguments->count < FIRST_OPTION || arguments->values[0][0] == '\0' ||
         !alr_parse_number(arguments->values[1], 1, UINT32_MAX, &number)) {
-        return alr_program_usage(usage);
+        return false;
     }
     alr_put_u32(content, number);
-    return finish(run(arguments, content));
+    return true;
 }
 
 int alr_command_job_start(const struct alr_arguments *arguments)
@@ -556,20 +557,24 @@ int alr_command_job_list(const struct alr_arguments *arguments)
 
 int alr_command_job_read(const struct alr_arguments *arguments)
 {
-    return run_with_number(arguments, read_job);
+    uint8_t content[ARGUMENT_BYTES] = {0};
+    return finish(read_number(arguments, content) ? read_job(arguments, content) : alr_program_usage(usage));
 }
 
 int alr_command_job_wait(const struct alr_arguments *arguments)
 {
-    return run_with_number(arguments, wait_for_job);
+    uint8_t content[ARGUMENT_BYTES] = {0};
+    return finish(read_number(arguments, content) ? wait_for_job(arguments, content) : alr_program_usage(usage));
 }
 
 int alr_command_job_send(const struct alr_arguments *arguments)
 {
-    return run_with_number(arguments, send_to_job);
+    uint8_t content[ARGUMENT_BYTES] = {0};
+    return finish(read_number(arguments, content) ? send_to_job(arguments, content) : alr_program_usage(usage));
 }
 
 int alr_command_job_stop(const struct alr_arguments *arguments)
 {
-    return run_with_number(arguments, stop_job);
+    uint8_t content[ARGUMENT_BYTES] = {0};
+    return finish(read_number(arguments, content) ? stop_job(arguments, content) : alr_program_usage(usage));
 }

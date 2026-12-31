@@ -10,7 +10,7 @@
 #include "platform/files.h"
 #include "platform/platform.h"
 
-enum { PATH_CHARS = ALR_MAX_FILE_PATH_BYTES, PREFIX_CHARS = 8, SECURITY_BYTES = 65536, NAME_TRIES = 8 };
+enum { PATH_CHARS = ALR_MAX_FILE_PATH_BYTES, PREFIX_CHARS = 8, SECURITY_BYTES = 65536 };
 
 /* The attributes that a new version of a file keeps. */
 #define KEPT_ATTRIBUTES (FILE_ATTRIBUTE_HIDDEN | FILE_ATTRIBUTE_SYSTEM | FILE_ATTRIBUTE_ARCHIVE | FILE_ATTRIBUTE_NOT_CONTENT_INDEXED)
@@ -209,7 +209,7 @@ static enum alr_disk_status create_temporary(struct alr_disk_replace *replace, D
         return ALR_DISK_BAD_PATH;
     }
     const int folder = (int)(slash - replace->path);
-    for (int i = 0; i < NAME_TRIES; i++) {
+    for (int i = 0; i < ALR_TEMPORARY_NAME_TRIES; i++) {
         counter++;
         const int length = snprintf(replace->temporary, sizeof replace->temporary, "%.*s\\.alr-%lx-%llx-%x.tmp",
                                     folder, replace->path, GetCurrentProcessId(),

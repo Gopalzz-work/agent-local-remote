@@ -6,7 +6,7 @@ import { literalsOf, toExpression } from "./literals";
 import { logged } from "./log";
 import type { AlrCopyResult, AlrEntry, AlrFiles, AlrGrepOptions, AlrMatch } from "./alr";
 
-const Operation = { read: 16, write: 17, edit: 18, list: 32, find: 33, search: 34, move: 35, delete: 36, put: 50, get: 51 } as const;
+export const Operation = { read: 16, write: 17, edit: 18, list: 32, find: 33, search: 34, move: 35, delete: 36, put: 50, get: 51 } as const;
 const kinds = ["special", "file", "folder", "link", "special"] as const;
 /** The first bytes of a file. A null byte there means that it is not a text, as in src/target/op_search.c. */
 const TEXT_CHECK_BYTES = 16384;
@@ -29,8 +29,8 @@ const checkPath = (path: unknown) => {
   return path;
 };
 
-/** The versions of the files that this Script read or wrote: Target and path to version. See ticket-12 rules in
- * src/target/version.h. An edit sends the version, so that it fails if another program changed the file. */
+/** The versions of the files that this Script read or wrote: Target and path to version. src/target/version.h
+ * explains them. An edit sends the version, so that it fails if another program changed the file. */
 const versions = new Map<string, string>();
 /** Changes of one file run one after the other, so that each one knows the version of the last one. */
 const changes = new Map<string, Promise<unknown>>();

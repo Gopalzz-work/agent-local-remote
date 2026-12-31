@@ -16,12 +16,7 @@
 #include "platform/files.h"
 
 /* A user SID as text has less than 190 characters, and the text for the rights can have two. */
-enum { COMMAND_CHARS = 2 * ALR_MAX_PATH_BYTES, SDDL_CHARS = 512, TOKEN_USER_BYTES = sizeof(TOKEN_USER) + SECURITY_MAX_SID_SIZE };
-
-union token_user {
-    TOKEN_USER user;
-    BYTE bytes[TOKEN_USER_BYTES];
-};
+enum { COMMAND_CHARS = 2 * ALR_MAX_PATH_BYTES, SDDL_CHARS = 512 };
 
 bool alr_windows_wide(const char *text, wchar_t *wide, size_t count)
 {
@@ -51,13 +46,26 @@ void alr_windows_text(const wchar_t *wide, char *text, size_t size)
     text[written < 0 ? 0 : written] = '\0';
 }
 
-static bool token_user(HANDLE token, union token_user *result)
+HANDLE alr_windows_new_group(DWORD more)
+{
+    JOBOBJECT_EXTENDED_LIMIT_INFORMATION limits = {
+        .BasicLimitInformation = {.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE | more}};
+    HANDLE group = CreateJobObjectW(NULL, NULL);
+    if (group != NULL &&
+        !SetInformationJobObject(group, JobObjectExtendedLimitInformation, &limits, sizeof limits)) {
+        (void)CloseHandle(group); /* It has no process, and the caller reports the error. */
+        return NULL;
+    }
+    return group;
+}
+
+static bool token_user(HANDLE token, union alr_token_user *result)
 {
     DWORD size = 0;
     return GetTokenInformation(token, TokenUser, result, sizeof *result, &size) != 0;
 }
 
-static bool process_user(union token_user *result)
+static bool process_user(union alr_token_user *result)
 {
     HANDLE token = NULL;
     if (!OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &token)) {
@@ -70,15 +78,15 @@ static bool process_user(union token_user *result)
 
 bool alr_windows_same_user(HANDLE token)
 {
-    union token_user self;
-    union token_user other;
+    union alr_token_user self;
+    union alr_token_user other;
     return process_user(&self) && token_user(token, &other) &&
            EqualSid(self.user.User.Sid, other.user.User.Sid) != 0;
 }
 
 bool alr_windows_own_object(HANDLE object)
 {
-    union token_user self;
+    union alr_token_user self;
     PSID owner = NULL;
     PSECURITY_DESCRIPTOR descriptor = NULL;
     if (!process_user(&self) || GetSecurityInfo(object, SE_KERNEL_OBJECT, OWNER_SECURITY_INFORMATION, &owner, NULL,
@@ -99,7 +107,7 @@ void alr_windows_share_with_system(void)
 
 static bool private_access(SECURITY_ATTRIBUTES *attributes, bool with_owner)
 {
-    union token_user self;
+    union alr_token_user self;
     wchar_t *sid = NULL;
     if (!process_user(&self) || !ConvertSidToStringSidW(self.user.User.Sid, &sid)) {
         return false;

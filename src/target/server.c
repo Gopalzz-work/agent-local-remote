@@ -21,7 +21,7 @@
 #include "target/requests.h"
 #include "target/update_run.h"
 
-enum { PLACES = ALR_LOGIN_PLACES, ACCEPTS_PER_PASS = 4, CLOSE_WAIT_MS = 50 };
+enum { PLACES = ALR_LOGIN_PLACES };
 
 /* One connection. It is a guest until its key is known. */
 struct controller {
@@ -123,7 +123,7 @@ static size_t find_place(void)
 
 static bool accept_controllers(uint64_t now)
 {
-    for (size_t i = 0; i < ACCEPTS_PER_PASS; i++) {
+    for (size_t i = 0; i < ALR_ACCEPTS_PER_PASS; i++) {
         struct alr_io *io = alr_io_accept(server.listener);
         if (io == NULL) {
             return i > 0;
@@ -293,7 +293,7 @@ static void serve(void)
         if (!moved && server.update_at == 0) {
             alr_commands_prepare();
         }
-        alr_io_wait(moved ? 0 : server.update_at != 0 ? CLOSE_WAIT_MS : ALR_LOOP_MS);
+        alr_io_wait(moved ? 0 : server.update_at != 0 ? ALR_UPDATE_POLL_MS : ALR_LOOP_MS);
     }
 }
 
@@ -322,6 +322,7 @@ int alr_server_run(const struct alr_server_options *options)
         return alr_program_error("The Target Tool gets no memory.");
     }
     if (!alr_program_file_start()) {
+        /* Only for the log. */
         (void)fprintf(stderr, "error: The path of the program is not known, so no update is possible.\n");
     }
     if (!alr_identity_open(options->folder, &identity)) {

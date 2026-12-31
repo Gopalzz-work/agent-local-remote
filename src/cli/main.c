@@ -77,7 +77,7 @@ enum { COMMANDS = sizeof commands / sizeof commands[0] };
 
 static int print_usage(void)
 {
-    /* The exit code reports the error, also when stderr is closed. */
+    /* For each text here: the exit code reports the error, also when stderr is closed. */
     (void)fprintf(stderr, "usage: alr --version\n");
     for (size_t i = 0; i < COMMANDS; i++) {
         (void)fprintf(stderr, "       %s\n", commands[i].usage);

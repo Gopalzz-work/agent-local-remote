@@ -75,20 +75,6 @@ static HANDLE open_stream(FILE *file, const wchar_t *name)
     return copy;
 }
 
-/* When this process ends, Windows closes the last handle of the group and stops the program. */
-static HANDLE make_group(void)
-{
-    JOBOBJECT_EXTENDED_LIMIT_INFORMATION limits = {
-        .BasicLimitInformation = {.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE}};
-    HANDLE group = CreateJobObjectW(NULL, NULL);
-    if (group != NULL &&
-        !SetInformationJobObject(group, JobObjectExtendedLimitInformation, &limits, sizeof limits)) {
-        (void)CloseHandle(group); /* The caller reports the error. */
-        return NULL;
-    }
-    return group;
-}
-
 /* The program gets only the three streams, and it is in the group before it runs. */
 static HANDLE start(const wchar_t *path, wchar_t *line, HANDLE streams[STREAMS], HANDLE group)
 {
@@ -118,7 +104,7 @@ static HANDLE start(const wchar_t *path, wchar_t *line, HANDLE streams[STREAMS],
     }
     if (!AssignProcessToJobObject(group, process.hProcess) || ResumeThread(process.hThread) == (DWORD)-1) {
         (void)TerminateProcess(process.hProcess, 1); /* It did not run yet. */
-        (void)CloseHandle(process.hProcess);
+        (void)CloseHandle(process.hProcess);         /* The caller reports the error. */
         process.hProcess = NULL;
     }
     (void)CloseHandle(process.hThread); /* The program continues without this handle. */
@@ -171,7 +157,7 @@ bool alr_terminal_run(const struct alr_terminal_run *run, int *code)
     run->last_error[0] = '\0';
     const HANDLE own[2] = {open_stream(run->input, L"CONIN$"), open_stream(run->output, L"CONOUT$")};
     HANDLE terminal = open_terminal(L"CONOUT$");
-    HANDLE group = make_group();
+    HANDLE group = alr_windows_new_group(0);
     const bool started = own[0] != INVALID_HANDLE_VALUE && own[1] != INVALID_HANDLE_VALUE &&
                          terminal != INVALID_HANDLE_VALUE && group != NULL &&
                          run_with(run, own, terminal, group, code);
@@ -181,10 +167,10 @@ bool alr_terminal_run(const struct alr_terminal_run *run, int *code)
         }
     }
     if (terminal != INVALID_HANDLE_VALUE) {
-        (void)CloseHandle(terminal);
+        (void)CloseHandle(terminal); /* The person already saw all text. */
     }
     if (group != NULL) {
-        (void)CloseHandle(group);
+        (void)CloseHandle(group); /* The program ended. */
     }
     return started;
 }

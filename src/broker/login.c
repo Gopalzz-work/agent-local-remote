@@ -25,7 +25,7 @@ struct goal {
 };
 
 /* One more character shows that a password is too long. */
-enum { TRIES = 3, PASSWORD_BYTES = ALR_MAX_PASSWORD_CHARS + 2, TEXT_BYTES = 256 };
+enum { PASSWORD_BYTES = ALR_MAX_PASSWORD_CHARS + 2, TEXT_BYTES = 256 };
 
 enum outcome {
     RUNNING,
@@ -200,7 +200,7 @@ static void run_tries(struct attempt *attempt, const struct goal *goal, const st
 {
     char password[PASSWORD_BYTES];
     end_with(attempt, STOP, "Nobody typed the Tools Password.");
-    for (int i = 0; i < TRIES; i++) {
+    for (int i = 0; i < ALR_PASSWORD_TRIES; i++) {
         if (!alr_terminal_ask("Tools Password: ", password, sizeof password)) {
             break; /* The text of the last try stays. */
         }

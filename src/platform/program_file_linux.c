@@ -10,6 +10,7 @@
 
 #include "common/limits.h"
 #include "platform/copy.h"
+#include "platform/linux_common.h"
 
 enum { PROGRAM_MODE = 0755, SCRIPT_MODE = 0644 };
 
@@ -73,15 +74,7 @@ bool alr_program_file_open(enum alr_new_file file)
 
 bool alr_program_file_write(const uint8_t *data, size_t size)
 {
-    size_t done = 0;
-    while (done < size) {
-        const ssize_t part = write(files.output, data + done, size - done);
-        if (part < 0 && errno != EINTR) {
-            return false;
-        }
-        done += part > 0 ? (size_t)part : 0;
-    }
-    return true;
+    return alr_linux_write_all(files.output, data, size);
 }
 
 bool alr_program_file_close(void)

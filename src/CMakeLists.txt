@@ -12,6 +12,7 @@ if(WIN32)
 else()
   add_library(alr_platform STATIC
     platform/disk.c platform/memory.c platform/disk_linux.c platform/files_linux.c platform/folder_linux.c platform/io_linux.c
+    platform/write_linux.c
     platform/new_entry_linux.c
     platform/network.c platform/network_linux.c platform/platform_linux.c
     platform/process_linux.c platform/records_linux.c

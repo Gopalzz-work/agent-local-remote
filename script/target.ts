@@ -4,18 +4,16 @@
 import { readAlr, request, Status } from "./broker";
 import { Command, type Settings } from "./command";
 import { AlrError, callSite, traced } from "./errors";
-import { makeFiles } from "./files";
+import { makeFiles, Operation } from "./files";
 import { makeJobs, readRecord } from "./jobs";
 import { makeSystem } from "./system";
 import type { ShellKind } from "./quote";
 import type { AlrKnownTarget, AlrShell, AlrTarget } from "./alr";
 
-const LIST = 32;
-
 /** Only Linux has the path "/". On Windows it is not a full path, and that error comes before any work. */
 async function findShell(target: string): Promise<ShellKind> {
   try {
-    await request({ target, operation: LIST, arguments: Buffer.from("/") });
+    await request({ target, operation: Operation.list, arguments: Buffer.from("/") });
     return "posix";
   } catch (error) {
     if (error instanceof AlrError && error.status === Status.badRequest) return "powershell";

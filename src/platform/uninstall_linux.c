@@ -20,6 +20,7 @@ enum { SCRIPT_BYTES = 64 };
 static _Noreturn void start(const char *script)
 {
     char commands[SCRIPT_BYTES];
+    /* A text that is too long is cut. */
     (void)snprintf(commands, sizeof commands, "sleep %u; exec /bin/sh \"$0\" --remove",
                    ALR_UNINSTALL_DELAY_SECONDS); /* The text always fits. */
     (void)execlp("systemd-run", "systemd-run", "--quiet", "--collect", "--no-block", "--unit=alr-remove", "/bin/sh",

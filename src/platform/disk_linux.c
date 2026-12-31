@@ -14,6 +14,7 @@
 #include "common/bytes.h"
 #include "platform/disk_linux.h"
 #include "platform/files.h"
+#include "platform/linux_common.h"
 #include "platform/platform.h"
 
 /* realpath writes up to PATH_MAX bytes. */
@@ -26,8 +27,7 @@ enum {
     EXECUTE_BITS = 0111,
     PERMISSION_BITS = 0777,
     MODE_BITS = 07777,
-    ACL_BYTES = 4096,
-    NAME_TRIES = 8
+    ACL_BYTES = 4096
 };
 
 static const char access_list[] = "system.posix_acl_access";
@@ -222,7 +222,7 @@ static enum alr_disk_status create_temporary(struct alr_disk_replace *replace, m
         return ALR_DISK_BAD_PATH;
     }
     const int folder = (int)(slash - replace->path);
-    for (int i = 0; i < NAME_TRIES; i++) {
+    for (int i = 0; i < ALR_TEMPORARY_NAME_TRIES; i++) {
         counter++;
         const int length = snprintf(replace->temporary, sizeof replace->temporary, "%.*s/.alr-%lx-%lx-%x.tmp", folder,
                                     replace->path, (unsigned long)getpid(),
@@ -312,15 +312,7 @@ void alr_disk_replace_expect(struct alr_disk_replace *replace, const struct alr_
 enum alr_disk_status alr_disk_replace_write(struct alr_disk_replace *replace, const uint8_t *data, size_t size)
 {
     assert(replace->open);
-    size_t done = 0;
-    while (done < size) {
-        const ssize_t part = write(replace->descriptor, data + done, size - done);
-        if (part < 0 && errno != EINTR) {
-            return alr_linux_disk_reason(errno);
-        }
-        done += part > 0 ? (size_t)part : 0;
-    }
-    return ALR_DISK_OK;
+    return alr_linux_write_all(replace->descriptor, data, size) ? ALR_DISK_OK : alr_linux_disk_reason(errno);
 }
 
 enum alr_disk_status alr_disk_replace_save(struct alr_disk_replace *replace)

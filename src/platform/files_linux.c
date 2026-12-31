@@ -10,6 +10,7 @@
 
 #include "common/bytes.h"
 #include "common/limits.h"
+#include "platform/linux_common.h"
 #include "platform/platform.h"
 
 enum { FOLDER_MODE = 0700, FILE_MODE = 0600, LOCK_POLL_MS = 10 };
@@ -83,19 +84,6 @@ enum alr_file_status alr_file_read(const char *path, uint8_t *data, size_t size,
     return complete ? ALR_FILE_OK : ALR_FILE_FAILED;
 }
 
-static bool write_all(int file, const uint8_t *data, size_t size)
-{
-    size_t done = 0;
-    while (done < size) {
-        const ssize_t part = write(file, data + done, size - done);
-        if (part < 0 && errno != EINTR) {
-            return false;
-        }
-        done += part > 0 ? (size_t)part : 0;
-    }
-    return fsync(file) == 0;
-}
-
 bool alr_file_write(const char *path, const uint8_t *data, size_t size)
 {
     char temporary[ALR_MAX_PATH_BYTES];
@@ -107,7 +95,7 @@ bool alr_file_write(const char *path, const uint8_t *data, size_t size)
     if (file == -1) {
         return false;
     }
-    const bool written = write_all(file, data, size);
+    const bool written = alr_linux_write_all(file, data, size) && fsync(file) == 0;
     if (close(file) != 0 || !written || rename(temporary, path) != 0) {
         (void)alr_file_remove(temporary); /* The write already failed, and the caller reports it. */
         return false;

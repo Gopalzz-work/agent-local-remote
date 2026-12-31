@@ -70,6 +70,7 @@ static void read_config(SC_HANDLE service, struct alr_service_info *info)
 static bool list_failed(struct alr_system_error *error)
 {
     const DWORD number = GetLastError();
+    /* A text that is too long is cut. */
     (void)snprintf(error->text, sizeof error->text,
                    number == ERROR_ACCESS_DENIED ? "The permission to list the services is missing (error %lu)."
                                                  : "Windows does not give the services (error %lu).",
@@ -188,10 +189,12 @@ static bool wait_for(struct change *change, const char *word, DWORD pending, DWO
         return true;
     }
     if (change->status.dwCurrentState == pending) {
+        /* A text that is too long is cut. */
         (void)snprintf(change->error->text, sizeof change->error->text,
                        "The service %s did not %s in 60 seconds.", change->name, word);
         return false;
     }
+    /* A text that is too long is cut. */
     (void)snprintf(change->error->text, sizeof change->error->text,
                    "The service %s did not %s. Its state is %s, and its exit code is %lu.", change->name, word,
                    state_of(change->status.dwCurrentState), change->status.dwWin32ExitCode);
@@ -263,6 +266,7 @@ static bool run_action(struct change *change, enum alr_service_action action, ui
         return false;
     }
     if (change->status.dwProcessId == protected_process) {
+        /* A text that is too long is cut. */
         (void)snprintf(change->error->text, sizeof change->error->text,
                        "This service is the Target Tool. Without it, alr has no access to the Target.");
         return false;

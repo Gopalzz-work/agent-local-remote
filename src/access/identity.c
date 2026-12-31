@@ -135,6 +135,7 @@ int alr_identity_print(const char *folder)
     uint8_t id[ALR_TLS_KEY_ID_BYTES];
     char hex[HEX_CHARS + 1];
     if (!alr_identity_open(folder, &identity)) {
+        /* The exit code reports the error, also when stderr is closed. */
         (void)fprintf(stderr, "error: The key file in %s cannot be used.\n", folder);
         return ALR_EXIT_ERROR; /* The exit code reports the error, also when stderr is closed. */
     }

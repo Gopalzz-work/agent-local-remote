@@ -98,12 +98,14 @@ bool alr_visit_finish(struct alr_request *request, struct alr_visit *visit)
     }
     char text[ALR_MAX_RESULT_TEXT_BYTES] = "";
     if (visit->found >= ALR_MAX_FOUND) {
+        /* A text that is too long is cut. */
         (void)snprintf(text, sizeof text, "The search stopped after %" PRIu32 " results.", visit->found);
     } else if (visit->failed > 0) {
         /* The last part is cut if it is too long. */
         const int length = snprintf(text, sizeof text, "%" PRIu32 " files or folders were not read. The first one: ",
                                     visit->failed);
         assert(length > 0 && (size_t)length < sizeof text);
+        /* A text that is too long is cut. */
         (void)snprintf(text + length, sizeof text - (size_t)length, "%s", visit->first_failure);
     }
     alr_request_finish(request, ALR_STATUS_OK, visit->found, text);

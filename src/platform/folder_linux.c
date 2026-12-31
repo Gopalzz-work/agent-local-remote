@@ -200,7 +200,9 @@ enum alr_disk_status alr_folder_next(struct alr_folder *folder, struct alr_entry
         const uint8_t *item = (const uint8_t *)folder->data + folder->next;
         uint16_t size = 0;
         alr_copy(&size, item + SIZE_OFFSET, sizeof size);
-        assert(size > NAME_OFFSET && size <= folder->used - folder->next);
+        if (size <= NAME_OFFSET || size > folder->used - folder->next) {
+            return ALR_DISK_FAILED; /* The driver of the volume is damaged. */
+        }
         const char *name = (const char *)item + NAME_OFFSET;
         const size_t length = strnlen(name, size - (size_t)NAME_OFFSET);
         folder->next += size;

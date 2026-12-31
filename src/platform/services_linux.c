@@ -102,7 +102,10 @@ static bool read_line(FILE *file, char *line, size_t size)
     const size_t length = strcspn(line, "\n");
     if (length < size && line[length] == '\0') {
         int character = fgetc(file);
-        while (character != EOF && character != '\n') {
+        for (size_t i = 0; character != EOF && character != '\n'; i++) {
+            if (i == ALR_MAX_SERVICE_LINE_BYTES) {
+                return false; /* The end of the pipe then stops systemctl, and end_systemctl reports an error. */
+            }
             character = fgetc(file);
         }
     }

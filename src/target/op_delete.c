@@ -10,9 +10,8 @@
  * A delete never follows a link: platform/folder.h opens each folder from the open folder above it. It
  * continues after an entry that is not possible, and the result has the number of these entries. */
 
-/* ENTRIES: in one turn, so that the other requests also get turns. TRIES: another program can make new files in a
- * folder that alr just made empty. */
-enum { ENTRIES = 16, TRIES = 3 };
+/* In one turn, so that the other requests also get turns. */
+enum { ENTRIES = 16 };
 
 struct deletion {
     struct alr_visit *visit; /* NULL: the request waits for one. */
@@ -75,7 +74,7 @@ static void leave_folder(struct deletion *deletion)
         return;
     }
     enum alr_disk_status status = alr_walk_remove(walk);
-    if (status == ALR_DISK_NOT_EMPTY && deletion->tries[walk->depth] < TRIES) {
+    if (status == ALR_DISK_NOT_EMPTY && deletion->tries[walk->depth] < ALR_DELETE_TRIES) {
         deletion->tries[walk->depth]++;
         status = alr_walk_again(walk);
         if (status == ALR_DISK_OK) {
@@ -94,6 +93,7 @@ static void finish(struct alr_request *request, const struct alr_visit *visit)
                                     "%" PRIu32 " files or folders were not deleted, and %" PRIu32 " were. The first one: ",
                                     visit->failed, visit->found);
         if (length > 0 && (size_t)length < sizeof text) {
+            /* A text that is too long is cut. */
             (void)snprintf(text + length, sizeof text - (size_t)length, "%s", visit->first_failure);
         }
     }

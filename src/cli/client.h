@@ -27,6 +27,9 @@ struct alr_stream *alr_client_request(uint16_t operation, const char *target, co
  * so that this call does not sleep. Returns false if the Broker is lost. */
 bool alr_client_turn(bool moved);
 
+/* Waits for the result of a request that sends and gets no data. NULL if the Broker is lost. */
+const struct alr_result *alr_client_wait(const struct alr_stream *stream);
+
 /* Prints the error of a result and returns the exit code of the CLI. */
 int alr_client_report(const struct alr_result *result);
 int alr_client_report_lost(void);

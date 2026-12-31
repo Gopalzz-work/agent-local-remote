@@ -41,6 +41,7 @@ void alr_broker_operation(uint16_t id, struct alr_result *result)
         }
     }
     result->status = ALR_STATUS_UNKNOWN_OPERATION;
+    /* A text that is too long is cut. */
     (void)snprintf(result->text, sizeof result->text,
                    "The Broker does not know this operation, or the request names no Target.");
 }

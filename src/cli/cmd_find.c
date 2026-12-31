@@ -60,6 +60,7 @@ static void add_sized(struct request *request, const char *text)
 static void time_text(int64_t seconds, char text[TIME_BYTES])
 {
     if (seconds < 0 || seconds > INT64_C(253402300799)) {
+        /* A text that is too long is cut. */
         (void)snprintf(text, TIME_BYTES, "-");
         return;
     }
@@ -70,6 +71,7 @@ static void time_text(int64_t seconds, char text[TIME_BYTES])
     const uint32_t year = (day - day / 1460U + day / 36524U - day / 146096U) / 365U;
     const uint32_t rest = day - (365U * year + year / 4U - year / 100U);
     const uint32_t month = (5U * rest + 2U) / 153U;
+    /* A text that is too long is cut. */
     (void)snprintf(text, TIME_BYTES, "%04" PRIu32 "-%02" PRIu32 "-%02" PRIu32 "T%02" PRIu32 ":%02" PRIu32 ":%02" PRIu32 "Z",
                    year + era * 400U + (month > 9U ? 1U : 0U), month < 10U ? month + 3U : month - 9U,
                    rest - (153U * month + 2U) / 5U + 1U, second / 3600U, second / 60U % 60U, second % 60U);
@@ -139,9 +141,11 @@ static bool print_list(struct line *line, const uint8_t *record, size_t size)
     alr_output_row_known("kind", kind);
     if (record[0] == ALR_ENTRY_FILE) {
         alr_output_row_number("bytes", get_u64(record + 1));
+        /* A text that is too long is cut. */
         (void)snprintf(numbers, sizeof numbers, "\t%" PRIu64 "\t%s\t", get_u64(record + 1), time);
     } else {
         alr_output_row_null("bytes");
+        /* A text that is too long is cut. */
         (void)snprintf(numbers, sizeof numbers, "\t-\t%s\t", time);
     }
     alr_output_row_known("modified", strcmp(time, "-") == 0 ? "" : time);
@@ -178,6 +182,7 @@ static bool print_search(struct line *line, const uint8_t *record, size_t size)
         return false;
     }
     const uint8_t *path = record + ALR_SEARCH_HEADER_BYTES;
+    /* A text that is too long is cut. */
     (void)snprintf(number, sizeof number, ":%" PRIu32 ":", alr_get_u32(record + 1));
     const bool cut_start = (flags & (uint32_t)ALR_FOUND_CUT_START) != 0;
     const bool cut_end = (flags & (uint32_t)ALR_FOUND_CUT_END) != 0;
@@ -248,8 +253,10 @@ static int print_end(uint16_t operation, const struct alr_result *result)
     alr_output_data_number("count", result->code);
     if (result->text[0] != '\0') {
         alr_output_data_text("note", result->text);
+        /* A text that is too long is cut. */
         (void)snprintf(note, sizeof note, "note: %s\n", result->text);
     } else if (result->code == 0) {
+        /* A text that is too long is cut. */
         (void)snprintf(note, sizeof note, "nothing found\n");
     }
     return alr_output_write(ALR_OUTPUT_STDERR, (const uint8_t *)note, strlen(note)) ? 0 : ALR_EXIT_ERROR;

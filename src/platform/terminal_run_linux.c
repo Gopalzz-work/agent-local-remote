@@ -12,6 +12,7 @@
 #include <unistd.h>
 
 #include "common/limits.h"
+#include "platform/linux_common.h"
 #include "platform/platform.h"
 #include "platform/terminal.h"
 
@@ -50,18 +51,6 @@ static _Noreturn void start(const struct alr_terminal_run *run, int terminal, in
     _exit(NOT_STARTED);
 }
 
-static void show(int terminal, const char *part, size_t size)
-{
-    size_t done = 0;
-    while (done < size) {
-        const ssize_t written = write(terminal, part + done, size - done);
-        if (written < 0 && errno != EINTR) {
-            return; /* The terminal closed. The program finds it too. */
-        }
-        done += written > 0 ? (size_t)written : 0;
-    }
-}
-
 /* Reads to the end of stderr. */
 static void read_errors(const struct alr_terminal_run *run, int terminal, int errors)
 {
@@ -70,7 +59,7 @@ static void read_errors(const struct alr_terminal_run *run, int terminal, int er
     do {
         size = read(errors, part, sizeof part);
         if (size > 0) {
-            show(terminal, part, (size_t)size);
+            (void)alr_linux_write_all(terminal, part, (size_t)size); /* If the terminal closed, the program finds it too. */
             alr_terminal_keep_line(run, part, (size_t)size);
         }
     } while (size > 0 || (size == -1 && errno == EINTR));

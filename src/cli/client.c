@@ -200,6 +200,16 @@ bool alr_client_turn(bool moved)
     return !alr_local_failed(&broker);
 }
 
+const struct alr_result *alr_client_wait(const struct alr_stream *stream)
+{
+    assert(stream != NULL);
+    const struct alr_result *result = alr_stream_result(stream);
+    while (result == NULL && alr_client_turn(false)) {
+        result = alr_stream_result(stream);
+    }
+    return result;
+}
+
 int alr_client_report(const struct alr_result *result)
 {
     assert(result != NULL && result->status != ALR_STATUS_OK);

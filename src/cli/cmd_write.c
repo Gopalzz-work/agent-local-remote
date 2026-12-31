@@ -68,6 +68,7 @@ static int write_file(const char *target, const char *path)
         return alr_client_report(result);
     }
     char text[ANSWER_BYTES];
+    /* A text that is too long is cut. */
     (void)snprintf(text, sizeof text, "wrote %" PRIu64 " bytes, version %.*s\n", content.bytes,
                    (int)ALR_FILE_VERSION_CHARS, result->text);
     alr_output_data_number("bytes", content.bytes);

@@ -193,6 +193,7 @@ bool alr_system_next_address(struct alr_address_info *address, struct alr_system
             &memory.first, &size);
         if (result != ERROR_SUCCESS) {
             if (result != ERROR_NO_DATA) {
+                /* A text that is too long is cut. */
                 (void)snprintf(error->text, sizeof error->text,
                                "Windows does not give the network addresses (error %lu).", result);
             }
@@ -280,7 +281,7 @@ static void read_command(HANDLE process, char *text, size_t size)
         memory.text.Length > 0) {
         const size_t count = memory.text.Length / sizeof(wchar_t);
         const size_t kept = count < ALR_MAX_COMMAND_TEXT_BYTES ? count : ALR_MAX_COMMAND_TEXT_BYTES - 1;
-        (void)wmemcpy(wide, memory.text.Buffer, kept);
+        (void)wmemcpy(wide, memory.text.Buffer, kept); /* It returns only its first argument. */
         wide[kept] = L'\0';
         alr_windows_text(wide, text, size);
         return;
@@ -334,6 +335,7 @@ bool alr_system_next_process(struct alr_process_info *process, struct alr_system
     if (list == NULL) {
         list = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
         if (list == INVALID_HANDLE_VALUE) {
+            /* A text that is too long is cut. */
             (void)snprintf(error->text, sizeof error->text, "Windows does not give the processes (error %lu).",
                            GetLastError());
             list = NULL;
@@ -372,11 +374,14 @@ static bool find_process(uint32_t id, struct alr_process_info *process)
 static void explain(uint32_t id, const char *name, DWORD number, struct alr_system_error *error)
 {
     if (number == ERROR_INVALID_PARAMETER) {
+        /* A text that is too long is cut. */
         (void)snprintf(error->text, sizeof error->text, "No process has the number %" PRIu32 ".", id);
     } else if (number == ERROR_ACCESS_DENIED) {
+        /* A text that is too long is cut. */
         (void)snprintf(error->text, sizeof error->text,
                        "The permission to stop process %" PRIu32 " is missing: %s", id, name);
     } else {
+        /* A text that is too long is cut. */
         (void)snprintf(error->text, sizeof error->text, "Windows cannot stop process %" PRIu32 " (error %lu).",
                        id, number);
     }
@@ -386,6 +391,7 @@ static bool end_process(HANDLE handle, uint32_t id, const char *name, struct alr
 {
     BOOL critical = FALSE;
     if (IsProcessCritical(handle, &critical) && critical) {
+        /* A text that is too long is cut. */
         (void)snprintf(error->text, sizeof error->text,
                        "Windows stops if process %" PRIu32 " ends. It cannot be stopped: %s", id, name);
         return false;
@@ -399,6 +405,7 @@ static bool end_process(HANDLE handle, uint32_t id, const char *name, struct alr
         }
     }
     if (WaitForSingleObject(handle, ALR_STOP_PROCESS_MS) != WAIT_OBJECT_0) {
+        /* A text that is too long is cut. */
         (void)snprintf(error->text, sizeof error->text,
                        "Process %" PRIu32 " did not end. It possibly waits for a device: %s", id, name);
         return false;

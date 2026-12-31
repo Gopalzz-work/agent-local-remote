@@ -23,7 +23,7 @@
 #include "platform/platform.h"
 #include "platform/shell.h"
 
-enum { SIGNAL_CODE = 128, STAT_BYTES = 512, KILL_ROUNDS = 5, DECIMAL = 10, POWERSHELL_EXTRA_BYTES = 256 };
+enum { SIGNAL_CODE = 128, STAT_BYTES = 512, DECIMAL = 10, POWERSHELL_EXTRA_BYTES = 256 };
 enum { SEPARATE_ARGUMENTS = 4 };
 
 /* The file descriptors of the launcher. They are larger than each one that the Target Tool uses, and a
@@ -40,10 +40,6 @@ enum {
 enum { LAUNCH_FIXED = 5, LAUNCH_SHELL_ARGUMENTS = 6, LAUNCH_MODE = 4 };
 #define LAUNCH_PROGRAM_PATH "/proc/self/fd/904"
 _Static_assert(LAUNCH_PROGRAM == 904, "Change the path above too.");
-
-/* A good start closes the report. If it stays open for START_MS, a program that a login file started possibly holds
- * it, and then /proc shows if the command started. Without an answer from there, START_LIMIT_MS is the end. */
-enum { START_MS = 300, START_LIMIT_MS = 30000 };
 
 struct alr_process {
     bool used;
@@ -252,6 +248,7 @@ static void run_shell(const char *shell, const char *command)
     if (alr_shell_kind(shell) != ALR_SHELL_POWERSHELL) {
         (void)execlp(shell, shell, "-c", command, (char *)NULL); /* It returns only after an error. */
     } else if (alr_shell_powershell(command, text, sizeof text)) {
+        /* As above. */
         (void)execlp(shell, shell, "-NoProfile", "-NonInteractive", "-Command", text, (char *)NULL);
     } else {
         errno = E2BIG;
@@ -261,7 +258,7 @@ static void run_shell(const char *shell, const char *command)
 static void run_program(const struct alr_process_options *options)
 {
     if (options->command == NULL) {
-        (void)execvp(options->arguments[0], (char *const *)options->arguments);
+        (void)execvp(options->arguments[0], (char *const *)options->arguments); /* It returns only after an error. */
     } else if (options->shell != NULL) {
         run_shell(options->shell, options->command);
     } else {
@@ -330,13 +327,7 @@ static int write_variables(const char *const *environment)
     const int file = memfd_create("alr", MFD_CLOEXEC);
     bool good = file != -1;
     for (size_t i = 0; good && environment[i] != NULL; i++) {
-        const size_t size = strlen(environment[i]) + 1;
-        size_t done = 0;
-        while (good && done < size) {
-            const ssize_t part = write(file, environment[i] + done, size - done);
-            good = part > 0;
-            done += good ? (size_t)part : 0;
-        }
+        good = alr_linux_write_all(file, environment[i], strlen(environment[i]) + 1);
     }
     if (!good && file != -1) {
         (void)close(file); /* It was never in use. */
@@ -619,16 +610,17 @@ static bool before_program(pid_t pid)
     return own.st_dev == other.st_dev && own.st_ino == other.st_ino;
 }
 
+/* If the report stays open, a program that a login file started possibly holds it. */
 static bool starts(const struct alr_process *process)
 {
     if (!process->ready) {
         return true;
     }
     const uint64_t now = alr_platform_now_ms();
-    if (process->report == NULL || now >= process->ready_time + START_LIMIT_MS) {
+    if (process->report == NULL || now >= process->ready_time + ALR_PROCESS_START_MS) {
         return false;
     }
-    return now < process->ready_time + START_MS || before_program(process->pid);
+    return now < process->ready_time + ALR_PROCESS_REPORT_MS || before_program(process->pid);
 }
 
 enum alr_process_state alr_process_state(struct alr_process *process, uint32_t *code)
@@ -759,7 +751,7 @@ void alr_process_kill(struct alr_process *process)
     }
     /* A process can start one more process during the search, so search again until nothing is there. */
     bool found = true;
-    for (size_t round = 0; found && round < KILL_ROUNDS; round++) {
+    for (size_t round = 0; found && round < ALR_KILL_ROUNDS; round++) {
         const size_t count = read_entries(entries, ALR_MAX_SCANNED_PROCESSES);
         mark(entries, count, process->pid);
         found = false;

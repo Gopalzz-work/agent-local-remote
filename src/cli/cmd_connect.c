@@ -89,6 +89,7 @@ int alr_command_connect(const struct alr_arguments *arguments)
         }
     }
     char text[ANSWER_BYTES];
+    /* A text that is too long is cut. */
     (void)snprintf(text, sizeof text, "This Controller %s access to %s.\n", known ? "already has" : "has", target);
     return alr_output_text(text);
 }

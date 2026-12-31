@@ -42,7 +42,7 @@ void alr_terminal_close(void)
         (void)CloseHandle(input); /* The person already gave all answers. */
     }
     if (output != INVALID_HANDLE_VALUE) {
-        (void)CloseHandle(output);
+        (void)CloseHandle(output); /* The person already saw all text. */
     }
     input = INVALID_HANDLE_VALUE;
     output = INVALID_HANDLE_VALUE;
@@ -62,7 +62,7 @@ void alr_terminal_tell(const char *text)
 static bool read_stdin(char *line, size_t size)
 {
     size_t used = 0;
-    for (;;) {
+    for (size_t count = 0; count < ALR_MAX_ANSWER_BYTES; count++) {
         char next = '\0';
         DWORD done = 0;
         if (!ReadFile(input, &next, 1, &done, NULL) || done == 0) {
@@ -77,6 +77,7 @@ static bool read_stdin(char *line, size_t size)
             used++;
         }
     }
+    return false;
 }
 
 /* Reads to the end of the line. A character that is not ASCII becomes one that no password can have. */
@@ -85,7 +86,7 @@ static bool read_console(char *line, size_t size)
     wchar_t part[LINE_CHARS];
     size_t used = 0;
     bool more = true;
-    while (more) {
+    for (size_t total = 0; more && total < ALR_MAX_ANSWER_BYTES; total += LINE_CHARS) {
         DWORD count = 0;
         if (!ReadConsoleW(input, part, LINE_CHARS, &count, NULL) || count == 0) {
             SecureZeroMemory(part, sizeof part);
@@ -101,7 +102,7 @@ static bool read_console(char *line, size_t size)
     }
     SecureZeroMemory(part, sizeof part);
     line[used] = '\0';
-    return true;
+    return !more;
 }
 
 bool alr_terminal_ask(const char *question, char *answer, size_t size)

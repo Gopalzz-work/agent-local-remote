@@ -257,7 +257,7 @@ static void add_variable(struct block *block, const wchar_t *entry)
         block->wrong = true;
         return;
     }
-    (void)wmemcpy(block->data + block->used, entry, size);
+    (void)wmemcpy(block->data + block->used, entry, size); /* It returns only its first argument. */
     block->used += size;
     block->data[block->used] = L'\0';
 }
@@ -570,7 +570,7 @@ void alr_process_close(struct alr_process *process)
         if (!process->killed) {
             (void)set_job_limits(process->job, 0); /* If it fails, the background processes stop. */
         }
-        (void)CloseHandle(process->job);
+        (void)CloseHandle(process->job); /* All its processes ended, or this stops them. */
     }
     alr_windows_account_close(&process->account);
     *process = (struct alr_process){.used = false};

@@ -23,13 +23,10 @@ static const struct alr_result *ask(uint16_t operation, const char *target, cons
     if (stream == NULL) {
         return NULL;
     }
-    const struct alr_result *result = alr_stream_result(stream);
-    while (result == NULL) {
-        if (!alr_client_turn(false)) {
-            (void)alr_client_report_lost(); /* The caller returns the same code. */
-            return NULL;
-        }
-        result = alr_stream_result(stream);
+    const struct alr_result *result = alr_client_wait(stream);
+    if (result == NULL) {
+        (void)alr_client_report_lost(); /* The caller returns the same code. */
+        return NULL;
     }
     if (result->status != ALR_STATUS_OK) {
         (void)alr_client_report(result); /* The caller returns the same code. */
@@ -63,6 +60,7 @@ int alr_command_delete(const struct alr_arguments *arguments)
     int code = ALR_EXIT_ERROR;
     if (result != NULL) {
         alr_output_data_number("count", result->code);
+        /* A text that is too long is cut. */
         (void)snprintf(text, sizeof text, "deleted %" PRIu32 "\n", result->code);
         code = alr_output_text(text);
     }

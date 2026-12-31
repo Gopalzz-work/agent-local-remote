@@ -15,18 +15,16 @@ static int ask(const char *target, const uint8_t *setting, size_t size)
     if (stream == NULL) {
         return ALR_EXIT_ERROR;
     }
-    const struct alr_result *result = alr_stream_result(stream);
-    while (result == NULL) {
-        if (!alr_client_turn(false)) {
-            return alr_client_report_lost();
-        }
-        result = alr_stream_result(stream);
+    const struct alr_result *result = alr_client_wait(stream);
+    if (result == NULL) {
+        return alr_client_report_lost();
     }
     if (result->status != ALR_STATUS_OK) {
         return alr_client_report(result);
     }
     const char *state = result->code == 1 ? "on" : "off";
     alr_output_data_text("compression", state);
+    /* A text that is too long is cut. */
     (void)snprintf(text, sizeof text, "Compression is %s for new connections.%s\n", state,
                    size == 0 ? "" : " Use alr stop to end the connection that is in use now.");
     return alr_output_text(text);

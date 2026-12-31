@@ -13,7 +13,7 @@
 #include "platform/terminal.h"
 #include "tls/tls.h"
 
-enum { TRIES = 3, VERIFIER_BYTES = 4 + ALR_SALT_BYTES + (2 * ALR_SCRAM_KEY_BYTES) };
+enum { VERIFIER_BYTES = 4 + ALR_SALT_BYTES + (2 * ALR_SCRAM_KEY_BYTES) };
 
 static const char no_broker[] = "The connection to the Broker was lost.";
 
@@ -21,7 +21,7 @@ static const char no_broker[] = "The connection to the Broker was lost.";
 static const char *ask(char password[ALR_PASSWORD_TEXT_BYTES])
 {
     const char *problem = alr_password_ask_new(password);
-    for (int i = 1; i < TRIES && problem != NULL && password[0] != '\0'; i++) {
+    for (int i = 1; i < ALR_PASSWORD_TRIES && problem != NULL && password[0] != '\0'; i++) {
         alr_terminal_tell(problem);
         alr_terminal_tell("\n");
         const char *next = alr_password_ask_new(password);
@@ -52,13 +52,7 @@ static const char *send(const char *target, const struct alr_verifier *verifier)
     struct alr_stream *stream =
         alr_client_request(ALR_OPERATION_SET_PASSWORD, target, arguments, sizeof arguments);
     alr_tls_clear(arguments, sizeof arguments);
-    const struct alr_result *result = NULL;
-    while (stream != NULL && result == NULL) {
-        if (!alr_client_turn(false)) {
-            return no_broker;
-        }
-        result = alr_stream_result(stream);
-    }
+    const struct alr_result *result = stream == NULL ? NULL : alr_client_wait(stream);
     if (result == NULL) {
         return no_broker;
     }

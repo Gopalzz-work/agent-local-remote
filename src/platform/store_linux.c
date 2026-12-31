@@ -8,6 +8,7 @@
 #include <unistd.h>
 
 #include "common/limits.h"
+#include "platform/linux_common.h"
 
 enum { FILE_MODE = 0600 };
 
@@ -20,15 +21,7 @@ bool alr_store_create(const char *path, struct alr_store *store)
 
 bool alr_store_add(struct alr_store *store, const uint8_t *data, size_t size)
 {
-    size_t done = 0;
-    while (done < size) {
-        const ssize_t part = write(store->descriptor, data + done, size - done);
-        if (part < 0 && errno != EINTR) {
-            return false;
-        }
-        done += part > 0 ? (size_t)part : 0;
-    }
-    return true;
+    return alr_linux_write_all(store->descriptor, data, size);
 }
 
 void alr_store_close(struct alr_store *store)

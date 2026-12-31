@@ -254,6 +254,7 @@ bool alr_system_next_address(struct alr_address_info *address, struct alr_system
     static const struct ifaddrs *next;
     if (list == NULL) {
         if (getifaddrs(&list) != 0) {
+            /* A text that is too long is cut. */
             (void)snprintf(error->text, sizeof error->text, "Linux does not give the network addresses (error %d).", errno);
             list = NULL;
             return false;
@@ -366,6 +367,7 @@ bool alr_system_next_process(struct alr_process_info *process, struct alr_system
         folder = opendir("/proc");
     }
     if (folder == NULL) {
+        /* A text that is too long is cut. */
         (void)snprintf(error->text, sizeof error->text, "The folder /proc cannot be read (error %d).", errno);
         return false;
     }
@@ -402,11 +404,14 @@ static bool ends_in_time(uint32_t id, uint64_t start)
 static void explain_signal(uint32_t id, const char *name, int number, struct alr_system_error *error)
 {
     if (number == ESRCH) {
+        /* A text that is too long is cut. */
         (void)snprintf(error->text, sizeof error->text, "No process has the number %" PRIu32 ".", id);
     } else if (number == EPERM) {
+        /* A text that is too long is cut. */
         (void)snprintf(error->text, sizeof error->text,
                        "The permission to stop process %" PRIu32 " is missing: %s", id, name);
     } else {
+        /* A text that is too long is cut. */
         (void)snprintf(error->text, sizeof error->text, "Linux cannot stop process %" PRIu32 " (error %d).", id,
                        number);
     }
@@ -428,6 +433,7 @@ bool alr_system_stop_process(uint32_t id, struct alr_process_info *process, stru
         return false;
     }
     if (id == 1) {
+        /* A text that is too long is cut. */
         (void)snprintf(error->text, sizeof error->text,
                        "Process 1 starts all other processes of the system. It cannot be stopped.");
         return false;
@@ -441,6 +447,7 @@ bool alr_system_stop_process(uint32_t id, struct alr_process_info *process, stru
             return true;
         }
     }
+    /* A text that is too long is cut. */
     (void)snprintf(error->text, sizeof error->text,
                    "Process %" PRIu32 " did not end. It possibly waits for a device: %s", id, process->name);
     return false;

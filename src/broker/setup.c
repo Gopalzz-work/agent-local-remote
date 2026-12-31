@@ -82,6 +82,7 @@ static bool write_header(FILE *archive, const char *name, uint64_t size)
     for (size_t i = 0; i < TAR_BLOCK; i++) {
         sum += (unsigned char)block[i];
     }
+    /* A text that is too long is cut. */
     (void)snprintf(block + TAR_SUM, TAR_TYPE - TAR_SUM - 1, "%06o", sum);
     return fwrite(block, 1, TAR_BLOCK, archive) == TAR_BLOCK;
 }
@@ -170,6 +171,7 @@ static bool run_ssh(struct setup *setup, const char *mode, const char *command, 
     const bool started = alr_terminal_run(&run, code);
     setup->last_error[strcspn(setup->last_error, "\n")] = '\0';
     if (!started) {
+        /* A text that is too long is cut. */
         (void)snprintf(setup->text, sizeof setup->text, "The program ssh cannot start.");
     }
     return started;
@@ -268,6 +270,7 @@ static bool copy_kit(struct setup *setup)
         if (archive != NULL) {
             (void)fclose(archive); /* The system deletes the file. */
         }
+        /* A text that is too long is cut. */
         (void)snprintf(setup->text, sizeof setup->text, "The files of the Setup Kit cannot be read.");
         return false;
     }
@@ -277,6 +280,7 @@ static bool copy_kit(struct setup *setup)
         return started;
     }
     if (code == SSH_FAILED) {
+        /* A text that is too long is cut. */
         (void)snprintf(text, sizeof text, "SSH cannot connect or log in to %s.", setup->options.destination);
         return failed(setup, text);
     }

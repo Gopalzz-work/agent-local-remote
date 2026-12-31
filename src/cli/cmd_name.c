@@ -35,6 +35,7 @@ static int set_name(const char *folder, const char *target, const char *name)
     alr_output_data_text("name", name);
     alr_output_data_text("address", known.address);
     alr_output_data_text("key", known.key);
+    /* A text that is too long is cut. */
     (void)snprintf(text, sizeof text, "The Target %s has the name %s.\n",
                    known.address[0] == '\0' ? target : known.address, name);
     return alr_output_text(text);

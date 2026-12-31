@@ -53,8 +53,10 @@ static int print_version(const struct alr_result *result)
 {
     char note[NOTE_BYTES];
     if (result->text[0] == '\0') {
+        /* A text that is too long is cut. */
         (void)snprintf(note, sizeof note, "no version: the file is larger than 16 MB, so alr cannot edit it\n");
     } else {
+        /* A text that is too long is cut. */
         (void)snprintf(note, sizeof note, "version %.*s, %" PRIu32 " lines\n", (int)ALR_FILE_VERSION_CHARS,
                        result->text, result->code);
         alr_output_data_text("version", result->text);

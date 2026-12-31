@@ -70,6 +70,7 @@ static int copy_files(const char *source, const char *kit)
                        files[i].folder == NULL ? "" : "/", files[i].name);
         const enum alr_file_status status = copy(source, kit, &files[i]);
         if (status == ALR_FILE_FAILED) {
+            /* A text that is too long is cut. */
             (void)snprintf(text, sizeof text, "The file %s cannot be copied to the Setup Kit.", name);
             return alr_program_error(text);
         }

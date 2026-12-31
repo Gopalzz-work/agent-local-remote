@@ -160,6 +160,7 @@ static int edit_file(const char *target, const char *path, const struct options 
         return alr_client_report(result);
     }
     char text[ANSWER_BYTES];
+    /* A text that is too long is cut. */
     (void)snprintf(text, sizeof text, "replaced %" PRIu32 ", version %.*s\n", result->code,
                    (int)ALR_FILE_VERSION_CHARS, result->text);
     alr_output_data_number("replacements", result->code);

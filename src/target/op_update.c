@@ -63,7 +63,7 @@ bool alr_update_start(struct alr_request *request, const uint8_t *arguments, siz
     if (!alr_release_newer(version, alr_release())) {
         (void)snprintf(text, sizeof text, "The Target Tool has version %s. Only a newer version can replace it.",
                        alr_release()); /* It always fits. */
-        (void)fail(request, text);
+        (void)fail(request, text); /* It is always true, and this function returns false after an error. */
         return false;
     }
     if (update.owner != NULL) {
@@ -71,7 +71,7 @@ bool alr_update_start(struct alr_request *request, const uint8_t *arguments, siz
         return false;
     }
     if (alr_program_file_installed()[0] == '\0') {
-        (void)fail(request, "The path of the program file is not known.");
+        (void)fail(request, "The path of the program file is not known."); /* As above. */
         return false;
     }
     update.owner = request;

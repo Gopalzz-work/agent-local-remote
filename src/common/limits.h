@@ -34,6 +34,12 @@
 #define ALR_HOLDER_RETRY_MS 200U
 /* The holder for the next command starts after the end of the last one, or after this time. */
 #define ALR_SPARE_HOLDER_MS 200U
+/* Linux: a good start of a process closes its report. After ALR_PROCESS_REPORT_MS, /proc shows if the command started.
+ * Without an answer from there, ALR_PROCESS_START_MS is the end. */
+#define ALR_PROCESS_REPORT_MS 300U
+#define ALR_PROCESS_START_MS 30000U
+/* Linux: a command can start one more process while alr stops its processes. So alr searches again. */
+#define ALR_KILL_ROUNDS 5U
 /* A command that runs longer becomes a Job. */
 #define ALR_COMMAND_TO_JOB_SECONDS 120U
 #define ALR_MAX_LIMIT_SECONDS 4000000U
@@ -47,6 +53,8 @@
 #define ALR_MAX_SERVICE_NAME_BYTES 257U
 #define ALR_MAX_LISTED_SERVICES 4096U
 #define ALR_MAX_LISTED_DISKS 256U
+/* Linux: one line of systemctl. After a longer one, the list stops with an error. */
+#define ALR_MAX_SERVICE_LINE_BYTES 65536U
 /* Linux: after this time, a process that ignores SIGTERM gets SIGKILL. */
 #define ALR_STOP_PROCESS_MS 5000U
 /* Windows: the time for a service to start or to stop. On Linux, systemd has its own limit. */
@@ -68,6 +76,8 @@
 #define ALR_MAX_EXECUTABLE_PATTERNS 16U
 /* The hexadecimal characters of a file version. */
 #define ALR_FILE_VERSION_CHARS 16U
+/* A temporary file needs a name that no other file has. */
+#define ALR_TEMPORARY_NAME_TRIES 8
 /* The time to put a new file in place while another program, for example a virus scanner, uses the old one. */
 #define ALR_REPLACE_MS 2000U
 
@@ -78,6 +88,8 @@
 #define ALR_MAX_FILE_NAME_BYTES 768U
 /* Names that the system gives in one call: 4 KB in 64-bit words. */
 #define ALR_FOLDER_DATA_WORDS 512U
+/* Another program can make new files in a folder that alr just made empty. alr deletes them this number of times. */
+#define ALR_DELETE_TRIES 3U
 /* Requests that can visit folders at the same time. The others wait. The same rule as for copies. */
 #define ALR_MAX_FOLDER_REQUESTS 8U
 #define ALR_MAX_FOLDER_REQUESTS_PER_CONTROLLER 4U
@@ -135,6 +147,8 @@
 /* Connections that did not show a known key or finish a login. They have their own places. When all are in
  * use, a new connection takes the place of an old one. */
 #define ALR_MAX_GUESTS 16U
+/* New connections in one pass of the event loop. */
+#define ALR_ACCEPTS_PER_PASS 4U
 /* From the start of a connection to the Target until its key is known or its login is complete. */
 #define ALR_GUEST_MS 5000U
 #define ALR_MAX_REQUESTS 128U
@@ -151,6 +165,10 @@
 #define ALR_UPDATE_HOLD_MS 10000U
 #define ALR_UPDATE_PAUSE_MS 60000U
 #define ALR_UPDATE_WAIT_SECONDS 600U
+/* The sleep of the event loop while the old version ends. */
+#define ALR_UPDATE_POLL_MS 50U
+/* After a restart, the Target has the new version, or it refuses the second try and tells why. */
+#define ALR_UPDATE_TRIES 2U
 /* The Broker tries to connect again in this time. It includes a new version that does not start, and the return
  * to the old one. */
 #define ALR_UPDATE_RESTART_MS 60000U
@@ -204,6 +222,12 @@
 /* The first wait after too many wrong passwords. Each next wait is longer. */
 #define ALR_FIRST_LOCKOUT_SECONDS 60U
 #define ALR_MAX_LOCKOUT_SECONDS 86400U
+/* Each next wait is two times longer, but not more often than this. So the number of seconds never overflows. */
+#define ALR_MAX_LOCKOUT_DOUBLINGS 16U
+/* A person can type a password this number of times in one window. */
+#define ALR_PASSWORD_TRIES 3
+/* The line that a person types. A longer one is not an answer. */
+#define ALR_MAX_ANSWER_BYTES 4096U
 /* The time that a person has to type the password in the window. */
 #define ALR_ASK_PASSWORD_MS 300000U
 /* The time for the full setup through SSH. An agent can wait 10 minutes for one command. */

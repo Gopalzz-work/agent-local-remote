@@ -20,7 +20,16 @@
  * has one buffer for the read and one for the write that Windows does now. When a transfer ends,
  * Windows puts it into <completions>, and pump() handles it. */
 
-enum kind { FREE, SOCKET_STREAM, PIPE_STREAM, SOCKET_LISTENER, PIPE_LISTENER };
+enum kind {
+    FREE,
+    SOCKET_STREAM,
+    PIPE_STREAM,
+    SOCKET_LISTENER,
+    PIPE_LISTENER,
+    /* It is closed, but Windows did not report the end of a transfer. Windows can still write into the buffers, so
+     * nothing uses this place until the report comes. */
+    UNREPORTED
+};
 
 /* AcceptEx needs this space for each of the two addresses. */
 enum { WAKE_KEY = 1, ACCEPT_ADDRESS_BYTES = sizeof(struct sockaddr_storage) + 16, PIPE_NAME_CHARS = 64, NAME_BYTES = 16 };
@@ -98,13 +107,13 @@ void alr_io_stop(void)
         }
     }
     for (size_t i = 0; i < stream_count; i++) {
-        if (streams[i].kind != FREE) {
+        if (streams[i].kind != FREE && streams[i].kind != UNREPORTED) {
             alr_io_close(&streams[i]);
         }
     }
     (void)CloseHandle(completions); /* The process ends now. */
     completions = NULL;
-    (void)WSACleanup();
+    (void)WSACleanup(); /* As above. */
 }
 
 static struct alr_io *stream_new(enum kind kind)
@@ -154,6 +163,10 @@ static void complete(struct transfer *transfer, DWORD bytes, DWORD error)
 {
     struct alr_io *io = transfer->io;
     transfer->busy = false;
+    if (io->kind == UNREPORTED) {
+        io->kind = io->in.busy || io->out.busy ? UNREPORTED : FREE;
+        return;
+    }
     if (error != 0) {
         io->error = error;
     }
@@ -202,14 +215,15 @@ static void close_stream(struct alr_io *io)
         (void)closesocket(io->socket);              /* The caller used alr_io_flush for the last bytes. */
     }
     if (io->pipe != INVALID_HANDLE_VALUE) {
-        (void)CancelIoEx(io->pipe, NULL);
-        (void)CloseHandle(io->pipe);
+        (void)CancelIoEx(io->pipe, NULL); /* It fails if no transfer runs. */
+        (void)CloseHandle(io->pipe);      /* The caller used alr_io_flush for the last bytes. */
     }
-    /* Windows uses the buffers until each canceled transfer is reported. */
-    while (io->in.busy || io->out.busy) {
-        news = pump(INFINITE) || news;
+    /* Windows uses the buffers until each canceled transfer is reported. This usually takes no time. */
+    const uint64_t end = alr_platform_now_ms() + ALR_CANCEL_MS;
+    for (uint64_t now = end - ALR_CANCEL_MS; (io->in.busy || io->out.busy) && now < end; now = alr_platform_now_ms()) {
+        news = pump((DWORD)(end - now)) || news;
     }
-    io->kind = FREE;
+    io->kind = io->in.busy || io->out.busy ? UNREPORTED : FREE;
 }
 
 /* <started> is the result of the function that started the transfer. */

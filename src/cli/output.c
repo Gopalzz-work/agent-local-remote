@@ -13,6 +13,9 @@
 #include "platform/files.h"
 #include "platform/records.h"
 
+/* Each (void) before a printf, fputs or fputc in this file has the same reason: for stdout, ferror finds each error at
+ * the end. A closed stderr changes nothing, because the exit code reports the error. */
+
 /* A UTF-8 character has up to 3 bytes after the first one. */
 enum { CHANNELS = 2, MORE_BYTES = 3, NAME_BYTES = 80 };
 

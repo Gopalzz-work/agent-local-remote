@@ -10,6 +10,7 @@
 
 #include "common/bytes.h"
 #include "common/limits.h"
+#include "platform/linux_common.h"
 #include "platform/program_path.h"
 
 enum { NORMAL_MODE = 0755 };
@@ -45,19 +46,6 @@ bool alr_copy_folder(const char *path)
     return stat(path, &info) == 0 && S_ISDIR(info.st_mode);
 }
 
-static bool write_all(int file, const uint8_t *data, size_t size)
-{
-    size_t done = 0;
-    while (done < size) {
-        const ssize_t part = write(file, data + done, size - done);
-        if (part < 0 && errno != EINTR) {
-            return false;
-        }
-        done += part > 0 ? (size_t)part : 0;
-    }
-    return true;
-}
-
 static bool copy_bytes(int from, int to)
 {
     uint8_t data[ALR_BLOCK_BYTES];
@@ -68,7 +56,7 @@ static bool copy_bytes(int from, int to)
             /* The mode of open depends on the umask. A USB drive can have no modes. */
             return (fchmod(to, NORMAL_MODE) == 0 || errno == EPERM) && fsync(to) == 0;
         }
-        if ((size < 0 && errno != EINTR) || (size > 0 && !write_all(to, data, (size_t)size))) {
+        if ((size < 0 && errno != EINTR) || (size > 0 && !alr_linux_write_all(to, data, (size_t)size))) {
             return false;
         }
     }

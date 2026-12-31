@@ -11,7 +11,7 @@
 /* The file has two numbers: the wrong passwords, and 1 while the delay did not end. */
 #define DELAY_FILE "login_delay"
 
-enum { FILE_BYTES = 32, MAX_DOUBLINGS = 16 };
+enum { FILE_BYTES = 32 };
 
 struct state {
     uint32_t wrong;
@@ -57,7 +57,7 @@ static uint64_t delay_ms(uint32_t wrong)
     const uint32_t times = wrong / ALR_MAX_WRONG_PASSWORDS;
     const uint32_t doublings = times == 0 ? 0 : times - 1;
     const uint64_t seconds = (uint64_t)ALR_FIRST_LOCKOUT_SECONDS
-                             << (doublings < MAX_DOUBLINGS ? doublings : MAX_DOUBLINGS);
+                             << (doublings < ALR_MAX_LOCKOUT_DOUBLINGS ? doublings : ALR_MAX_LOCKOUT_DOUBLINGS);
     return (seconds < ALR_MAX_LOCKOUT_SECONDS ? seconds : ALR_MAX_LOCKOUT_SECONDS) * 1000U;
 }
 

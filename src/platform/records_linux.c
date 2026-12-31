@@ -7,6 +7,8 @@
 #include <time.h>
 #include <unistd.h>
 
+#include "platform/linux_common.h"
+
 enum { RECORD_MODE = 0600 };
 
 static bool open_record(const char *path, int flags, struct alr_record *record)
@@ -33,15 +35,7 @@ bool alr_record_append(const char *path, const uint8_t *data, size_t size)
 
 bool alr_record_write(struct alr_record *record, const uint8_t *data, size_t size)
 {
-    size_t done = 0;
-    while (done < size) {
-        const ssize_t part = write(record->descriptor, data + done, size - done);
-        if (part < 0 && errno != EINTR) {
-            return false;
-        }
-        done += part > 0 ? (size_t)part : 0;
-    }
-    return true;
+    return alr_linux_write_all(record->descriptor, data, size);
 }
 
 bool alr_record_close(struct alr_record *record)

@@ -12,22 +12,6 @@ enum { ATTRIBUTE_BYTES = 128, STREAMS = 3 };
 /* For the thread of the service manager. See alr_windows_end_successor. */
 static HANDLE current_group;
 
-/* The end of this process closes the group, and Windows then ends the successor. Its own processes, for example
- * the holder of a Job, are not in the group. */
-static HANDLE new_group(void)
-{
-    HANDLE group = CreateJobObjectW(NULL, NULL);
-    JOBOBJECT_EXTENDED_LIMIT_INFORMATION limits = {
-        .BasicLimitInformation = {.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE | JOB_OBJECT_LIMIT_BREAKAWAY_OK |
-                                                JOB_OBJECT_LIMIT_SILENT_BREAKAWAY_OK}};
-    if (group != NULL &&
-        !SetInformationJobObject(group, JobObjectExtendedLimitInformation, &limits, sizeof limits)) {
-        (void)CloseHandle(group); /* It has no process. */
-        return NULL;
-    }
-    return group;
-}
-
 /* <streams>: the input, the output and the errors. The new process gets only these. It does not run yet. */
 static bool create(wchar_t *line, HANDLE *streams, PROCESS_INFORMATION *created)
 {
@@ -58,7 +42,8 @@ static bool create(wchar_t *line, HANDLE *streams, PROCESS_INFORMATION *created)
 static bool start_in_group(struct alr_successor *successor, wchar_t *line, HANDLE *streams)
 {
     PROCESS_INFORMATION created = {0};
-    HANDLE group = new_group();
+    /* The own processes of the successor, for example the holder of a Job, are not in the group. */
+    HANDLE group = alr_windows_new_group(JOB_OBJECT_LIMIT_BREAKAWAY_OK | JOB_OBJECT_LIMIT_SILENT_BREAKAWAY_OK);
     if (group == NULL) {
         return false;
     }

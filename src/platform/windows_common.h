@@ -48,6 +48,16 @@ bool alr_windows_line(const char *program, const char *const *arguments, wchar_t
  * reports its end, so that the port is free for the next start. */
 void alr_windows_end_successor(void);
 
+/* The result of GetTokenInformation for TokenUser, with space for the SID. */
+union alr_token_user {
+    TOKEN_USER user;
+    BYTE bytes[sizeof(TOKEN_USER) + SECURITY_MAX_SID_SIZE];
+};
+
+/* A group for processes. When this process ends, Windows closes the last handle of the group and stops them. <more> is 0,
+ * or more flags for the limits. NULL after an error. */
+HANDLE alr_windows_new_group(DWORD more);
+
 /* True if the token has the same user account as this process. */
 bool alr_windows_same_user(HANDLE token);
 

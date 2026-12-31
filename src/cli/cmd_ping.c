@@ -67,8 +67,10 @@ static int print_answer(const char *target, const struct echo *echo, uint64_t ti
     }
     char text[ANSWER_BYTES];
     if (echo->total == 0) {
+        /* A text that is too long is cut. */
         (void)snprintf(text, sizeof text, "%s answered in %" PRIu64 " ms\n", target, time);
     } else {
+        /* A text that is too long is cut. */
         (void)snprintf(text, sizeof text, "%s sent %" PRIu32 " bytes back in %" PRIu64 " ms\n", target,
                        echo->total, time);
     }

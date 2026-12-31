@@ -11,6 +11,7 @@
 #include <unistd.h>
 
 #include "common/limits.h"
+#include "platform/linux_common.h"
 #include "platform/platform.h"
 #include "platform/program_path.h"
 
@@ -37,14 +38,8 @@ void alr_terminal_close(void)
 
 void alr_terminal_tell(const char *text)
 {
-    size_t done = 0;
-    const size_t size = strlen(text);
-    while (!from_stdin && done < size) {
-        const ssize_t part = write(terminal, text + done, size - done);
-        if (part < 0 && errno != EINTR) {
-            return; /* The terminal closed. The next question finds it. */
-        }
-        done += part > 0 ? (size_t)part : 0;
+    if (!from_stdin) {
+        (void)alr_linux_write_all(terminal, text, strlen(text)); /* If the terminal closed, the next question finds it. */
     }
 }
 
@@ -52,7 +47,7 @@ void alr_terminal_tell(const char *text)
 static bool read_line(char *line, size_t size)
 {
     size_t used = 0;
-    for (;;) {
+    for (size_t count = 0; count < ALR_MAX_ANSWER_BYTES; count++) {
         char next = '\0';
         const ssize_t part = read(terminal, &next, 1);
         if (part < 0 && errno == EINTR && interrupted == 0) {
@@ -70,6 +65,7 @@ static bool read_line(char *line, size_t size)
             used++;
         }
     }
+    return false;
 }
 
 static void on_signal(int number)
@@ -121,7 +117,7 @@ static enum alr_window_status wait_for(pid_t child, uint32_t wait_ms, int *code)
     while (done == 0 || (done == -1 && errno == EINTR)) {
         if (alr_platform_now_ms() >= end) {
             (void)kill(child, SIGKILL); /* It fails only if the program ended now. */
-            (void)waitpid(child, &status, 0);
+            (void)waitpid(child, &status, 0); /* The result is always the timeout. */
             return ALR_WINDOW_TIMEOUT;
         }
         alr_platform_sleep_ms(WAIT_POLL_MS);

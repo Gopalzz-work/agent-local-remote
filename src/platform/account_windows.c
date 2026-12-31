@@ -17,11 +17,6 @@
 /* A user or a domain name has 256 characters at most. A SID as text has less than 190. */
 enum { NAME_CHARS = 257, SID_CHARS = 192 };
 
-union token_user {
-    TOKEN_USER user;
-    BYTE bytes[sizeof(TOKEN_USER) + SECURITY_MAX_SID_SIZE];
-};
-
 /* The message for a logon, with its texts after it. Windows needs all in one block. */
 struct logon_request {
     union {
@@ -45,7 +40,7 @@ bool alr_account_select(const char *account)
 
 static bool has_user(HANDLE token, PSID sid)
 {
-    union token_user user;
+    union alr_token_user user;
     DWORD size = 0;
     return GetTokenInformation(token, TokenUser, &user, sizeof user, &size) != 0 &&
            EqualSid(user.user.User.Sid, sid) != 0;
@@ -71,7 +66,7 @@ static HANDLE full_rights(HANDLE token)
     if (linked.LinkedToken != NULL) {
         (void)CloseHandle(linked.LinkedToken); /* The copy is complete. */
     }
-    (void)CloseHandle(token);
+    (void)CloseHandle(token); /* The copy has all rights that are necessary. */
     SetLastError(error);
     return primary;
 }
@@ -234,6 +229,7 @@ bool alr_windows_account_open(struct alr_windows_account *account, char *problem
         return true;
     }
     if (length >= SID_CHARS || !ConvertStringSidToSidW(text, &sid)) {
+        /* A text that is too long is cut. */
         (void)snprintf(problem, size, "The account for commands is not correct. Run the setup again.");
         return false;
     }

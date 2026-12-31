@@ -12,8 +12,7 @@
 #include "common/update.h"
 #include "platform/copy.h"
 
-/* After a restart, the Target has the new version, or it refuses the second try and tells why. */
-enum { TRIES = 2, SEND_BLOCKS = 4, OPERATION_BYTES = 2 };
+enum { SEND_BLOCKS = 4, OPERATION_BYTES = 2 };
 
 struct system {
     const char *folder;
@@ -57,7 +56,7 @@ static bool ask(struct alr_update *update, struct alr_link *link)
     uint8_t content[OPERATION_BYTES + ALR_MAX_VERSION_BYTES];
     const char *version = alr_release();
     const size_t length = strlen(version);
-    if (!alr_release_newer(version, link->version) || update->tries == TRIES) {
+    if (!alr_release_newer(version, link->version) || update->tries == ALR_UPDATE_TRIES) {
         update->phase = ALR_UPDATE_OVER;
         return true;
     }
@@ -106,6 +105,7 @@ static void open_program(struct alr_update *update, const struct alr_chunk *name
     if (!find_files(name, path, update->script) || !put_head(update->block, path) ||
         !put_head(update->block + ALR_UPDATE_FILE_BYTES, update->script) ||
         alr_disk_open(path, &update->file) != ALR_DISK_OK) {
+        /* A text that is too long is cut. */
         (void)snprintf(text, sizeof text, "The folder kit beside alr has no program or no setup script for the system %.*s.",
                        (int)(name->size < ALR_MAX_ADDRESS_BYTES ? name->size : 0), (const char *)name->data);
         end(update, text);
