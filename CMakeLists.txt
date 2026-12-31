@@ -25,6 +25,7 @@ set(CMAKE_RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin")
 
 include(cmake/AlrOptions.cmake)
 include(cmake/AlrOpenSSL.cmake)
+include(cmake/AlrLz4.cmake)
 include(cmake/AlrSourceScan.cmake)
 
 add_subdirectory(src)
