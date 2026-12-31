@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
 import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, realpathSync, symlinkSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, realpathSync, symlinkSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { Client, hello, open, result, Type } from "./broker_client";
@@ -290,6 +290,31 @@ test("alr does not wait for a program in the background, and that program contin
   expect(Date.now() - start).toBeLessThan(11_000);
   expect(existsSync(marker)).toBe(false);
   await until(() => existsSync(marker), 30_000);
+});
+
+test.if(windows)("a program in the working folder has no priority over a program in PATH", async () => {
+  // Some tools set this variable for all their processes. It would hide the defect.
+  const name = "NoDefaultCurrentDirectoryInExePath";
+  const old = process.env[name];
+  delete process.env[name];
+  try {
+    await rig.stopTarget();
+    await rig.startTarget();
+    const folder = join(rig.root, "work");
+    mkdirSync(folder);
+    copyFileSync(join(process.env.SystemRoot!, "System32", "hostname.exe"), join(folder, "whoami.exe"));
+    copyFileSync(join(process.env.SystemRoot!, "System32", "hostname.exe"), join(folder, "alr-only-here.exe"));
+    const inFolder = (...args: string[]) => rig.alr("run", rig.address, "--cwd", folder, "--exec", ...args);
+    const good = Bun.spawnSync(["whoami"]).stdout.toString();
+    expect((await inFolder("whoami")).out).toBe(good);
+    expect((await inFolder("whoami.exe")).out).toBe(good);
+    expect((await inFolder("alr-only-here")).err).toContain("It was not found");
+    // A path still starts at the working folder, and the command does not get the variable.
+    expect((await inFolder(".\\alr-only-here.exe")).code).toBe(0);
+    expect((await inFolder("cmd", "/d", "/c", "set", name)).code).toBe(1);
+  } finally {
+    if (old !== undefined) process.env[name] = old;
+  }
 });
 
 // Wrong use

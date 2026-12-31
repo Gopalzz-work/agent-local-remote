@@ -675,6 +675,23 @@ static wchar_t *read_launch_line(wchar_t *line, HANDLE *report)
     return end + 1;
 }
 
+/* Starts the command. A program in the working folder must not have priority over a program in PATH with the same
+ * name. This variable tells it to Windows, and the command does not get it. */
+static bool start_command(wchar_t *line, STARTUPINFOW *start, PROCESS_INFORMATION *process)
+{
+    wchar_t *environment = GetEnvironmentStringsW();
+    if (environment == NULL) {
+        return false;
+    }
+    const bool good = SetEnvironmentVariableW(L"NoDefaultCurrentDirectoryInExePath", L"1") != 0 &&
+                      CreateProcessW(NULL, line, NULL, NULL, TRUE, CREATE_UNICODE_ENVIRONMENT, environment, NULL,
+                                     start, process) != 0;
+    const DWORD error = GetLastError();
+    (void)FreeEnvironmentStringsW(environment); /* This process ends soon. */
+    SetLastError(error);
+    return good;
+}
+
 bool alr_process_launcher(int argc, char *const argv[], int *code)
 {
     (void)argc; /* Windows gives the full command line with no change. */
@@ -695,8 +712,7 @@ bool alr_process_launcher(int argc, char *const argv[], int *code)
     /* Without UTF-8 the command still works. The command must not get the handle of the report. */
     (void)SetConsoleOutputCP(CP_UTF8);
     (void)SetConsoleCP(CP_UTF8);
-    const bool good = SetHandleInformation(report, HANDLE_FLAG_INHERIT, 0) != 0 &&
-                      CreateProcessW(NULL, line, NULL, NULL, TRUE, 0, NULL, NULL, &start, &process) != 0;
+    const bool good = SetHandleInformation(report, HANDLE_FLAG_INHERIT, 0) != 0 && start_command(line, &start, &process);
     const DWORD error = good ? 0 : GetLastError();
     (void)WriteFile(report, &error, sizeof error, &written, NULL); /* The end of the pipe is an error too. */
     (void)CloseHandle(report);
