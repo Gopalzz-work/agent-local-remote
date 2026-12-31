@@ -150,7 +150,7 @@ only("only root can change the program, the settings and the service", async () 
     expect((await alr("run", address, `test -w ${path}`)).code).toBe(1);
   }
   expect((await good("stat", "-c", "%a", STATE)).trim()).toBe("700");
-  expect((await good("sh", "-c", `stat -c %a ${STATE}/* | sort -u`)).trim()).toBe("600");
+  expect((await good("sh", "-c", `find ${STATE} -type f -exec stat -c %a {} + | sort -u`)).trim()).toBe("600");
   expect((await alr("run", address, `cat ${STATE}/trusted_controllers`)).code).toBe(1);
 });
 
@@ -267,7 +267,7 @@ only("the last Controller that removes itself also removes the Target Tool", asy
     // A Job continues without the service. The second program has its own session.
     const job = await alr("job", "start", address, "setsid sleep 7771 & exec sleep 7772");
     expect(job).toMatchObject({ code: 0, err: "" });
-    const running = async () => (await command(["sh", "-c", "ps -eo args | grep -c '^sleep 777[12]'"])).out.trim();
+    const running = async () => (await command(["sh", "-c", "grep -lzxs '777[12]' /proc/[0-9]*/cmdline | wc -l"])).out.trim();
     while (await running() !== "2") await Bun.sleep(50);
 
     const last = await alr("remove", address);
