@@ -141,6 +141,8 @@ export class Rig {
 /** A TCP connection point between the Broker and a Target. It counts and can block the traffic. */
 export class Gate {
   connections = 0;
+  /** Encrypted bytes in both directions. */
+  bytes = 0;
   #blocked = false;
   #waiting: (() => void)[] = [];
   #listener: ReturnType<typeof Bun.listen>;
@@ -149,6 +151,7 @@ export class Gate {
     const gate = this;
     type Side = { other?: Bun.Socket<Side>; queue: Uint8Array[]; early: Uint8Array[] };
     const forward = (socket: Bun.Socket<Side>, bytes: Uint8Array) => {
+      gate.bytes += bytes.length;
       whenOpen(() => {
         const other = socket.data.other;
         if (!other) return void socket.data.early.push(bytes);

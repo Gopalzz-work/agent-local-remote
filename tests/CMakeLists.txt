@@ -35,6 +35,12 @@ foreach(case IN ITEMS standard_example same_connection other_connection)
   alr_test(scram.${case} "-DCOMMAND=$<TARGET_FILE:scram_check>\;${case}" -DEXIT=0)
 endforeach()
 
+add_executable(compression_check compression_check.c)
+target_link_libraries(compression_check PRIVATE alr_link)
+foreach(case IN ITEMS large_packet small_packet noise stops_trying other_side_without wrong_size limit_first not_permitted)
+  alr_test(compression.${case} "-DCOMMAND=$<TARGET_FILE:compression_check>\;${case}" -DEXIT=0)
+endforeach()
+
 # login.test.ts uses these programs.
 add_executable(network_check network_check.c)
 target_link_libraries(network_check PRIVATE alr_common)
@@ -48,7 +54,7 @@ target_link_libraries(folder_check PRIVATE alr_platform)
 # These tests use the programs as an agent does: through the Broker and TLS to a Target Tool on this PC.
 if(ALR_BUN_TESTS)
   find_program(ALR_BUN NAMES bun REQUIRED)
-  foreach(file IN ITEMS ping run jobs files folders folder_race copy output broker other_user login account kit setup_windows install_linux)
+  foreach(file IN ITEMS ping run jobs files folders folder_race copy compression output broker other_user login account kit setup_windows install_linux)
     add_test(NAME bun.${file}
       COMMAND "${CMAKE_COMMAND}" -E env "ALR_BIN=$<TARGET_FILE_DIR:alr>"
         "${ALR_BUN}" test --timeout 60000 "./${file}.test.ts"

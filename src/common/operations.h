@@ -34,6 +34,10 @@ enum alr_operation_id {
     ALR_OPERATION_PUT = 50,
     ALR_OPERATION_GET = 51,
 
+    /* Compression of the packets of new connections, for all Controllers. No argument: only the state. One
+     * byte: 1 turns it on, 0 turns it off. The code of the result is the state after it. */
+    ALR_OPERATION_COMPRESSION = 80,
+
     /* Operations of the Broker. See broker/operations.c. The request has no Target. */
     ALR_OPERATION_STOP_BROKER = 0x8001
 };

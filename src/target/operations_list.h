@@ -12,6 +12,9 @@
 bool alr_ping_start(struct alr_request *request, const uint8_t *arguments, size_t size);
 bool alr_ping_step(struct alr_request *request);
 
+/* op_compression.c */
+bool alr_compression_start(struct alr_request *request, const uint8_t *arguments, size_t size);
+
 /* op_run.c */
 bool alr_run_start(struct alr_request *request, const uint8_t *arguments, size_t size);
 bool alr_run_step(struct alr_request *request);
