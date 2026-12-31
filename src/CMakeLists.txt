@@ -7,8 +7,7 @@ if(WIN32)
     platform/new_entry_windows.c
     platform/network.c platform/network_windows.c platform/platform_windows.c
     platform/process_windows.c platform/records_windows.c
-    platform/services_windows.c platform/shell.c platform/store.c platform/store_windows.c
-    platform/system_windows.c platform/terminal_windows.c platform/walk.c)
+    platform/shell.c platform/store.c platform/store_windows.c platform/walk.c platform/terminal_windows.c)
   target_link_libraries(alr_platform PRIVATE advapi32 bcrypt iphlpapi mswsock ntdll shell32 ws2_32)
 else()
   add_library(alr_platform STATIC
@@ -16,20 +15,25 @@ else()
     platform/new_entry_linux.c
     platform/network.c platform/network_linux.c platform/platform_linux.c
     platform/process_linux.c platform/records_linux.c
-    platform/services_linux.c platform/shell.c platform/store.c platform/store_linux.c
-    platform/system_linux.c platform/terminal_linux.c platform/walk.c)
+    platform/shell.c platform/store.c platform/store_linux.c platform/walk.c platform/terminal_linux.c)
   # For the user of a local connection (struct ucred), accept4 and flock.
   target_compile_definitions(alr_platform PRIVATE _GNU_SOURCE)
+endif()
+# System data, processes and services of the Target.
+if(WIN32)
+  target_sources(alr_platform PRIVATE platform/services_windows.c platform/system_windows.c)
+else()
+  target_sources(alr_platform PRIVATE platform/services_linux.c platform/system_linux.c)
 endif()
 # The Setup Kit and the installed Target Tool.
 if(WIN32)
   target_sources(alr_platform PRIVATE
-    platform/account_windows.c platform/copy_windows.c platform/service_windows.c
+    platform/account_windows.c platform/copy_windows.c platform/service_windows.c platform/uninstall_windows.c
     platform/terminal_run.c platform/terminal_run_windows.c)
   target_link_libraries(alr_platform PRIVATE secur32 userenv wtsapi32)
 else()
   target_sources(alr_platform PRIVATE
-    platform/account_linux.c platform/copy_linux.c platform/service_linux.c
+    platform/account_linux.c platform/copy_linux.c platform/service_linux.c platform/uninstall_linux.c
     platform/terminal_run.c platform/terminal_run_linux.c)
 endif()
 target_include_directories(alr_platform PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}")
@@ -55,23 +59,30 @@ target_link_libraries(alr_tls PUBLIC alr_options alr_openssl)
 # The connection between two PCs, and the keys that have access.
 add_library(alr_secure STATIC
   access/identity.c access/login.c access/password.c access/scram.c link/secure.c)
+target_sources(alr_secure PRIVATE access/trust_list.c)
 target_link_libraries(alr_secure PUBLIC alr_link alr_tls)
 
 add_executable(alr
   cli/client.c cli/cmd_connect.c cli/cmd_copy.c cli/cmd_delete.c cli/cmd_edit.c cli/cmd_find.c cli/cmd_job.c cli/cmd_kit.c cli/cmd_ping.c cli/cmd_read.c
-  cli/cmd_run.c cli/cmd_setup.c cli/cmd_stop.c cli/cmd_system.c cli/cmd_write.c cli/json.c cli/log.c cli/main.c cli/output.c
+  cli/cmd_run.c cli/cmd_setup.c cli/cmd_stop.c cli/cmd_write.c cli/json.c cli/log.c cli/main.c cli/output.c
   cli/run_arguments.c)
+target_sources(alr PRIVATE cli/cmd_access.c)
+target_sources(alr PRIVATE cli/cmd_system.c)
 target_link_libraries(alr PRIVATE alr_copy)
 
 add_executable(alr-broker broker/broker.c broker/login.c broker/main.c broker/operations.c broker/relays.c broker/setup.c broker/targets.c)
+# The window for a new Tools Password sends its request as the CLI does.
+target_sources(alr-broker PRIVATE broker/new_password.c cli/client.c)
 target_link_libraries(alr-broker PRIVATE alr_secure)
 
 add_executable(alr-target
   target/holder.c target/job_output.c target/jobs.c target/op_job.c target/run_options.c
   target/check.c target/login_delay.c target/logins.c target/main.c target/op_copy.c target/op_delete.c target/op_edit.c target/op_find.c
-  target/op_ping.c target/op_read.c target/op_run.c target/op_search.c target/op_system.c target/op_write.c target/operations.c
+  target/op_ping.c target/op_read.c target/op_run.c target/op_search.c target/op_write.c target/operations.c
   target/pattern.c target/replace.c target/requests.c target/server.c
-  target/set_password.c target/system_helper.c target/text.c target/version.c target/visit.c)
+  target/set_password.c target/text.c target/version.c target/visit.c)
+target_sources(alr-target PRIVATE target/controllers.c target/op_access.c)
+target_sources(alr-target PRIVATE target/op_system.c target/system_helper.c)
 target_link_libraries(alr-target PRIVATE alr_copy alr_secure)
 
 # "alr kit" copies this folder. A release adds the programs for the other systems.

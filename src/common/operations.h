@@ -29,6 +29,12 @@ enum alr_operation_id {
     ALR_OPERATION_SEARCH = 34,
     ALR_OPERATION_MOVE = 35,
     ALR_OPERATION_DELETE = 36,
+    /* The access to a Target. See common/access.h. */
+    ALR_OPERATION_INTRODUCE = 44,
+    ALR_OPERATION_CONTROLLERS = 45,
+    ALR_OPERATION_REMOVE_CONTROLLER = 46,
+    ALR_OPERATION_SET_PASSWORD = 47,
+    ALR_OPERATION_LEAVE = 48,
     /* 60 to 69: see common/system.h. */
     ALR_OPERATION_SYSTEM_INFO = 60,
     ALR_OPERATION_PROCESSES = 61,

@@ -93,12 +93,27 @@ bool alr_requests_step(void)
     return moved;
 }
 
-void alr_requests_drop(const struct alr_link *link)
+void alr_requests_drop_others(const struct alr_link *link, const struct alr_stream *keep)
 {
     for (size_t i = 0; i < ALR_MAX_REQUESTS; i++) {
-        if (requests[i].stream != NULL && requests[i].stream->link == link) {
+        if (requests[i].stream != NULL && requests[i].stream->link == link && requests[i].stream != keep) {
             stop(&requests[i]);
             requests[i].stream = NULL;
         }
     }
+}
+
+void alr_requests_drop(const struct alr_link *link)
+{
+    alr_requests_drop_others(link, NULL);
+}
+
+bool alr_requests_run(const struct alr_link *link)
+{
+    for (size_t i = 0; i < ALR_MAX_REQUESTS; i++) {
+        if (requests[i].stream != NULL && requests[i].stream->link == link) {
+            return true;
+        }
+    }
+    return false;
 }
