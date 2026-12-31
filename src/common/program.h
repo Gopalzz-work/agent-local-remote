@@ -9,8 +9,13 @@
 
 #include "platform/platform.h"
 
-/* Provisional values. The issue about remote commands selects the final ones. */
-enum { ALR_EXIT_USAGE = 2 };
+enum {
+    /* The exit code for each error of alr itself, also for wrong arguments. A remote command can return
+     * this code too. Then the last line on stderr tells the difference: see cli/cmd_run.c. */
+    ALR_EXIT_ERROR = 255,
+    /* Not an exit code. A CLI command returns it to main.c, which prints the usage of the command. */
+    ALR_EXIT_USAGE = 2
+};
 
 /* These functions return the exit code of the program. */
 int alr_program_version(const char *name);

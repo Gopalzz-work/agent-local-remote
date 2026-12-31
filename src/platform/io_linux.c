@@ -7,20 +7,24 @@
 #include <netinet/in.h>
 #include <netinet/tcp.h>
 #include <poll.h>
+#include <signal.h>
 #include <stdio.h>
 #include <string.h>
 #include <sys/socket.h>
 #include <sys/stat.h>
 #include <sys/un.h>
+#include <time.h>
 #include <unistd.h>
 
 #include "common/bytes.h"
 #include "common/limits.h"
 #include "platform/files.h"
+#include "platform/linux_common.h"
 
 struct alr_io {
     bool used;
     bool local;
+    bool file; /* A pipe or a file, not a socket. */
     bool connecting;
     int descriptor;
     int error;
@@ -58,6 +62,20 @@ static struct alr_io *stream_new(int descriptor, bool local)
     }
     (void)close(descriptor); /* No byte was sent on it. */
     return NULL;
+}
+
+struct alr_io *alr_linux_stream(int descriptor)
+{
+    struct alr_io *io = stream_new(descriptor, true);
+    if (io != NULL) {
+        io->file = true;
+    }
+    return io;
+}
+
+struct alr_io *alr_io_open_stdin(void)
+{
+    return alr_linux_stream(fcntl(STDIN_FILENO, F_DUPFD_CLOEXEC, STDERR_FILENO + 1));
 }
 
 static struct addrinfo *resolve(const char *address, uint16_t port)
@@ -263,8 +281,19 @@ enum alr_io_status alr_io_read(struct alr_io *io, uint8_t *data, size_t size, si
     assert(data != NULL && size > 0 && done != NULL);
     *done = 0;
     const enum alr_io_status status = alr_io_connected(io);
-    return status != ALR_IO_OK ? status
-                               : status_of(io, recv(io->descriptor, data, size, 0), POLLIN, done);
+    if (status != ALR_IO_OK) {
+        return status;
+    }
+    if (!io->file) {
+        return status_of(io, recv(io->descriptor, data, size, 0), POLLIN, done);
+    }
+    /* Other programs can share stdin, so this program cannot change it to a mode that never blocks. */
+    struct pollfd state = {.fd = io->descriptor, .events = POLLIN};
+    if (poll(&state, 1, 0) != 1) {
+        io->wants = (short)(io->wants | POLLIN);
+        return ALR_IO_WAIT;
+    }
+    return status_of(io, read(io->descriptor, data, size), POLLIN, done);
 }
 
 enum alr_io_status alr_io_write(struct alr_io *io, const uint8_t *data, size_t size, size_t *done)
@@ -272,9 +301,12 @@ enum alr_io_status alr_io_write(struct alr_io *io, const uint8_t *data, size_t s
     assert(data != NULL && size > 0 && done != NULL);
     *done = 0;
     const enum alr_io_status status = alr_io_connected(io);
-    return status != ALR_IO_OK
-               ? status
-               : status_of(io, send(io->descriptor, data, size, MSG_NOSIGNAL), POLLOUT, done);
+    if (status != ALR_IO_OK) {
+        return status;
+    }
+    const ssize_t result =
+        io->file ? write(io->descriptor, data, size) : send(io->descriptor, data, size, MSG_NOSIGNAL);
+    return status_of(io, result, POLLOUT, done);
 }
 
 enum alr_io_status alr_io_flush(struct alr_io *io)
@@ -324,6 +356,12 @@ void alr_io_wait(uint32_t timeout_ms)
         }
         streams[i].wants = 0;
     }
+    const struct timespec limit = {.tv_sec = (time_t)(timeout_ms / 1000U),
+                                   .tv_nsec = (long)(timeout_ms % 1000U) * 1000000L};
+    /* process_linux.c blocks SIGCHLD at all other times. So the end of a process is never missed: it
+     * waits for this call and ends it. */
+    sigset_t mask;
+    const bool known = sigprocmask(SIG_SETMASK, NULL, &mask) == 0 && sigdelset(&mask, SIGCHLD) == 0;
     /* After an error the event loop tries each stream again, and that call reports the problem. */
-    (void)poll(polled, count, (int)timeout_ms);
+    (void)ppoll(polled, count, &limit, known ? &mask : NULL);
 }

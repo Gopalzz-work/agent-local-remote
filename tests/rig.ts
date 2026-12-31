@@ -10,9 +10,12 @@ const program = (name: string) => join(resolve(bin), process.platform === "win32
 export type Result = { code: number | null; out: string; err: string };
 
 /** Runs one program to its end. The time limit finds a program that keeps the output open. */
-export async function run(name: string, args: string[], env: Record<string, string> = {}): Promise<Result> {
+export async function run(
+  name: string, args: string[], env: Record<string, string> = {}, input?: string | Uint8Array,
+): Promise<Result> {
   const child = Bun.spawn([program(name), ...args], {
-    env: { ...process.env, ...env }, stdin: "ignore", stdout: "pipe", stderr: "pipe", timeout: 60_000,
+    env: { ...process.env, ...env }, stdin: input === undefined ? "ignore" : new Blob([input as BlobPart]),
+    stdout: "pipe", stderr: "pipe", timeout: 60_000,
   });
   const [out, err, code] = await Promise.all([
     new Response(child.stdout).text(), new Response(child.stderr).text(), child.exited,
@@ -44,6 +47,8 @@ export class Rig {
   readonly controller = join(this.root, "controller");
   readonly target = join(this.root, "target");
   readonly env: Record<string, string> = { ALR_STATE_DIR: this.controller };
+  /** Added to the environment of the Target Tool. */
+  targetEnv: Record<string, string> = {};
   port = 0;
   #process?: Bun.Subprocess<"ignore", "pipe", "inherit">;
 
@@ -77,6 +82,18 @@ export class Rig {
     return run("alr", args, this.env);
   }
 
+  /** alr with a standard input. */
+  alrInput(input: string | Uint8Array, ...args: string[]) {
+    return run("alr", args, this.env, input);
+  }
+
+  /** Starts alr with pipes and does not wait. */
+  open(...args: string[]) {
+    return Bun.spawn([program("alr"), ...args], {
+      env: { ...process.env, ...this.env }, stdin: "pipe", stdout: "pipe", stderr: "pipe",
+    });
+  }
+
   /** Starts alr and does not wait. */
   start(...args: string[]) {
     return Bun.spawn([program("alr"), ...args], {
@@ -87,7 +104,7 @@ export class Rig {
   async startTarget() {
     this.#process = Bun.spawn(
       [program("alr-target"), "run", "--state", this.target, "--port", String(this.port)],
-      { stdin: "ignore", stdout: "pipe", stderr: "inherit" },
+      { env: { ...process.env, ...this.targetEnv }, stdin: "ignore", stdout: "pipe", stderr: "inherit" },
     );
     let text = "";
     for await (const part of this.#process.stdout) {

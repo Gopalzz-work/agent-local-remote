@@ -1,0 +1,62 @@
+#ifndef ALR_PLATFORM_PROCESS_H
+#define ALR_PLATFORM_PROCESS_H
+
+/* Starts other programs. It knows nothing about requests or packets, so each program and each kind of
+ * work (a command, a Job) can use it. Call alr_io_start first. The standard streams of a process are
+ * streams of platform/io.h, and alr_io_wait also returns when a process ends. */
+
+#include <stdbool.h>
+#include <stddef.h>
+#include <stdint.h>
+
+#include "platform/io.h"
+
+struct alr_process_options {
+    /* The text for a shell. NULL: start a program with <arguments> and no shell. */
+    const char *command;
+    /* A name or a path. NULL: PowerShell on Windows. bash on Linux, or sh if there is no bash. */
+    const char *shell;
+    /* The program, then its arguments. NULL is after the last one. */
+    const char *const *arguments;
+    /* NAME=VALUE, added to the variables of this process. The last one with the same name counts. NULL
+     * is after the last one. */
+    const char *const *environment;
+    /* NULL: the home folder. A relative path starts there too. */
+    const char *folder;
+};
+
+enum alr_process_stream { ALR_PROCESS_STDIN, ALR_PROCESS_STDOUT, ALR_PROCESS_STDERR, ALR_PROCESS_STREAMS };
+
+enum alr_process_state {
+    ALR_PROCESS_RUNS,
+    ALR_PROCESS_ENDED,
+    /* It did not start. alr_process_error explains it. */
+    ALR_PROCESS_FAILED
+};
+
+struct alr_process;
+
+/* The options are necessary only during this call. NULL: too many processes run. A start that is not
+ * possible gives a process with the state FAILED, at once or later. */
+struct alr_process *alr_process_start(const struct alr_process_options *options);
+
+/* NULL if the stream is closed or the process did not start. */
+struct alr_io *alr_process_io(const struct alr_process *process, enum alr_process_stream stream);
+/* For stdin, the process then reads the end of its input. Flush first. */
+void alr_process_close_io(struct alr_process *process, enum alr_process_stream stream);
+
+/* <code> is valid after ENDED. The streams can have more data at that time. */
+enum alr_process_state alr_process_state(struct alr_process *process, uint32_t *code);
+const char *alr_process_error(const struct alr_process *process);
+
+/* Stops the process and all processes that it started. */
+void alr_process_kill(struct alr_process *process);
+/* Frees everything. Processes that still run in the background continue. */
+void alr_process_close(struct alr_process *process);
+
+/* alr-target calls it first. On Windows, alr_process_start uses this program a second time as a small
+ * process between the Target Tool and the command. True: this is that process, it ended its work, and
+ * main must return <code>. */
+bool alr_process_launcher(int *code);
+
+#endif

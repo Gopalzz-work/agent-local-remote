@@ -11,11 +11,11 @@ foreach(program IN ITEMS alr alr-broker alr-target)
 endforeach()
 
 alr_test(alr.wrong_argument
-  "-DCOMMAND=$<TARGET_FILE:alr>\;--wrong" -DEXIT=2 "-DSTDERR_MATCHES=^usage: alr --version\n")
+  "-DCOMMAND=$<TARGET_FILE:alr>\;--wrong" -DEXIT=255 "-DSTDERR_MATCHES=^usage: alr --version\n")
 
 if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
   alr_test(alr.version_to_full_disk
-    "-DCOMMAND=sh\;-c\;\"$1\" --version >/dev/full\;sh\;$<TARGET_FILE:alr>" -DEXIT=1)
+    "-DCOMMAND=sh\;-c\;\"$1\" --version >/dev/full\;sh\;$<TARGET_FILE:alr>" -DEXIT=255)
 endif()
 
 add_executable(tls_check tls_check.c)
@@ -32,7 +32,7 @@ endforeach()
 # These tests use the programs as an agent does: through the Broker and TLS to a Target Tool on this PC.
 if(ALR_BUN_TESTS)
   find_program(ALR_BUN NAMES bun REQUIRED)
-  foreach(file IN ITEMS ping broker other_user)
+  foreach(file IN ITEMS ping run broker other_user)
     add_test(NAME bun.${file}
       COMMAND "${CMAKE_COMMAND}" -E env "ALR_BIN=$<TARGET_FILE_DIR:alr>"
         "${ALR_BUN}" test --timeout 60000 "./${file}.test.ts"

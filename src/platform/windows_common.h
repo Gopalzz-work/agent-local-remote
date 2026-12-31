@@ -11,6 +11,7 @@
 #include <stdbool.h>
 
 #include "common/limits.h"
+#include "platform/io.h"
 
 /* UTF-8 to UTF-16. Returns false if the text is not correct UTF-8 or does not fit. */
 bool alr_windows_wide(const char *text, wchar_t *wide, size_t count);
@@ -18,6 +19,11 @@ bool alr_windows_wide(const char *text, wchar_t *wide, size_t count);
 /* Security attributes that give access to this user account only. The caller frees
  * lpSecurityDescriptor with LocalFree. */
 bool alr_windows_private(SECURITY_ATTRIBUTES *attributes);
+
+/* A pipe for one direction. The caller gives <other> to another process, and closes it. */
+struct alr_io *alr_windows_pipe(bool to_other, HANDLE *other);
+/* Ends the current or the next alr_io_wait. Each thread can call it. */
+void alr_windows_wake(void);
 
 /* True if the token has the same user account as this process. */
 bool alr_windows_same_user(HANDLE token);

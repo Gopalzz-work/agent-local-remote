@@ -21,7 +21,7 @@
 enum kind { FREE, SOCKET_STREAM, PIPE_STREAM, SOCKET_LISTENER, PIPE_LISTENER };
 
 /* AcceptEx needs this space for each of the two addresses. */
-enum { ACCEPT_ADDRESS_BYTES = sizeof(struct sockaddr_storage) + 16, PIPE_NAME_CHARS = 64, NAME_BYTES = 16 };
+enum { WAKE_KEY = 1, ACCEPT_ADDRESS_BYTES = sizeof(struct sockaddr_storage) + 16, PIPE_NAME_CHARS = 64, NAME_BYTES = 16 };
 
 struct transfer {
     OVERLAPPED overlapped; /* It must be first, because Windows gives its address back. */
@@ -160,7 +160,7 @@ static bool pump(DWORD timeout_ms)
     OVERLAPPED *overlapped = NULL;
     const BOOL good = GetQueuedCompletionStatus(completions, &bytes, &key, &overlapped, timeout_ms);
     if (overlapped == NULL) {
-        return false;
+        return good && key == WAKE_KEY;
     }
     complete((struct transfer *)(void *)overlapped, bytes, good ? 0 : GetLastError());
     return true;
@@ -399,6 +399,94 @@ struct alr_io *alr_io_listen_local(const char *folder, char *name, size_t size)
     for (size_t i = 1; i < ALR_IO_BACKLOG; i++) {
         backlog->waiting[i] = wait_for_connection(backlog);
     }
+    return io;
+}
+
+/* Pipes for the standard streams of a process. */
+
+struct alr_io *alr_windows_pipe(bool to_other, HANDLE *other)
+{
+    char name[PIPE_NAME_CHARS];
+    wchar_t wide[PIPE_NAME_CHARS];
+    SECURITY_ATTRIBUTES attributes;
+    SECURITY_ATTRIBUTES inherit = {.nLength = sizeof inherit, .bInheritHandle = TRUE};
+    *other = INVALID_HANDLE_VALUE;
+    struct alr_io *io = stream_new(PIPE_STREAM);
+    if (io == NULL) {
+        return NULL;
+    }
+    if (!pipe_name(name, sizeof name) || !alr_windows_wide(name, wide, PIPE_NAME_CHARS) ||
+        !alr_windows_private(&attributes)) {
+        close_stream(io);
+        return NULL;
+    }
+    io->pipe = CreateNamedPipeW(wide,
+                                (to_other ? PIPE_ACCESS_OUTBOUND : PIPE_ACCESS_INBOUND) |
+                                    FILE_FLAG_OVERLAPPED | FILE_FLAG_FIRST_PIPE_INSTANCE,
+                                PIPE_TYPE_BYTE | PIPE_READMODE_BYTE | PIPE_WAIT | PIPE_REJECT_REMOTE_CLIENTS,
+                                1, ALR_IO_BUFFER_BYTES, ALR_IO_BUFFER_BYTES, 0, &attributes);
+    (void)LocalFree(attributes.lpSecurityDescriptor); /* It fails only for a wrong pointer. */
+    if (io->pipe != INVALID_HANDLE_VALUE) {
+        /* The same rights as an end of CreatePipe. Some programs read or change the pipe mode. */
+        *other = CreateFileW(wide,
+                             to_other ? GENERIC_READ | FILE_WRITE_ATTRIBUTES
+                                      : GENERIC_WRITE | FILE_READ_ATTRIBUTES,
+                             0, &inherit, OPEN_EXISTING, 0, NULL);
+    }
+    if (*other == INVALID_HANDLE_VALUE || CreateIoCompletionPort(io->pipe, completions, 0, 0) == NULL) {
+        if (*other != INVALID_HANDLE_VALUE) {
+            (void)CloseHandle(*other); /* It was never in use. */
+            *other = INVALID_HANDLE_VALUE;
+        }
+        close_stream(io);
+        return NULL;
+    }
+    return io;
+}
+
+void alr_windows_wake(void)
+{
+    (void)PostQueuedCompletionStatus(completions, 0, WAKE_KEY, NULL); /* ALR_LOOP_MS limits the wait. */
+}
+
+/* Windows cannot wait for each kind of stdin (a file, a console, a simple pipe). So a thread copies it
+ * into a pipe. The thread uses only its own data. */
+static DWORD WINAPI copy_stdin(void *parameter)
+{
+    static uint8_t data[ALR_IO_BUFFER_BYTES];
+    const HANDLE to = parameter;
+    const HANDLE from = GetStdHandle(STD_INPUT_HANDLE);
+    const bool pipe = GetFileType(from) == FILE_TYPE_PIPE;
+    DWORD size = 0;
+    DWORD written = 0;
+    /* A program can write 0 bytes into a pipe. That is not the end. */
+    while (ReadFile(from, data, sizeof data, &size, NULL) && (size > 0 || pipe)) {
+        if (size > 0 && (!WriteFile(to, data, size, &written, NULL) || written != size)) {
+            break;
+        }
+    }
+    (void)CloseHandle(to); /* The other side sees the end. */
+    return 0;
+}
+
+struct alr_io *alr_io_open_stdin(void)
+{
+    const HANDLE from = GetStdHandle(STD_INPUT_HANDLE);
+    HANDLE to = INVALID_HANDLE_VALUE;
+    if (from == NULL || from == INVALID_HANDLE_VALUE) {
+        return NULL;
+    }
+    struct alr_io *io = alr_windows_pipe(false, &to);
+    if (io == NULL) {
+        return NULL;
+    }
+    const HANDLE thread = CreateThread(NULL, 0, copy_stdin, to, 0, NULL);
+    if (thread == NULL) {
+        (void)CloseHandle(to); /* It was never in use. */
+        close_stream(io);
+        return NULL;
+    }
+    (void)CloseHandle(thread); /* The thread continues. It ends with the program at the latest. */
     return io;
 }
 
