@@ -19,6 +19,19 @@
 #define ALR_MAX_SCANNED_PROCESSES 16384U
 #define ALR_MAX_JOBS_PER_TARGET 32U
 #define ALR_MAX_JOB_OUTPUT_BYTES (UINT64_C(64) * 1024 * 1024)
+/* Jobs that ended. The oldest one is deleted when a new Job starts. */
+#define ALR_MAX_ENDED_JOBS 32U
+/* The output of a Job is in files of this size. The first ones are the start of the output, and the last
+ * ones are the end. Together they have ALR_MAX_JOB_OUTPUT_BYTES. */
+#define ALR_JOB_PART_BYTES 4194304U
+#define ALR_JOB_START_PARTS 8U
+#define ALR_JOB_END_PARTS 8U
+/* What the list shows of the command of a Job. */
+#define ALR_MAX_JOB_COMMAND_BYTES 256U
+/* The start of a Job holder, and its wait for the first request. */
+#define ALR_HOLDER_START_MS 30000U
+/* The Target Tool tries again to connect to a Job holder after this time. */
+#define ALR_HOLDER_RETRY_MS 200U
 /* A command that runs longer becomes a Job. */
 #define ALR_COMMAND_TO_JOB_SECONDS 120U
 
@@ -75,8 +88,8 @@
 #define ALR_MAX_VERSION_BYTES 32U
 
 /* Connections */
-/* Each remote command uses three streams, and a fourth one during its start. */
-#define ALR_MAX_IO 448U
+/* Each remote command uses three streams, and a fourth one during its start. Each Job uses one. */
+#define ALR_MAX_IO 480U
 #define ALR_IO_BUFFER_BYTES 16384U
 /* New connections that the operating system can finish before the program asks for them. */
 #define ALR_IO_BACKLOG 8U

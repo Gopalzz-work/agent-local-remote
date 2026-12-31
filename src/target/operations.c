@@ -18,6 +18,12 @@ static const struct alr_operation operations[] = {
     {ALR_OPERATION_PUT, alr_put_start, alr_put_step, alr_copy_stop},
     {ALR_OPERATION_GET, alr_get_start, alr_get_step, alr_copy_stop},
     {ALR_OPERATION_RUN, alr_run_start, alr_run_step, alr_run_stop},
+    {ALR_OPERATION_JOB_START, alr_job_start_start, alr_job_start_step, alr_job_op_stop},
+    {ALR_OPERATION_JOB_LIST, alr_job_list_start, alr_job_list_step, alr_job_op_stop},
+    {ALR_OPERATION_JOB_READ, alr_job_read_start, alr_job_read_step, alr_job_op_stop},
+    {ALR_OPERATION_JOB_WAIT, alr_job_wait_start, alr_job_wait_step, alr_job_op_stop},
+    {ALR_OPERATION_JOB_SEND, alr_job_send_start, alr_job_send_step, alr_job_op_stop},
+    {ALR_OPERATION_JOB_STOP, alr_job_stop_start, alr_job_wait_step, alr_job_op_stop},
 };
 
 const struct alr_operation *alr_operation_find(uint16_t id)

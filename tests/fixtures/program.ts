@@ -13,6 +13,15 @@ if (action === "arguments") {
     size += part.length;
   }
   console.log(`${size} ${hash.digest("hex")}`);
+} else if (action === "lines") {
+  // Writes numbered lines of 64 bytes, so that a missing part is visible.
+  const count = Number(rest[0]);
+  const writer = Bun.stdout.writer();
+  for (let i = 0; i < count; i++) {
+    writer.write(String(i).padStart(63, "0") + "\n");
+    if (i % 10_000 === 0) await writer.flush();
+  }
+  await writer.end();
 } else if (action === "tree") {
   // Starts a child that starts one more child. Each one writes its number and then waits.
   const depth = Number(rest[0]);
