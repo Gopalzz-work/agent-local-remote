@@ -413,6 +413,9 @@ bool alr_process_launcher(int argc, char *const argv[], int *code)
     const char *const *values = (const char *const *)argv;
     static const char *added[ALR_MAX_ARGUMENTS + 1];
     const char *const *rest = values + LAUNCH_FIXED;
+    if (rest[0] == NULL) {
+        return true;
+    }
     const bool shell = strcmp(values[LAUNCH_MODE], "command") == 0;
     const struct alr_process_options options = {.command = shell ? rest[0] : NULL,
                                                 .shell = values[3][0] == '\0' ? NULL : values[3],
