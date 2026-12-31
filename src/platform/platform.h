@@ -22,6 +22,13 @@ void alr_platform_sleep_ms(uint32_t time);
 /* Gives an empty text if the variable does not exist. Returns false if <value> is too small. */
 bool alr_platform_environment(const char *name, char *value, size_t size);
 
+/* The full path of the current folder. */
+bool alr_platform_current_folder(char *path, size_t size);
+
+/* The program Bun, from PATH or from its normal folder. Returns false if it is not there. It never looks in the
+ * current folder, which can have a file of somebody else. */
+bool alr_platform_find_bun(char *path, size_t size);
+
 uint32_t alr_platform_process_id(void);
 
 /* The name of this PC. Returns false if <name> is too small. */
