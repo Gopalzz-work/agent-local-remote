@@ -4,16 +4,18 @@ configure_file(common/version.h.in "${CMAKE_CURRENT_BINARY_DIR}/generated/common
 if(WIN32)
   add_library(alr_platform STATIC
     platform/disk.c platform/disk_windows.c platform/files_windows.c platform/folder_windows.c platform/io_windows.c
+    platform/new_entry_windows.c
     platform/network.c platform/network_windows.c platform/platform_windows.c
     platform/process_windows.c platform/records_windows.c
-    platform/program_file_windows.c platform/shell.c platform/store.c platform/store_windows.c platform/successor.c platform/successor_windows.c platform/walk.c platform/terminal_windows.c)
+    platform/shell.c platform/store.c platform/store_windows.c platform/walk.c platform/terminal_windows.c)
   target_link_libraries(alr_platform PRIVATE advapi32 bcrypt iphlpapi mswsock ntdll shell32 ws2_32)
 else()
   add_library(alr_platform STATIC
     platform/disk.c platform/disk_linux.c platform/files_linux.c platform/folder_linux.c platform/io_linux.c
+    platform/new_entry_linux.c
     platform/network.c platform/network_linux.c platform/platform_linux.c
     platform/process_linux.c platform/records_linux.c
-    platform/program_file_linux.c platform/shell.c platform/store.c platform/store_linux.c platform/successor.c platform/successor_linux.c platform/walk.c platform/terminal_linux.c)
+    platform/shell.c platform/store.c platform/store_linux.c platform/walk.c platform/terminal_linux.c)
   # For the user of a local connection (struct ucred), accept4 and flock.
   target_compile_definitions(alr_platform PRIVATE _GNU_SOURCE)
 endif()
@@ -26,6 +28,13 @@ else()
   target_sources(alr_platform PRIVATE
     platform/account_linux.c platform/copy_linux.c platform/service_linux.c)
 endif()
+# The update of the Target Tool.
+target_sources(alr_platform PRIVATE platform/successor.c)
+if(WIN32)
+  target_sources(alr_platform PRIVATE platform/program_file_windows.c platform/successor_windows.c)
+else()
+  target_sources(alr_platform PRIVATE platform/program_file_linux.c platform/successor_linux.c)
+endif()
 target_include_directories(alr_platform PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}")
 target_link_libraries(alr_platform PUBLIC alr_options)
 
@@ -36,6 +45,10 @@ target_link_libraries(alr_common PUBLIC alr_platform)
 # Packets and streams, and the local connection. It has no TLS, so the CLI stays small.
 add_library(alr_link STATIC link/link.c link/local.c link/packet.c)
 target_link_libraries(alr_link PUBLIC alr_common)
+
+# Both sides of a copy of files and folders.
+add_library(alr_copy STATIC copy/receiver.c copy/report.c copy/sender.c)
+target_link_libraries(alr_copy PUBLIC alr_link)
 
 # The only code that uses TLS. The Broker and the Target Tool share it.
 add_library(alr_tls STATIC tls/tls.c)
@@ -48,21 +61,23 @@ add_library(alr_secure STATIC
 target_link_libraries(alr_secure PUBLIC alr_link alr_tls)
 
 add_executable(alr
-  cli/client.c cli/cmd_connect.c cli/cmd_delete.c cli/cmd_edit.c cli/cmd_find.c cli/cmd_job.c cli/cmd_kit.c cli/cmd_ping.c cli/cmd_read.c
+  cli/client.c cli/cmd_connect.c cli/cmd_copy.c cli/cmd_delete.c cli/cmd_edit.c cli/cmd_find.c cli/cmd_job.c cli/cmd_kit.c cli/cmd_ping.c cli/cmd_read.c
   cli/cmd_run.c cli/cmd_stop.c cli/cmd_write.c cli/json.c cli/log.c cli/main.c cli/output.c
   cli/run_arguments.c)
-target_link_libraries(alr PRIVATE alr_link)
+target_link_libraries(alr PRIVATE alr_copy)
 
-add_executable(alr-broker broker/broker.c broker/login.c broker/main.c broker/operations.c broker/relays.c broker/targets.c broker/updates.c)
+add_executable(alr-broker broker/broker.c broker/login.c broker/main.c broker/operations.c broker/relays.c broker/targets.c)
+target_sources(alr-broker PRIVATE broker/updates.c)
 target_link_libraries(alr-broker PRIVATE alr_secure)
 
 add_executable(alr-target
   target/holder.c target/job_output.c target/jobs.c target/op_job.c target/run_options.c
-  target/check.c target/login_delay.c target/logins.c target/main.c target/op_delete.c target/op_edit.c target/op_find.c
-  target/op_ping.c target/op_read.c target/op_run.c target/op_search.c target/op_update.c target/op_write.c target/operations.c
+  target/check.c target/login_delay.c target/logins.c target/main.c target/op_copy.c target/op_delete.c target/op_edit.c target/op_find.c
+  target/op_ping.c target/op_read.c target/op_run.c target/op_search.c target/op_write.c target/operations.c
   target/pattern.c target/replace.c target/requests.c target/server.c
-  target/set_password.c target/text.c target/update_run.c target/version.c target/visit.c)
-target_link_libraries(alr-target PRIVATE alr_secure)
+  target/set_password.c target/text.c target/version.c target/visit.c)
+target_sources(alr-target PRIVATE target/op_update.c target/update_run.c)
+target_link_libraries(alr-target PRIVATE alr_copy alr_secure)
 
 # "alr kit" copies this folder. A release adds the programs for the other systems.
 if(WIN32)

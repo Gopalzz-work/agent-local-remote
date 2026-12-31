@@ -29,6 +29,11 @@ enum alr_operation_id {
     ALR_OPERATION_SEARCH = 34,
     ALR_OPERATION_MOVE = 35,
     ALR_OPERATION_DELETE = 36,
+
+    /* Copies of files and folders. See common/copy.h. 50 to 59 are for them. */
+    ALR_OPERATION_PUT = 50,
+    ALR_OPERATION_GET = 51,
+
     /* See common/update.h. Only the Broker sends it. */
     ALR_OPERATION_UPDATE = 70,
 
