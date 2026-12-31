@@ -16,6 +16,10 @@
 /* UTF-8 to UTF-16. Returns false if the text is not correct UTF-8 or does not fit. */
 bool alr_windows_wide(const char *text, wchar_t *wide, size_t count);
 
+/* From now on, alr_windows_private gives access to the system and the administrators, and not to one
+ * person. It is always so for a process of the system. */
+void alr_windows_share_with_system(void);
+
 /* Security attributes that give access to this user account only. The caller frees
  * lpSecurityDescriptor with LocalFree. */
 bool alr_windows_private(SECURITY_ATTRIBUTES *attributes);
