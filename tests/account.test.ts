@@ -1,7 +1,7 @@
 // Commands as the person who did the setup. The Target Tool runs as this user here, so no root is necessary.
 // install_linux.test.ts proves the change from root to the user, and the login files.
 import { afterEach, beforeEach, expect, test } from "bun:test";
-import { realpathSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, realpathSync } from "node:fs";
 import { userInfo } from "node:os";
 import { join } from "node:path";
 import { Rig } from "./rig";
@@ -39,6 +39,29 @@ test.if(linux)("a program gets each argument with no change", async () => {
 test.if(linux)("the options of a command come after the login files", async () => {
   const result = await alr("--env", "PATH=/usr/bin:/bin:/last", "--env", "OWN=a b", "--cwd", "/tmp", 'echo "$PATH|$OWN|$(pwd)"');
   expect(result).toEqual({ ...base, out: `/usr/bin:/bin:/last|a b|${realpathSync("/tmp")}\n` });
+});
+
+// The library makes the start of a program slow, as a login file can do.
+const slowStart = join(process.env.ALR_BIN!, "slow_start.so");
+test.if(existsSync(slowStart))("the arguments of no process have the value of a variable", async () => {
+  await rig.stopTarget();
+  rig.targetEnv.LD_PRELOAD = realpathSync(slowStart);
+  await rig.startTarget();
+  const command = rig.open("run", rig.address, "--env", "TOKEN=alr-secret", "--exec", "printenv", "TOKEN");
+  const seen: string[] = [];
+  let starts = 0;
+  while (command.exitCode === null) {
+    for (const id of readdirSync("/proc").filter((name) => /^\d+$/.test(name) && Number(name) !== command.pid)) {
+      let text = "";
+      try { text = readFileSync("/proc/" + id + "/cmdline", "utf8").replaceAll("\0", " "); } catch { continue; }
+      if (text.includes(" launch ") && text.includes("printenv")) starts++;
+      if (text.includes("alr-secret")) seen.push(text);
+    }
+    await Bun.sleep(5);
+  }
+  expect(await new Response(command.stdout).text()).toBe("alr-secret\n");
+  expect(starts).toBeGreaterThan(0);
+  expect(seen).toEqual([]);
 });
 
 test.if(linux)("the standard input goes to the command and not to a login file", async () => {

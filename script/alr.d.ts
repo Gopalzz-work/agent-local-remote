@@ -35,7 +35,10 @@ export interface AlrShellOutput {
 export interface AlrCommand extends Promise<AlrShellOutput> {
   /** The working folder. The default is the home folder. */
   cwd(folder: string): this;
-  /** More environment variables. */
+  /**
+   * More environment variables. Use them for a password: other accounts of the Target cannot read them, but they can
+   * possibly read the command and its arguments.
+   */
   env(variables: Record<string, string | undefined>): this;
   /** Another shell, for example "cmd", "pwsh" or "sh". The default is PowerShell on Windows and bash on Linux. */
   shell(shell: string): this;

@@ -9,6 +9,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/mman.h>
 #include <sys/prctl.h>
 #include <sys/stat.h>
 #include <sys/syscall.h>
@@ -30,11 +31,13 @@ enum { SEPARATE_ARGUMENTS = 4 };
 enum {
     LAUNCH_STREAMS = 900,
     LAUNCH_REPORT = LAUNCH_STREAMS + ALR_PROCESS_STREAMS,
-    LAUNCH_PROGRAM = LAUNCH_REPORT + 1
+    LAUNCH_PROGRAM = LAUNCH_REPORT + 1,
+    LAUNCH_VARIABLES = LAUNCH_PROGRAM + 1
 };
-/* The arguments of the launcher: "launch", folder, shell, "command" or "program", the number of variables.
- * Then each variable, then the command or the program with its arguments. */
-enum { LAUNCH_FIXED = 6, LAUNCH_SHELL_ARGUMENTS = 6, LAUNCH_MODE = 4, LAUNCH_COUNT = 5 };
+/* The arguments of the launcher: "launch", folder, shell, "command" or "program". Then the command or the program
+ * with its arguments. Each account can read the arguments of a process, and a variable can be a password. So the
+ * variables come in a file with no name: NAME=VALUE and a null character for each one. */
+enum { LAUNCH_FIXED = 5, LAUNCH_SHELL_ARGUMENTS = 6, LAUNCH_MODE = 4 };
 #define LAUNCH_PROGRAM_PATH "/proc/self/fd/904"
 _Static_assert(LAUNCH_PROGRAM == 904, "Change the path above too.");
 
@@ -296,18 +299,12 @@ static _Noreturn void run_last(const struct alr_process_options *options, int re
 static bool launch_arguments(const struct alr_process_options *options, const struct alr_account *account,
                              const char **list, size_t size)
 {
-    static char number[ALR_MAX_VERSION_BYTES];
-    size_t variable_count = 0;
     size_t count = 0;
-    while (options->environment[variable_count] != NULL) {
-        variable_count++;
-    }
-    (void)snprintf(number, sizeof number, "%zu", variable_count); /* It always fits. */
     const bool fish = strcmp(alr_account_script(account), "exec \"$@\"") != 0;
     const char *const first[] = {account->shell, "-l", "-c", alr_account_script(account)};
     const char *const fixed[] = {LAUNCH_PROGRAM_PATH, "launch", options->folder == NULL ? "" : options->folder,
                                  options->shell == NULL ? "" : options->shell,
-                                 options->command == NULL ? "program" : "command", number};
+                                 options->command == NULL ? "program" : "command"};
     for (size_t i = 0; i < sizeof first / sizeof first[0]; i++) {
         list[count++] = first[i];
     }
@@ -316,9 +313,6 @@ static bool launch_arguments(const struct alr_process_options *options, const st
     }
     for (size_t i = 0; i < sizeof fixed / sizeof fixed[0]; i++) {
         list[count++] = fixed[i];
-    }
-    for (size_t i = 0; i < variable_count && count < size - 2; i++) {
-        list[count++] = options->environment[i];
     }
     if (options->command != NULL) {
         list[count++] = options->command;
@@ -330,16 +324,62 @@ static bool launch_arguments(const struct alr_process_options *options, const st
     return count < size - 2;
 }
 
+/* Returns the file with the variables, or -1. */
+static int write_variables(const char *const *environment)
+{
+    const int file = memfd_create("alr", MFD_CLOEXEC);
+    bool good = file != -1;
+    for (size_t i = 0; good && environment[i] != NULL; i++) {
+        const size_t size = strlen(environment[i]) + 1;
+        size_t done = 0;
+        while (good && done < size) {
+            const ssize_t part = write(file, environment[i] + done, size - done);
+            good = part > 0;
+            done += good ? (size_t)part : 0;
+        }
+    }
+    if (!good && file != -1) {
+        (void)close(file); /* It was never in use. */
+    }
+    return good ? file : -1;
+}
+
+/* Returns false if the file is not the one of write_variables. <list> has ALR_MAX_ARGUMENTS + 1 places. */
+static bool read_variables(const char **list)
+{
+    struct stat data;
+    size_t count = 0;
+    list[0] = NULL;
+    if (fstat(LAUNCH_VARIABLES, &data) != 0 || !S_ISREG(data.st_mode)) {
+        return false;
+    }
+    const size_t size = (size_t)data.st_size;
+    /* The memory stays until the command starts. */
+    const char *text = size == 0 ? "" : mmap(NULL, size, PROT_READ, MAP_PRIVATE, LAUNCH_VARIABLES, 0);
+    if (close(LAUNCH_VARIABLES) != 0 || text == MAP_FAILED || (size > 0 && text[size - 1] != '\0')) {
+        return false;
+    }
+    for (size_t at = 0; at < size; at += strlen(text + at) + 1) {
+        if (count == ALR_MAX_ARGUMENTS) {
+            return false;
+        }
+        list[count++] = text + at;
+    }
+    list[count] = NULL;
+    return true;
+}
+
 static _Noreturn void run_login(const struct alr_process_options *options, const struct alr_account *account,
                                 const struct pipes *pipes, pid_t parent)
 {
-    static const char *list[(2 * ALR_MAX_ARGUMENTS) + LAUNCH_FIXED + LAUNCH_SHELL_ARGUMENTS + 2];
+    static const char *list[ALR_MAX_ARGUMENTS + LAUNCH_FIXED + LAUNCH_SHELL_ARGUMENTS + 2];
     const int report = pipes->other_report;
     /* After the change of the user, /proc does not permit this. A path would give the wrong program after an
      * update. */
     const int program = open("/proc/self/exe", O_PATH | O_CLOEXEC);
     const int null = open("/dev/null", O_RDWR | O_CLOEXEC);
-    if (program == -1 || null == -1 || dup2(program, LAUNCH_PROGRAM) == -1 ||
+    const int added = write_variables(options->environment);
+    if (program == -1 || null == -1 || added == -1 || dup2(added, LAUNCH_VARIABLES) == -1 || dup2(program, LAUNCH_PROGRAM) == -1 ||
         dup2(report, LAUNCH_REPORT) == -1 || !alr_account_become(account)) {
         fail(report, options, STEP_PREPARE);
     }
@@ -371,19 +411,8 @@ bool alr_process_launcher(int argc, char *const argv[], int *code)
         return false;
     }
     const char *const *values = (const char *const *)argv;
-    char *end = NULL;
-    const unsigned long count = strtoul(values[LAUNCH_COUNT], &end, DECIMAL);
-    if (*end != '\0' || count > ALR_MAX_ARGUMENTS || (unsigned long)argc <= LAUNCH_FIXED + count) {
-        return true;
-    }
     static const char *added[ALR_MAX_ARGUMENTS + 1];
-    for (unsigned long i = 0; i < count; i++) {
-        added[i] = values[LAUNCH_FIXED + i];
-    }
-    const char *const *rest = values + LAUNCH_FIXED + count;
-    if (rest[0] == NULL) {
-        return true;
-    }
+    const char *const *rest = values + LAUNCH_FIXED;
     const bool shell = strcmp(values[LAUNCH_MODE], "command") == 0;
     const struct alr_process_options options = {.command = shell ? rest[0] : NULL,
                                                 .shell = values[3][0] == '\0' ? NULL : values[3],
@@ -395,7 +424,7 @@ bool alr_process_launcher(int argc, char *const argv[], int *code)
             return true; /* A person started it by hand. */
         }
     }
-    if (close(LAUNCH_PROGRAM) != 0 || fcntl(LAUNCH_REPORT, F_SETFD, FD_CLOEXEC) != 0) {
+    if (!read_variables(added) || close(LAUNCH_PROGRAM) != 0 || fcntl(LAUNCH_REPORT, F_SETFD, FD_CLOEXEC) != 0) {
         return true;
     }
     if (!build_environment(added, true)) {
