@@ -23,6 +23,9 @@ rights with sudo or doas, and then for the Tools Password. It needs systemd and 
 A second run repairs or updates the installation. It keeps the Controllers, the Tools Password, the port, the user
 and a newer installed version.
 
+A newer Controller also updates the Target Tool at its next connection. See ADR 0004. The messages are in
+`journalctl -u alr-target`.
+
 ## What it makes
 
 | Path | Content |
