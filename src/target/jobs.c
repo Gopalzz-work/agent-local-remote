@@ -20,21 +20,21 @@ enum { CHANNEL_STREAMS = 3, INFO_BYTES = 1024, JOBS = ALR_MAX_JOBS_PER_TARGET + 
 
 /* The connection to one holder. */
 struct alr_holder_link {
-    bool used;
     struct alr_io *report; /* A new holder writes its endpoint here. */
     size_t endpoint_size;
-    char endpoint[ALR_MAX_PATH_BYTES];
-    struct alr_local local; /* No connection if its io is NULL. */
-    uint64_t deadline;      /* For the start. */
-    uint64_t next_try;      /* For a new connection. */
+    uint64_t deadline; /* For the start. */
+    uint64_t next_try; /* For a new connection. */
     struct alr_stream *state;
     struct alr_stream *stop;
-    bool stop_due;
     struct alr_stream *input;
     const void *input_owner;
-    size_t request_size; /* The first request, until it is sent. */
-    uint8_t request[ALR_BLOCK_BYTES];
+    size_t request_size;    /* The first request, until it is sent. */
+    struct alr_local local; /* No connection if its io is NULL. */
     struct alr_stream streams[CHANNEL_STREAMS];
+    bool used;
+    bool stop_due;
+    char endpoint[ALR_MAX_PATH_BYTES];
+    uint8_t request[ALR_BLOCK_BYTES];
 };
 
 static struct alr_job jobs[JOBS];

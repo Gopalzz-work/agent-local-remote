@@ -29,18 +29,18 @@ struct alr_holder_link;
 
 /* Read the members, but do not change them. */
 struct alr_job {
+    struct alr_holder_link *channel; /* The connection to the holder, while the Job runs. */
+    uint64_t end;                    /* The end of the saved output. */
+    uint64_t start_time;             /* Seconds since 1970. */
+    uint64_t end_time;
     enum alr_job_phase phase;
     uint32_t number;
     /* Requests that use this entry. It stays in the list until all of them leave. */
     uint32_t users;
-    struct alr_holder_link *channel; /* The connection to the holder, while the Job runs. */
-    bool end_known;       /* False for a short time after a restart of the Target Tool. */
-    uint64_t end;         /* The end of the saved output. */
     uint32_t code;
+    bool end_known; /* False for a short time after a restart of the Target Tool. */
     bool stopped;
     bool output_failed;
-    uint64_t start_time; /* Seconds since 1970. */
-    uint64_t end_time;
     uint8_t controller[ALR_TLS_KEY_ID_BYTES];
     char controller_name[ALR_MAX_ADDRESS_BYTES];
     char command[ALR_MAX_JOB_COMMAND_BYTES + 1];

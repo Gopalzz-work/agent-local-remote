@@ -24,11 +24,11 @@ enum { LINKS = 2, STREAMS = 8, OUTPUTS = 2, NAME_AT = ALR_TLS_KEY_ID_BYTES + 1, 
 /* A stream that runs. */
 struct work {
     struct alr_stream *stream; /* NULL: this entry is free. */
+    uint64_t sent; /* The last position that the other side knows. */
+    struct alr_result result;
     uint16_t operation;
     bool close_input;
     bool finished;
-    uint64_t sent; /* The last position that the other side knows. */
-    struct alr_result result;
 };
 
 struct holder {

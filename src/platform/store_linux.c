@@ -79,10 +79,11 @@ bool alr_folder_remove(const char *path)
     if (folder == NULL) {
         return errno == ENOENT;
     }
+    const int descriptor = dirfd(folder);
     /* NOLINTNEXTLINE(concurrency-mt-unsafe): one thread. */
-    for (struct dirent *item = readdir(folder); item != NULL; item = readdir(folder)) {
+    for (struct dirent *item = readdir(folder); descriptor >= 0 && item != NULL; item = readdir(folder)) {
         /* It fails for "." and "..", and rmdir finds each other failure. */
-        (void)unlinkat(dirfd(folder), item->d_name, 0);
+        (void)unlinkat(descriptor, item->d_name, 0);
     }
     (void)closedir(folder); /* It was only for reading. */
     return rmdir(path) == 0;

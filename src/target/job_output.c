@@ -7,6 +7,7 @@
 #include "common/limits.h"
 
 enum { HEADER_BYTES = 4, FIRST_CHANNEL = 1, LAST_CHANNEL = 2, KEPT_PARTS = ALR_JOB_START_PARTS + ALR_JOB_END_PARTS };
+enum { FOUND_PARTS = 2 * KEPT_PARTS };
 
 _Static_assert((uint64_t)KEPT_PARTS * ALR_JOB_PART_BYTES == ALR_MAX_JOB_OUTPUT_BYTES,
                "The parts must give the limit of the spec.");
@@ -119,9 +120,9 @@ enum alr_saved_status alr_saved_read(const char *folder, uint64_t position, uint
 
 uint64_t alr_saved_find_end(const char *folder)
 {
-    uint32_t parts[2 * KEPT_PARTS];
+    uint32_t parts[FOUND_PARTS];
     uint64_t end = 0;
-    const size_t count = alr_folder_numbers(folder, parts, 2 * KEPT_PARTS);
+    const size_t count = alr_folder_numbers(folder, parts, FOUND_PARTS);
     for (size_t i = 0; i < count; i++) {
         const uint64_t after = ((uint64_t)parts[i] + 1) * ALR_JOB_PART_BYTES;
         end = after > end ? after : end;
