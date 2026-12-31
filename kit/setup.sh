@@ -144,13 +144,16 @@ install_program() {
         return
     fi
     mv -f "$PROGRAM.new" "$PROGRAM" || stop "The program $PROGRAM cannot be replaced."
-    has restorecon && restorecon -R "$PROGRAM_FOLDER" >/dev/null 2>&1
+    has restorecon && restorecon "$PROGRAM_FOLDER" "$PROGRAM_FOLDER/bin" "$PROGRAM" >/dev/null 2>&1
     say "Version $new is installed."
 }
 
 prepare_state() {
-    mkdir -p "$STATE" && chown -R root:root "$STATE" && chmod 700 "$STATE" &&
-        find "$STATE" -type f -exec chmod 600 {} + || stop "The folder $STATE cannot be made."
+    mkdir -p "$STATE" && chown root:root "$STATE" && chmod 700 "$STATE" || stop "The folder $STATE cannot be made."
+    for name in identity.pem trusted_controllers tools_password login_delay; do
+        [ -f "$STATE/$name" ] || continue
+        chown root:root "$STATE/$name" && chmod 600 "$STATE/$name" || stop "The file $STATE/$name cannot be used."
+    done
 }
 
 set_password() {
@@ -180,8 +183,7 @@ After=network.target
 StartLimitIntervalSec=0
 
 [Service]
-ExecStart=$PROGRAM run --state $STATE --port $port
-Environment=ALR_RUN_AS=$user
+ExecStart=$PROGRAM run --state $STATE --port $port --account $user
 EnvironmentFile=-/etc/environment
 UnsetEnvironment=INVOCATION_ID JOURNAL_STREAM SYSTEMD_EXEC_PID MEMORY_PRESSURE_WATCH MEMORY_PRESSURE_WRITE
 Restart=always

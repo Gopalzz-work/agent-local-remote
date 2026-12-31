@@ -25,6 +25,13 @@ bool alr_path_absolute(const char *path)
     return path[0] == '/';
 }
 
+bool alr_files_installed(char *path, size_t size)
+{
+    /* The files of root are already private. */
+    const int length = snprintf(path, size, "/var/lib/alr");
+    return length > 0 && (size_t)length < size;
+}
+
 bool alr_folder_create(const char *path)
 {
     char part[ALR_MAX_PATH_BYTES];

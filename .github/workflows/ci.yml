@@ -101,9 +101,58 @@ jobs:
           call "%VS%\VC\Auxiliary\Build\vcvars64.bat" || exit /b 1
           cmake --workflow --preset windows-tidy
 
-  # The same kit does a real installation on both processors.
-  setup-linux:
-    name: Setup Kit (${{ matrix.os }})
+  # A real installation. The runner is deleted after the job.
+  install-windows:
+    name: Setup Kit on Windows
+    if: github.event_name == 'push' || github.event.pull_request.head.repo.fork
+    needs: build
+    runs-on: windows-2025
+    timeout-minutes: 45
+    env:
+      ALR_INSTALL_TESTS: 1
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Get the OpenSSL build from the cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: build/deps/openssl-*
+          key: openssl-windows-2025-windows-msvc-${{ hashFiles('cmake/AlrOpenSSL.cmake', 'cmake/build_openssl.cmake') }}
+
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: 1.5.0
+
+      # A person who is not logged in.
+      - name: Make a second Windows account
+        shell: pwsh
+        run: |
+          $password = "aA1!" + [guid]::NewGuid().ToString("N").Substring(0, 10)
+          Write-Output "::add-mask::$password"
+          net user alr-other $password /add
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          "ALR_OTHER_USER=alr-other" >> $env:GITHUB_ENV
+          "ALR_OTHER_PASSWORD=$password" >> $env:GITHUB_ENV
+
+      - name: Build
+        run: |
+          cmake --preset windows-msvc
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          cmake --build --preset windows-msvc
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+
+      - name: Install and use the Target Tool
+        working-directory: tests
+        run: |
+          $env:ALR_BIN = "$env:GITHUB_WORKSPACE/build/windows-msvc/bin/Release"
+          bun test --timeout 180000 ./install_windows.test.ts
+
+  # A real installation. "alr kit" makes the same kit for both processors.
+  install-linux:
+    name: Setup Kit on Linux (${{ matrix.os }})
+    if: github.event_name == 'push' || github.event.pull_request.head.repo.fork
     needs: build
     strategy:
       fail-fast: false
@@ -113,28 +162,33 @@ jobs:
           - { os: ubuntu-26.04-arm, folder: linux-arm64 }
     runs-on: ${{ matrix.os }}
     timeout-minutes: 15
+    env:
+      ALR_INSTALL_TESTS: 1
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
           bun-version: 1.5.0
+
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           pattern: linux-*
           path: programs
-      - name: Install with the Setup Kit and use the Target
+
+      - name: Install and use the Target Tool
+        env:
+          FOLDER: ${{ matrix.folder }}
         run: |
           sudo apt-get update
           sudo apt-get install -y ufw zsh fish
-          mkdir kit
-          cp setup-kit/setup.sh kit/
-          for folder in linux-x64 linux-arm64; do
-            mkdir "kit/$folder"
-            cp "programs/$folder/alr-target" "kit/$folder/"
+          mkdir -p "programs/$FOLDER/kit/linux-x64" "programs/$FOLDER/kit/linux-arm64"
+          cp kit/setup.sh kit/setup.ps1 "programs/$FOLDER/kit/"
+          for system in linux-x64 linux-arm64; do
+            cp "programs/$system/alr-target" "programs/$FOLDER/kit/$system/"
           done
-          chmod +x "programs/${{ matrix.folder }}"/*
+          chmod +x "programs/$FOLDER/alr" "programs/$FOLDER/alr-broker" "programs/$FOLDER/alr-target"
           cd tests
-          ALR_SETUP_TESTS=1 ALR_KIT="$PWD/../kit" ALR_BIN="$PWD/../programs/${{ matrix.folder }}" \
-            bun test --timeout 120000 ./setup_linux.test.ts
+          ALR_BIN="../programs/$FOLDER" bun test --timeout 120000 ./install_linux.test.ts

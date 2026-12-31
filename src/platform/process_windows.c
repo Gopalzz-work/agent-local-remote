@@ -6,7 +6,7 @@
 #include <string.h>
 #include <wchar.h>
 
-#include "platform/windows_common.h"
+#include "platform/windows_account.h"
 
 #include "platform/files.h"
 #include "platform/platform.h"
@@ -26,6 +26,7 @@ struct alr_process {
     HANDLE job;
     HANDLE process; /* The launcher. NULL: it did not start. */
     HANDLE waiter;
+    struct alr_windows_account account;
     struct alr_io *streams[ALR_PROCESS_STREAMS];
     struct alr_io *report; /* The launcher tells here if the command started. NULL after that. */
     char program[ALR_MAX_PATH_BYTES];
@@ -261,7 +262,7 @@ static void add_variable(struct block *block, const wchar_t *entry)
     block->data[block->used] = L'\0';
 }
 
-static wchar_t *build_environment(const char *const *added)
+static wchar_t *build_environment(const char *const *added, const struct alr_windows_account *account)
 {
     static struct block block;
     static wchar_t wide[ALR_MAX_COMMAND_LINE_CHARS];
@@ -277,14 +278,14 @@ static wchar_t *build_environment(const char *const *added)
         }
         add_variable(&block, wide);
     }
-    wchar_t *own = GetEnvironmentStringsW();
+    wchar_t *own = alr_windows_account_environment(account);
     if (own == NULL) {
         return NULL;
     }
     for (const wchar_t *entry = own; *entry != L'\0'; entry += wcslen(entry) + 1) {
         add_variable(&block, entry);
     }
-    (void)FreeEnvironmentStringsW(own); /* It fails only for a wrong pointer. */
+    alr_windows_account_environment_free(account, own);
     /* Python does not use the code page of the console when its output is a pipe. */
     add_variable(&block, L"PYTHONIOENCODING=utf-8");
     return block.wrong ? NULL : block.data;
@@ -292,14 +293,14 @@ static wchar_t *build_environment(const char *const *added)
 
 /* The working folder. */
 
-static bool find_folder(const char *folder, wchar_t *wide)
+static bool find_folder(const char *folder, const struct alr_windows_account *account, wchar_t *wide)
 {
     char home[ALR_MAX_PATH_BYTES];
     char path[ALR_MAX_PATH_BYTES];
     if (folder != NULL && alr_path_absolute(folder)) {
         return alr_windows_wide(folder, wide, ALR_MAX_PATH_BYTES);
     }
-    if (!alr_platform_environment("USERPROFILE", home, sizeof home)) {
+    if (!alr_windows_account_home(account, home, sizeof home)) {
         return false;
     }
     if (home[0] == '\0') {
@@ -358,6 +359,7 @@ static bool create(struct alr_process *process, wchar_t *line, wchar_t *environm
     LPPROC_THREAD_ATTRIBUTE_LIST list = (LPPROC_THREAD_ATTRIBUTE_LIST)(void *)memory;
     SIZE_T size = sizeof memory;
     STARTUPINFOEXW start = {.StartupInfo = {.cb = sizeof start,
+                                            .lpDesktop = process->account.desktop,
                                             .dwFlags = STARTF_USESTDHANDLES,
                                             .hStdInput = handles[ALR_PROCESS_STDIN],
                                             .hStdOutput = handles[ALR_PROCESS_STDOUT],
@@ -373,8 +375,11 @@ static bool create(struct alr_process *process, wchar_t *line, wchar_t *environm
                                   HANDLES * sizeof handles[0], NULL, NULL) != 0 &&
         UpdateProcThreadAttribute(list, 0, PROC_THREAD_ATTRIBUTE_JOB_LIST, (void *)&process->job,
                                   sizeof process->job, NULL, NULL) != 0 &&
-        CreateProcessW(NULL, line, NULL, NULL, TRUE, flags, environment, folder, &start.StartupInfo,
-                       &created) != 0;
+        (process->account.token == NULL
+             ? CreateProcessW(NULL, line, NULL, NULL, TRUE, flags, environment, folder, &start.StartupInfo,
+                              &created)
+             : CreateProcessAsUserW(process->account.token, NULL, line, NULL, NULL, TRUE, flags, environment,
+                                    folder, &start.StartupInfo, &created)) != 0;
     const DWORD error = GetLastError();
     DeleteProcThreadAttributeList(list);
     SetLastError(error);
@@ -414,11 +419,14 @@ static bool start(struct alr_process *process, const struct alr_process_options 
     if (!build_line(process, options, self, handles[ALR_PROCESS_STREAMS], line)) {
         return false;
     }
-    wchar_t *environment = build_environment(options->environment);
+    if (!alr_windows_account_open(&process->account, process->error, sizeof process->error)) {
+        return false;
+    }
+    wchar_t *environment = build_environment(options->environment, &process->account);
     if (environment == NULL) {
         return fail(process, "The environment variables are too long or not correct.");
     }
-    if (!find_folder(options->folder, folder)) {
+    if (!find_folder(options->folder, &process->account, folder)) {
         return fail(process, "The path of the working folder is too long or not correct.");
     }
     if (!create(process, line, environment, folder, handles)) {
@@ -562,6 +570,7 @@ void alr_process_close(struct alr_process *process)
         }
         (void)CloseHandle(process->job);
     }
+    alr_windows_account_close(&process->account);
     *process = (struct alr_process){.used = false};
 }
 

@@ -1,17 +1,16 @@
 #ifndef ALR_PLATFORM_ACCOUNT_LINUX_H
 #define ALR_PLATFORM_ACCOUNT_LINUX_H
 
-/* Only for the Linux files of this folder: the user account that a command runs as.
- *
- * The service runs as root. Its variable ALR_RUN_AS has the name of the person who did the setup. It is a
- * variable and not an option, so that each process of the Target Tool gets it, and none can forget it. */
+/* Only for the Linux files of this folder: the user account that a command runs as. platform/account.h
+ * selects it with its name. */
 
 #include <stdbool.h>
 #include <sys/types.h>
 
 #include "common/limits.h"
+#include "platform/account.h"
 
-#define ALR_RUN_AS "ALR_RUN_AS"
+#define ALR_ACCOUNT "ALR_ACCOUNT"
 
 enum { ALR_ACCOUNT_VARIABLES = 6, ALR_ACCOUNT_VARIABLE_BYTES = ALR_MAX_PATH_BYTES + 64 };
 

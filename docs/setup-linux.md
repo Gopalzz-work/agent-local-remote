@@ -1,6 +1,6 @@
 # Setup Kit for Linux
 
-The kit is one folder for both systems. `alr kit <folder>` makes it. `setup-kit/setup.sh` is the source of the
+The kit is one folder for both systems. `alr kit <folder>` makes it. `kit/setup.sh` is the source of the
 Linux script.
 
 ```
@@ -37,6 +37,6 @@ If no supported firewall is active, the script adds no rule and tells this to th
 ## User account of commands
 
 The service runs as root, because `alr run --root` must work with no change to sudo. All other commands run as the
-user in `ALR_RUN_AS` of the service. The login shell of the user loads the login files (for example `.profile`) for
+user after `--account` in the service file. The login shell of the user loads the login files (for example `.profile`) for
 each command. Changes to these files therefore need no restart. Settings that only an interactive shell loads, such
 as most of `.bashrc`, do not apply.

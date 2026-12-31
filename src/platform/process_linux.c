@@ -125,7 +125,7 @@ static bool build_environment(const char *const *added, bool last)
         }
     }
     for (size_t i = 0; environ[i] != NULL; i++) {
-        const bool internal = strncmp(environ[i], ALR_RUN_AS "=", sizeof ALR_RUN_AS) == 0;
+        const bool internal = strncmp(environ[i], ALR_ACCOUNT "=", sizeof ALR_ACCOUNT) == 0;
         if (!internal && !add_variable(environ[i], &count)) {
             return false;
         }

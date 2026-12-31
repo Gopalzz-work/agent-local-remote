@@ -1,5 +1,5 @@
 // Commands as the person who did the setup. The Target Tool runs as this user here, so no root is necessary.
-// setup_linux.test.ts proves the change from root to the user, and the login files.
+// install_linux.test.ts proves the change from root to the user, and the login files.
 import { afterEach, beforeEach, expect, test } from "bun:test";
 import { realpathSync } from "node:fs";
 import { userInfo } from "node:os";
@@ -16,7 +16,7 @@ beforeEach(async () => {
   if (!linux) return;
   rig = await Rig.start();
   await rig.stopTarget();
-  Object.assign(rig.targetEnv, { ALR_RUN_AS: user.username, HOME: "/wrong", USER: "wrong" });
+  Object.assign(rig.targetEnv, { ALR_ACCOUNT: user.username, HOME: "/wrong", USER: "wrong" });
   await rig.startTarget();
 });
 afterEach(async () => {
@@ -26,7 +26,7 @@ afterEach(async () => {
 const alr = (...args: string[]) => rig.alr("run", rig.address, ...args);
 
 test.if(linux)("a command has the home folder and the name of the user, and no variable of alr", async () => {
-  const result = await alr('echo "$HOME|$USER|$LOGNAME|$(pwd)|$ALR_RUN_AS"');
+  const result = await alr('echo "$HOME|$USER|$LOGNAME|$(pwd)|$ALR_ACCOUNT"');
   expect(result).toEqual({ ...base, out: `${user.homedir}|${user.username}|${user.username}|${realpathSync(user.homedir)}|\n` });
 });
 
@@ -81,7 +81,7 @@ test.if(linux && user.uid !== 0)("root is refused if the Target Tool does not ru
 
 test.if(linux && user.uid !== 0)("another user is refused if the Target Tool does not run as root", async () => {
   await rig.stopTarget();
-  rig.targetEnv.ALR_RUN_AS = "root";
+  rig.targetEnv.ALR_ACCOUNT = "root";
   await rig.startTarget();
   expect((await alr("id -u")).err).toContain("it cannot use another user account");
 });

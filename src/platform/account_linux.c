@@ -78,11 +78,18 @@ static bool fill(struct alr_account *account, const struct passwd *entry)
            put_session(account, &count);
 }
 
+bool alr_account_select(const char *account)
+{
+    /* The programs have one thread, and this call is before each other use of the environment. */
+    return getpwnam(account) != NULL &&          /* NOLINT(concurrency-mt-unsafe) */
+           setenv(ALR_ACCOUNT, account, 1) == 0; /* NOLINT(concurrency-mt-unsafe) */
+}
+
 const char *alr_account_find(bool root, struct alr_account *account)
 {
     assert(account != NULL);
-    /* The programs have one thread and never change the environment. */
-    const char *name = getenv(ALR_RUN_AS); /* NOLINT(concurrency-mt-unsafe) */
+    /* The programs have one thread. */
+    const char *name = getenv(ALR_ACCOUNT); /* NOLINT(concurrency-mt-unsafe) */
     account->own = !root && (name == NULL || name[0] == '\0');
     if (account->own) {
         return NULL;

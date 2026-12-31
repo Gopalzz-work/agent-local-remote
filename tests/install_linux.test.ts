@@ -1,15 +1,15 @@
 // Installs the Target Tool for real with the Setup Kit, as a person does. It changes this PC: a service, a user
-// account and firewall rules. So it runs only with ALR_SETUP_TESTS=1, on a CI runner or in a container with
+// account and firewall rules. So it runs only with ALR_INSTALL_TESTS=1, on a CI runner or in a container with
 // systemd. sudo must work with no password.
 //
-// ALR_KIT can be a complete Setup Kit. Without it, the test makes one from ALR_BIN, which must be static.
+// "alr kit" makes the kit from the folder ALR_BIN. For another PC, its programs must be static.
 import { afterAll, beforeAll, expect, test } from "bun:test";
 import { chmodSync, copyFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir, userInfo } from "node:os";
 import { join } from "node:path";
-import { program, run } from "./rig";
+import { run } from "./rig";
 
-const active = process.platform === "linux" && process.env.ALR_SETUP_TESTS === "1";
+const active = process.platform === "linux" && process.env.ALR_INSTALL_TESTS === "1";
 const PASSWORD = "correct horse battery";
 const PERSON = "alr-setup-test";
 const PROGRAM = "/opt/alr/bin/alr-target";
@@ -46,13 +46,8 @@ const folderOf = process.arch === "arm64" ? "linux-arm64" : "linux-x64";
 beforeAll(async () => {
   if (!active) return;
   if (existsSync(PROGRAM) || existsSync(UNIT)) throw new Error("The Target Tool is already installed on this PC.");
-  if (process.env.ALR_KIT) {
-    cpSync(process.env.ALR_KIT, kit, { recursive: true });
-  } else {
-    mkdirSync(join(kit, folderOf), { recursive: true });
-    copyFileSync(program("alr-target"), join(kit, folderOf, "alr-target"));
-    copyFileSync(join(import.meta.dir, "../setup-kit/setup.sh"), join(kit, "setup.sh"));
-  }
+  const made = await alr("kit", kit);
+  if (made.code !== 0) throw new Error(JSON.stringify(made));
   // A USB drive has no rights for programs.
   chmodSync(join(kit, folderOf, "alr-target"), 0o644);
   chmodSync(join(kit, "setup.sh"), 0o644);
@@ -247,7 +242,7 @@ test.if(active && existsSync("/usr/bin/firewall-cmd"))("the firewall firewalld g
 
 // These run on each Linux system, because they stop before a change.
 test.if(process.platform === "linux" && userInfo().uid !== 0)("the setup script explains its options", async () => {
-  const script = join(import.meta.dir, "../setup-kit/setup.sh");
+  const script = join(import.meta.dir, "../kit/setup.sh");
   const help = await command(["sh", script, "--help"]);
   expect(help).toMatchObject({ code: 0, err: "" });
   expect(help.out).toContain(`The default is ${DEFAULT_PORT}`);
@@ -261,5 +256,5 @@ test.if(process.platform === "linux" && userInfo().uid !== 0)("the setup script 
 });
 
 test.if(process.platform === "linux")("the setup script has correct Linux line ends", () => {
-  expect(readFileSync(join(import.meta.dir, "../setup-kit/setup.sh"), "utf8")).not.toContain("\r");
+  expect(readFileSync(join(import.meta.dir, "../kit/setup.sh"), "utf8")).not.toContain("\r");
 });
