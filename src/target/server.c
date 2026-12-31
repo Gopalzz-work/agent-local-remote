@@ -11,6 +11,7 @@
 #include "platform/files.h"
 #include "platform/io.h"
 #include "platform/service.h"
+#include "target/controllers.h"
 #include "target/jobs.h"
 #include "target/logins.h"
 #include "target/requests.h"
@@ -21,6 +22,7 @@ enum { PLACES = ALR_LOGIN_PLACES, ACCEPTS_PER_PASS = 4 };
 struct controller {
     struct alr_secure secure; /* This place is free if its io is NULL. */
     bool known;
+    bool leaves; /* Its access is removed. The connection ends after its last result. */
     uint64_t number; /* A guest with a smaller number is older. */
     uint8_t peer[ALR_IO_ADDRESS_BYTES];
 };
@@ -30,6 +32,7 @@ struct server {
     struct alr_io *listener;
     struct alr_tls_context tls;
     uint64_t last_number;
+    uint64_t refuse_until; /* 0: normal work. */
     struct controller controllers[PLACES];
 };
 
@@ -112,6 +115,7 @@ static bool accept_controllers(uint64_t now)
         }
         struct controller *controller = &server.controllers[find_place()];
         controller->known = false;
+        controller->leaves = false;
         server.last_number++;
         controller->number = server.last_number;
         alr_io_peer(io, controller->peer);
@@ -152,6 +156,10 @@ static void check_key(size_t place, uint64_t now)
 {
     uint8_t id[ALR_TLS_KEY_ID_BYTES];
     struct controller *controller = &server.controllers[place];
+    if (now < server.refuse_until) {
+        alr_secure_stop(&controller->secure, "The Target Tool removes itself.", now);
+        return;
+    }
     if (alr_tls_is_login(&controller->secure.tls)) {
         alr_logins_open(place, &controller->secure);
         return;
@@ -170,6 +178,7 @@ static void check_key(size_t place, uint64_t now)
         alr_secure_no_compression(&controller->secure);
     }
     alr_secure_admit(&controller->secure);
+    alr_controllers_connected(id);
 }
 
 bool alr_server_controller(const struct alr_link *link, uint8_t id[ALR_TLS_KEY_ID_BYTES])
@@ -182,6 +191,36 @@ bool alr_server_controller(const struct alr_link *link, uint8_t id[ALR_TLS_KEY_I
     return false;
 }
 
+const char *alr_server_folder(void)
+{
+    return server.folder;
+}
+
+void alr_server_remove(const uint8_t id[ALR_TLS_KEY_ID_BYTES], const struct alr_stream *last)
+{
+    assert(id != NULL);
+    uint8_t other[ALR_TLS_KEY_ID_BYTES];
+    for (size_t i = 0; i < PLACES; i++) {
+        struct controller *controller = &server.controllers[i];
+        if (controller->secure.io == NULL || !controller->known || !alr_tls_peer_id(&controller->secure.tls, other) ||
+            memcmp(other, id, sizeof other) != 0) {
+            continue;
+        }
+        if (last != NULL && last->link == &controller->secure.link) {
+            controller->leaves = true;
+            alr_requests_drop_others(&controller->secure.link, last);
+        } else {
+            alr_requests_drop(&controller->secure.link);
+            alr_secure_stop(&controller->secure, "The access was removed.", alr_platform_now_ms());
+        }
+    }
+}
+
+void alr_server_refuse_all(void)
+{
+    server.refuse_until = alr_platform_now_ms() + ALR_UNINSTALL_MS;
+}
+
 static bool step_controller(size_t place, uint64_t now)
 {
     struct alr_secure *secure = &server.controllers[place].secure;
@@ -191,8 +230,11 @@ static bool step_controller(size_t place, uint64_t now)
         moved = true;
     }
     moved = alr_logins_step(place, secure, now) || moved;
-    if (secure->phase == ALR_SECURE_READY) {
+    if (secure->phase == ALR_SECURE_READY && !server.controllers[place].leaves) {
         moved = alr_requests_accept(&secure->link) || moved;
+    } else if (secure->phase == ALR_SECURE_READY && !alr_requests_run(&secure->link)) {
+        alr_secure_stop(secure, "The access was removed.", now);
+        moved = true;
     }
     if (secure->phase == ALR_SECURE_STOPPING) {
         alr_requests_drop(&secure->link);
@@ -229,6 +271,7 @@ int alr_server_run(const struct alr_server_options *options)
     if (!alr_identity_open(options->folder, &identity)) {
         return alr_program_error("The key file in the state folder cannot be used.");
     }
+    alr_controllers_start(options->folder);
     if (!alr_logins_start(options->folder, alr_platform_now_ms())) {
         /* Known Controllers can still connect. */
         (void)fprintf(stderr, "error: The file login_delay cannot be used, so each login is refused.\n");

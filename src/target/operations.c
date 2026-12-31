@@ -25,6 +25,11 @@ static const struct alr_operation operations[] = {
     {ALR_OPERATION_JOB_WAIT, alr_job_wait_start, alr_job_wait_step, alr_job_op_stop},
     {ALR_OPERATION_JOB_SEND, alr_job_send_start, alr_job_send_step, alr_job_op_stop},
     {ALR_OPERATION_JOB_STOP, alr_job_stop_start, alr_job_wait_step, alr_job_op_stop},
+    {ALR_OPERATION_INTRODUCE, alr_introduce_start, NULL, NULL},
+    {ALR_OPERATION_CONTROLLERS, alr_controllers_op_start, alr_controllers_op_step, NULL},
+    {ALR_OPERATION_REMOVE_CONTROLLER, alr_remove_controller_start, NULL, NULL},
+    {ALR_OPERATION_SET_PASSWORD, alr_set_password_start, NULL, NULL},
+    {ALR_OPERATION_LEAVE, alr_leave_start, NULL, NULL},
 };
 
 const struct alr_operation *alr_operation_find(uint16_t id)
