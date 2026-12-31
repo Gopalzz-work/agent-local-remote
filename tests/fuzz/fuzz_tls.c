@@ -8,7 +8,7 @@
 #include "link/secure.h"
 #include "network.h"
 
-enum { CONTROLLER = 1, LOGIN = 2, KNOWN = 4, KINDS_MASK = 3, HEADER_BYTES = 4, CHANGE_BYTES = 3, STREAMS = 4, TURNS = 200 };
+enum { CONTROLLER = 1, LOGIN = 2, KNOWN = 4, KINDS_MASK = 3, HEADER_BYTES = 4, CHANGE_BYTES = 3, STREAMS = 4, TURNS = 20000 };
 enum kind { MOVE /* Pairs of position (2) and value (1). */, BYTES, PLAIN, TIME };
 
 int LLVMFuzzerInitialize(const int *argc, char ***argv);
@@ -68,7 +68,7 @@ static void work(uint32_t options)
     size_t size = 0;
     int turns = 0;
     while (alr_secure_step(&secure, now_ms) && secure.phase != ALR_SECURE_CLOSED) {
-        turns++;
+        turns++; /* Each login message needs one, and the smallest message has 4 bytes. */
         require(turns < TURNS, "The connection never waits.");
         if (alr_secure_login_take(&secure, &kind, message, &size)) {
             require(size <= sizeof message, "A login message is too long.");
