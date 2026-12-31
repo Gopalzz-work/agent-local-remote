@@ -14,12 +14,6 @@ static HANDLE input = INVALID_HANDLE_VALUE;
 static HANDLE output = INVALID_HANDLE_VALUE;
 static bool from_stdin;
 
-static bool is_test(void)
-{
-    char text[4];
-    return alr_platform_environment("ALR_TEST_PASSWORD_INPUT", text, sizeof text) && strcmp(text, "1") == 0;
-}
-
 static HANDLE open_console(const wchar_t *name)
 {
     return CreateFileW(name, GENERIC_READ | GENERIC_WRITE, FILE_SHARE_READ | FILE_SHARE_WRITE, NULL,
@@ -28,7 +22,7 @@ static HANDLE open_console(const wchar_t *name)
 
 bool alr_terminal_open(void)
 {
-    from_stdin = is_test();
+    from_stdin = alr_terminal_is_test();
     if (from_stdin) {
         input = GetStdHandle(STD_INPUT_HANDLE);
         return input != NULL && input != INVALID_HANDLE_VALUE;
@@ -175,7 +169,7 @@ static HANDLE start(const wchar_t *path, wchar_t *line, HANDLE handles[2], DWORD
         }
         info->lpAttributeList = attributes;
     }
-    const DWORD window = is_test() ? CREATE_NO_WINDOW : CREATE_NEW_CONSOLE;
+    const DWORD window = alr_terminal_is_test() ? CREATE_NO_WINDOW : CREATE_NEW_CONSOLE;
     const BOOL started = CreateProcessW(path, line, NULL, NULL, count > 0, window | EXTENDED_STARTUPINFO_PRESENT,
                                         NULL, NULL, &info->StartupInfo, &process);
     if (count > 0) {
@@ -212,7 +206,7 @@ enum alr_window_status alr_terminal_window(const char *const *command, uint32_t 
         return ALR_WINDOW_NOT_STARTED;
     }
     HANDLE errors = inheritable(STD_ERROR_HANDLE);
-    HANDLE answers = is_test() ? inheritable(STD_INPUT_HANDLE) : NULL;
+    HANDLE answers = alr_terminal_is_test() ? inheritable(STD_INPUT_HANDLE) : NULL;
     HANDLE handles[2] = {NULL, NULL};
     DWORD count = 0;
     if (errors != NULL) {

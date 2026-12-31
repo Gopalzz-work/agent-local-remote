@@ -1,7 +1,7 @@
 import { afterEach, expect, test } from "bun:test";
 import { existsSync, readdirSync, readFileSync, rmSync, statSync } from "node:fs";
 import { networkInterfaces } from "node:os";
-import { join } from "node:path";
+import { basename, dirname, join } from "node:path";
 import { program, Rig, run, type Result } from "./rig";
 
 const windows = process.platform === "win32";
@@ -110,6 +110,28 @@ test("a Controller that lost the key of the Target can log in again", async () =
   rmSync(join(rig.controller, "trusted_targets"));
   expect((await connect(PASSWORD)).code).toBe(0);
   expect(trusted(rig.target, "trusted_controllers").trim().split("\n").length).toBe(1);
+});
+
+test("a program of a release accepts a password only from a person at a terminal", async () => {
+  rig = await Rig.start({ trust: false });
+  await setPassword(PASSWORD);
+  const before = readFileSync(join(rig.target, "tools_password"), "utf8");
+  const release = (name: string) => join(dirname(program(name)), "versions", "release", basename(program(name)));
+  for (const [name, args] of [["alr-target", ["password", "--state", rig.target]], ["alr-broker", ["login", rig.address]]] as const) {
+    // A separate process has no terminal, also if a person starts this test in one.
+    const child = Bun.spawn([release(name), ...args], {
+      detached: true, env: { ...process.env, ...rig.env, ...input }, stdin: new Blob([`${PASSWORD}\n${PASSWORD}\n`]),
+      stdout: "pipe", stderr: "pipe", timeout: 20_000,
+    });
+    expect([name, await new Response(child.stderr).text(), await child.exited]).toEqual([name, "error: A person must run this command in a terminal.\n", 255]);
+  }
+  expect(readFileSync(join(rig.target, "tools_password"), "utf8")).toBe(before);
+  expect(trusted(rig.controller, "trusted_targets")).toBe("");
+  // "alr" would open a window here.
+  for (const name of ["alr", "alr-broker", "alr-target"]) {
+    expect(readFileSync(program(name), "latin1")).toContain("ALR_TEST_PASSWORD_INPUT");
+    expect(readFileSync(release(name), "latin1")).not.toContain("ALR_TEST_PASSWORD_INPUT");
+  }
 });
 
 test("a Tools Password that breaks a rule is refused when it is set", async () => {

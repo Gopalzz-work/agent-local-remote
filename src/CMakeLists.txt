@@ -37,6 +37,12 @@ if(WIN32)
 else()
   target_sources(alr_platform PRIVATE platform/program_file_linux.c platform/successor_linux.c)
 endif()
+# Who answers the questions for a password: only a person, or also the standard input of a test.
+if(ALR_TEST_INPUT)
+  target_sources(alr_platform PRIVATE platform/terminal_with_tests.c)
+else()
+  target_sources(alr_platform PRIVATE platform/terminal_no_tests.c)
+endif()
 target_include_directories(alr_platform PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}")
 target_link_libraries(alr_platform PUBLIC alr_options)
 
@@ -91,7 +97,7 @@ target_sources(alr-target PRIVATE target/controllers.c target/op_access.c)
 target_link_libraries(alr-target PRIVATE alr_copy alr_secure)
 
 # "alr script" uses this folder.
-file(GLOB script_files CONFIGURE_DEPENDS "${PROJECT_SOURCE_DIR}/script/*.ts")
+file(GLOB script_files CONFIGURE_DEPENDS "${PROJECT_SOURCE_DIR}/script/*")
 add_custom_target(alr-script ALL
   COMMAND "${CMAKE_COMMAND}" -E make_directory "$<TARGET_FILE_DIR:alr>/script"
   COMMAND "${CMAKE_COMMAND}" -E copy ${script_files} "$<TARGET_FILE_DIR:alr>/script"

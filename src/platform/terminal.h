@@ -4,12 +4,16 @@
 /* Asks a person for a secret text. The questions and the answers go directly to the terminal, never
  * through stdin or stdout. So the program that started this one, for example an AI agent, cannot see them.
  *
- * Tests have no terminal. With ALR_TEST_PASSWORD_INPUT=1 the answers come from stdin, one in each line, and
- * no question is printed. Do not use this for real work, and do not name it in an error text. */
+ * Tests have no terminal. In a build with the CMake option ALR_TEST_INPUT, and with ALR_TEST_PASSWORD_INPUT=1, the
+ * answers come from stdin, one in each line, and no question is printed. A release never has this option. Do not
+ * name the variable in an error text. */
 
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
+
+/* True if a test gives the answers. Always false in a release. */
+bool alr_terminal_is_test(void);
 
 /* Returns false if this process has no terminal. */
 bool alr_terminal_open(void);

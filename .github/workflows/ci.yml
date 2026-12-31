@@ -81,6 +81,7 @@ jobs:
           cd tests
           ALR_BIN=../build/linux-musl/bin bun test --timeout 60000
 
+      # They have ALR_TEST_INPUT, so they are only for the tests below and never for a release.
       - name: Keep the static programs for the Setup Kit
         if: matrix.preset == 'linux-musl'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
