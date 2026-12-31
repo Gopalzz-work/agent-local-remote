@@ -7,6 +7,7 @@
 #include <stddef.h>
 #include <stdint.h>
 
+#include "common/limits.h"
 #include "common/operations.h"
 #include "link/link.h"
 
@@ -14,6 +15,8 @@
 bool alr_client_open(void);
 /* Connects only if a Broker runs. <running> is false if there is none. */
 bool alr_client_open_existing(bool *running);
+/* Makes one try, and never starts a Broker. <endpoint> gets the name of the local connection. */
+bool alr_client_try(char endpoint[ALR_MAX_PATH_BYTES]);
 
 /* Starts a request. <target> is an IP address with an optional port, a name, or "" for an operation of
  * the Broker. NULL after an error. */

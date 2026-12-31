@@ -16,14 +16,13 @@ enum { STREAMS = 2, CONNECT_POLL_MS = 10, OPEN_FIXED_BYTES = 3 };
 static struct alr_stream streams[STREAMS];
 static struct alr_local broker;
 
-/* One try. It fails if no Broker listens. */
-static bool connect_once(const char *folder)
+/* One try. It fails if no Broker listens. <endpoint> gets the name of the connection. */
+static bool connect_to(const char *folder, char endpoint[ALR_MAX_PATH_BYTES])
 {
     char path[ALR_MAX_PATH_BYTES];
-    char endpoint[ALR_MAX_PATH_BYTES];
     size_t size = 0;
     if (!alr_path_join(folder, ALR_ENDPOINT_FILE, path, sizeof path) ||
-        alr_file_read(path, (uint8_t *)endpoint, sizeof endpoint - 1, &size) != ALR_FILE_OK) {
+        alr_file_read(path, (uint8_t *)endpoint, ALR_MAX_PATH_BYTES - 1, &size) != ALR_FILE_OK) {
         return false;
     }
     endpoint[size] = '\0';
@@ -42,6 +41,12 @@ static bool connect_once(const char *folder)
     }
     alr_local_close(&broker);
     return false;
+}
+
+static bool connect_once(const char *folder)
+{
+    char endpoint[ALR_MAX_PATH_BYTES];
+    return connect_to(folder, endpoint);
 }
 
 static bool state_folder(char *folder, size_t size)
@@ -121,6 +126,12 @@ bool alr_client_open(void)
                                 " in the state folder."); /* The caller gives the exit code. */
     }
     return connected;
+}
+
+bool alr_client_try(char endpoint[ALR_MAX_PATH_BYTES])
+{
+    char folder[ALR_MAX_PATH_BYTES];
+    return state_folder(folder, sizeof folder) && connect_to(folder, endpoint);
 }
 
 /* True if no Broker runs. */

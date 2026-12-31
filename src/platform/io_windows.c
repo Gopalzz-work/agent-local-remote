@@ -346,7 +346,7 @@ static struct alr_io *wait_for_pipe(const struct backlog *backlog, DWORD first)
     if (io == NULL) {
         return NULL;
     }
-    if (!alr_windows_private(&attributes)) {
+    if (!alr_windows_private_pipe(&attributes)) {
         close_stream(io);
         return NULL;
     }
@@ -607,7 +607,9 @@ struct alr_io *alr_io_connect_local(const char *name)
     /* The other side can see which user this is, but it cannot act as this user. */
     io->pipe = CreateFileW(wide, GENERIC_READ | GENERIC_WRITE, 0, NULL, OPEN_EXISTING,
                            FILE_FLAG_OVERLAPPED | SECURITY_SQOS_PRESENT | SECURITY_IDENTIFICATION, NULL);
-    if (io->pipe == INVALID_HANDLE_VALUE || CreateIoCompletionPort(io->pipe, completions, 0, 0) == NULL) {
+    /* Each account can see the name of a pipe, and can make a pipe with this name after its program ended. */
+    if (io->pipe == INVALID_HANDLE_VALUE || !alr_windows_own_object(io->pipe) ||
+        CreateIoCompletionPort(io->pipe, completions, 0, 0) == NULL) {
         close_stream(io);
         return NULL;
     }

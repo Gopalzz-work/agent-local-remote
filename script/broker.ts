@@ -73,6 +73,53 @@ class Stream {
   }
 }
 
+/**
+ * Checks with alr that the pipe belongs to the Broker of this person. Another account can make a pipe with the name of a
+ * Broker that ended. src/cli/broker_check.h explains the steps. Linux needs no check, because the socket is in the private
+ * state folder.
+ */
+class BrokerCheck {
+  readonly #child = Bun.spawn([alrProgram, "broker-check"], {
+    env: { ...process.env, ALR_STATE_DIR: stateFolder() }, stdin: "pipe", stdout: "pipe", stderr: "ignore",
+  });
+  readonly #reader = this.#child.stdout.getReader();
+  #text = "";
+
+  /** The next line, or undefined at the end. */
+  async #line() {
+    const decoder = new TextDecoder();
+    for (;;) {
+      const end = this.#text.indexOf("\n");
+      if (end >= 0) {
+        const line = this.#text.slice(0, end);
+        this.#text = this.#text.slice(end + 1);
+        return line;
+      }
+      const { value, done } = await this.#reader.read();
+      if (done) return undefined;
+      this.#text += decoder.decode(value, { stream: true });
+    }
+  }
+
+  /** The name of the pipe. undefined: no Broker of this person listens. */
+  endpoint() {
+    return this.#line();
+  }
+
+  /** Call it after the connection, and before the first byte goes out. */
+  async isSame() {
+    this.#child.stdin.write("\n");
+    await this.#child.stdin.flush();
+    return (await this.#line()) === "same";
+  }
+
+  /** After this, the check has no connection to the Broker. */
+  async end() {
+    await this.#child.stdin.end();
+    await this.#child.exited;
+  }
+}
+
 class Connection {
   closed = false;
   /** The version of the Broker. */
@@ -89,10 +136,13 @@ class Connection {
   /** undefined: no Broker listens. */
   static async open(): Promise<Connection | undefined> {
     const connection = new Connection();
+    const check = process.platform === "win32" ? new BrokerCheck() : undefined;
     let socket: Bun.Socket;
     try {
+      const endpoint = check ? await check.endpoint() : readFileSync(endpointFile(), "utf8");
+      if (endpoint === undefined) return undefined;
       socket = await Bun.connect({
-        unix: readFileSync(endpointFile(), "utf8"),
+        unix: endpoint,
         socket: {
           data: (_, bytes) => connection.#receive(bytes),
           drain: () => connection.#flush(),
@@ -100,8 +150,14 @@ class Connection {
           error: () => connection.#lose("The connection to the Broker was lost."),
         },
       });
+      if (check && !(await check.isSame())) {
+        socket.end();
+        return undefined;
+      }
     } catch {
       return undefined;
+    } finally {
+      await check?.end();
     }
     connection.#socket = socket;
     connection.#send(packet(Type.hello, 0, Buffer.from("\x01\0\0\0" + release())));

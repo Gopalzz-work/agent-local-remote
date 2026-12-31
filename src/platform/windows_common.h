@@ -28,6 +28,12 @@ void alr_windows_share_with_system(void);
 /* Security attributes that give access to this user account only. The caller frees
  * lpSecurityDescriptor with LocalFree. */
 bool alr_windows_private(SECURITY_ATTRIBUTES *attributes);
+/* The same, and this user account is the owner. Without it, the owner of an object of an administrator is the group
+ * of the administrators. So the other side of a pipe can use alr_windows_own_object. */
+bool alr_windows_private_pipe(SECURITY_ATTRIBUTES *attributes);
+/* True if the owner is this user account. Another account cannot make such an object, except with rights that
+ * permit everything. */
+bool alr_windows_own_object(HANDLE object);
 
 /* A pipe for one direction. The caller gives <other> to another process, and closes it. */
 struct alr_io *alr_windows_pipe(bool to_other, HANDLE *other);

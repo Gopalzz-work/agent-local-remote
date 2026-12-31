@@ -1,6 +1,7 @@
 #include <stdio.h>
 #include <string.h>
 
+#include "cli/broker_check.h"
 #include "cli/commands.h"
 #include "cli/log.h"
 #include "cli/output.h"
@@ -167,6 +168,9 @@ int main(int argc, char *argv[])
     }
     if (alr_program_wants_version(&arguments)) {
         return alr_program_version("alr");
+    }
+    if (arguments.count == 2 && strcmp(arguments.values[1], "broker-check") == 0) {
+        return alr_broker_check();
     }
     struct alr_output_options options = {0};
     const int first = read_options(&arguments, &options);

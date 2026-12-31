@@ -9,13 +9,14 @@
 
 #include "platform/windows_common.h"
 
+#include <aclapi.h>
 #include <sddl.h>
 #include <shellapi.h>
 
 #include "platform/files.h"
 
-/* A user SID as text has less than 190 characters. */
-enum { COMMAND_CHARS = 2 * ALR_MAX_PATH_BYTES, SDDL_CHARS = 256, TOKEN_USER_BYTES = sizeof(TOKEN_USER) + SECURITY_MAX_SID_SIZE };
+/* A user SID as text has less than 190 characters, and the text for the rights can have two. */
+enum { COMMAND_CHARS = 2 * ALR_MAX_PATH_BYTES, SDDL_CHARS = 512, TOKEN_USER_BYTES = sizeof(TOKEN_USER) + SECURITY_MAX_SID_SIZE };
 
 union token_user {
     TOKEN_USER user;
@@ -75,6 +76,20 @@ bool alr_windows_same_user(HANDLE token)
            EqualSid(self.user.User.Sid, other.user.User.Sid) != 0;
 }
 
+bool alr_windows_own_object(HANDLE object)
+{
+    union token_user self;
+    PSID owner = NULL;
+    PSECURITY_DESCRIPTOR descriptor = NULL;
+    if (!process_user(&self) || GetSecurityInfo(object, SE_KERNEL_OBJECT, OWNER_SECURITY_INFORMATION, &owner, NULL,
+                                                NULL, NULL, &descriptor) != ERROR_SUCCESS) {
+        return false;
+    }
+    const bool own = owner != NULL && EqualSid(self.user.User.Sid, owner) != 0;
+    (void)LocalFree(descriptor); /* It fails only for a wrong pointer. */
+    return own;
+}
+
 static bool shared_with_system;
 
 void alr_windows_share_with_system(void)
@@ -82,7 +97,7 @@ void alr_windows_share_with_system(void)
     shared_with_system = true;
 }
 
-bool alr_windows_private(SECURITY_ATTRIBUTES *attributes)
+static bool private_access(SECURITY_ATTRIBUTES *attributes, bool with_owner)
 {
     union token_user self;
     wchar_t *sid = NULL;
@@ -92,13 +107,25 @@ bool alr_windows_private(SECURITY_ATTRIBUTES *attributes)
     /* P: no rights from the folder above. OICI: files in a new folder get the same rights. */
     wchar_t text[SDDL_CHARS];
     const bool shared = shared_with_system || IsWellKnownSid(self.user.User.Sid, WinLocalSystemSid) != 0;
-    const int length = shared ? swprintf(text, SDDL_CHARS, L"D:P(A;OICI;GA;;;SY)(A;OICI;GA;;;BA)")
-                              : swprintf(text, SDDL_CHARS, L"D:P(A;OICI;GA;;;%ls)", sid);
+    const wchar_t *mark = with_owner ? L"O:" : L"";
+    const wchar_t *owner = with_owner ? sid : L"";
+    const int length = shared ? swprintf(text, SDDL_CHARS, L"%ls%lsD:P(A;OICI;GA;;;SY)(A;OICI;GA;;;BA)", mark, owner)
+                              : swprintf(text, SDDL_CHARS, L"%ls%lsD:P(A;OICI;GA;;;%ls)", mark, owner, sid);
     (void)LocalFree(sid); /* It fails only for a wrong pointer. */
     *attributes = (SECURITY_ATTRIBUTES){.nLength = sizeof *attributes, .bInheritHandle = FALSE};
     return length > 0 &&
            ConvertStringSecurityDescriptorToSecurityDescriptorW(
                text, SDDL_REVISION_1, &attributes->lpSecurityDescriptor, NULL) != 0;
+}
+
+bool alr_windows_private(SECURITY_ATTRIBUTES *attributes)
+{
+    return private_access(attributes, false);
+}
+
+bool alr_windows_private_pipe(SECURITY_ATTRIBUTES *attributes)
+{
+    return private_access(attributes, true);
 }
 
 /* The normal arguments of main have the code page of the system, which cannot hold each name. */

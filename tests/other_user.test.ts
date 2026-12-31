@@ -12,7 +12,7 @@ async function powershell(script: string) {
   return { out, code: await child.exited };
 }
 
-test.if(windows)("only the account of the Broker has rights on its pipe", async () => {
+test.if(windows)("only the account of the Broker has rights on its pipe, and it is the owner", async () => {
   const rig = await Rig.start();
   try {
     await rig.alr("ping", rig.address);
@@ -20,10 +20,10 @@ test.if(windows)("only the account of the Broker has rights on its pipe", async 
     const { out } = await powershell(`
       $pipe = New-Object IO.Pipes.NamedPipeClientStream '.', '${name}'
       $pipe.Connect(5000)
-      $pipe.GetAccessControl().GetSecurityDescriptorSddlForm('Access')
+      $pipe.GetAccessControl().GetSecurityDescriptorSddlForm('Access, Owner')
       [Security.Principal.WindowsIdentity]::GetCurrent().User.Value`);
     const [rights, user] = out.split(/\r?\n/);
-    expect(rights).toBe(`D:P(A;;FA;;;${user})`);
+    expect(rights).toBe(`O:${user}D:P(A;;FA;;;${user})`);
   } finally {
     await rig.stop();
   }
