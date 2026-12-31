@@ -2,6 +2,10 @@
 # Installs the Target Tool of Agent Local Remote on this Linux PC, repairs it, or updates it.
 #
 #   sh setup.sh [--port <number>] [--user <name>] [--new-password]
+#   sh setup.sh --remove
+#
+# --remove deletes everything that the setup made. The last Controller does the same with "alr remove". For
+# that, the setup puts a copy of this script beside the program.
 #
 # It needs no internet. A second run keeps the Controllers, the Tools Password, the port and the user.
 # docs/setup-linux.md of the project has more details.
@@ -16,6 +20,7 @@ PROGRAM_FOLDER=/opt/alr
 PROGRAM=$PROGRAM_FOLDER/bin/alr-target
 STATE=/var/lib/alr
 SERVICE=alr-target
+SCRIPT=$PROGRAM_FOLDER/bin/setup.sh
 UNIT=/etc/systemd/system/$SERVICE.service
 LOCAL_NETWORKS="10.0.0.0/8 172.16.0.0/12 192.168.0.0/16 169.254.0.0/16"
 
@@ -28,10 +33,12 @@ has() { command -v "$1" >/dev/null 2>&1; }
 
 usage() {
     say "usage: sh setup.sh [--port <number>] [--user <name>] [--new-password]"
+    say "       sh setup.sh --remove"
     say ""
     say "  --port <number>  the TCP port, 1 to 65535. The default is $DEFAULT_PORT"
     say "  --user <name>    commands run as this user. The default is the person who runs the setup"
     say "  --new-password   choose a new Tools Password. The connected Controllers keep their access"
+    say "  --remove         delete the service, the program, all settings and the firewall rules"
 }
 
 is_port() {
@@ -42,7 +49,7 @@ is_port() {
 }
 
 read_options() {
-    port='' user='' new_password=no
+    port='' user='' new_password=no remove=no
     while [ $# -gt 0 ]; do
         case $1 in
         --port)
@@ -57,6 +64,11 @@ read_options() {
             ;;
         --new-password)
             new_password=yes
+            shift
+            ;;
+        --remove)
+            [ $# -eq 1 ] && [ -z "$port$user" ] && [ "$new_password" = no ] || stop "--remove has no other option."
+            remove=yes
             shift
             ;;
         --help | -h)
@@ -79,7 +91,7 @@ check_system() {
     aarch64 | arm64) kit=$kit_folder/linux-arm64/alr-target ;;
     *) stop "The Setup Kit has no program for the processor $(uname -m). It supports x86-64 and ARM64." ;;
     esac
-    [ -f "$kit" ] || stop "The Setup Kit is not complete. This file is missing: $kit"
+    [ "$remove" = yes ] || [ -f "$kit" ] || stop "The Setup Kit is not complete. This file is missing: $kit"
     if [ ! -d /run/systemd/system ] || ! has systemctl; then
         stop "This system has no supported service manager. The Target Tool needs systemd. Nothing was changed."
     fi
@@ -144,7 +156,10 @@ install_program() {
         return
     fi
     mv -f "$PROGRAM.new" "$PROGRAM" || stop "The program $PROGRAM cannot be replaced."
-    has restorecon && restorecon "$PROGRAM_FOLDER" "$PROGRAM_FOLDER/bin" "$PROGRAM" >/dev/null 2>&1
+    # "alr remove" uses this copy.
+    cp "$kit_folder/setup.sh" "$SCRIPT.new" && chown root:root "$SCRIPT.new" && chmod 644 "$SCRIPT.new" &&
+        mv -f "$SCRIPT.new" "$SCRIPT" || stop "The setup script cannot be copied to $PROGRAM_FOLDER."
+    has restorecon && restorecon "$PROGRAM_FOLDER" "$PROGRAM_FOLDER/bin" "$PROGRAM" "$SCRIPT" >/dev/null 2>&1
     say "Version $new is installed."
 }
 
@@ -264,6 +279,89 @@ open_firewall() {
     say "The firewall $firewall permits TCP port $port from the local network."
 }
 
+# The rules have the networks of the time of the setup. So this looks for the rules, not for the networks.
+remove_firewall_rules() {
+    if has ufw; then
+        ufw show added 2>/dev/null |
+            sed -n "s/^ufw allow from \([^ ]*\) to any port \([0-9]*\) proto tcp comment 'alr-target'\$/\1 \2/p" |
+            while read -r network rule_port; do
+                ufw delete allow proto tcp from "$network" to any port "$rule_port" >/dev/null </dev/null
+            done
+        ufw show added 2>/dev/null | grep -q "comment 'alr-target'" && problem "A rule of the firewall ufw stays."
+    fi
+    has firewall-cmd || return 0
+    if ! firewall-cmd --state >/dev/null 2>&1; then
+        say "The firewall firewalld does not run, so its rules for TCP port $port stay."
+        return 0
+    fi
+    for mode in --quiet --permanent; do
+        for zone in $(firewall-cmd --get-zones); do
+            firewall-cmd "$mode" --zone="$zone" --list-rich-rules 2>/dev/null |
+                grep "^rule family=\"ipv4\" source address=\"[^\"]*\" port port=\"$port\" protocol=\"tcp\" accept\$" |
+                while read -r rule; do
+                    firewall-cmd --quiet "$mode" --zone="$zone" --remove-rich-rule="$rule" </dev/null ||
+                        say "A rule of the firewall firewalld stays: $rule"
+                done
+        done
+    done
+}
+
+# The processes that still use the program: the holders of the Jobs. The program file can have a new version.
+program_processes() {
+    for folder in /proc/[0-9]*; do
+        case $(readlink "$folder/exe" 2>/dev/null) in
+        "$PROGRAM" | "$PROGRAM (deleted)") say "${folder#/proc/}" ;;
+        esac
+    done
+}
+
+# The holder of a Job starts the command as a new session, so a session is one Job.
+stop_jobs() {
+    for holder in $(program_processes); do
+        for folder in /proc/[0-9]*; do
+            # After the name in brackets: the state, the parent, the group and the session.
+            # shellcheck disable=SC2046 # The numbers are separate words.
+            set -- $(sed 's/^.*) //' "$folder/stat" 2>/dev/null)
+            [ "${2:-}" = "$holder" ] || continue
+            job_session=$4
+            for member in /proc/[0-9]*; do
+                # shellcheck disable=SC2046
+                set -- $(sed 's/^.*) //' "$member/stat" 2>/dev/null)
+                [ "${4:-}" = "$job_session" ] && kill -KILL "${member#/proc/}" 2>/dev/null
+            done
+        done
+        kill -KILL "$holder" 2>/dev/null
+    done
+}
+
+problem() {
+    printf 'error: %s\n' "$*" >&2
+    failed=yes
+}
+
+remove_all() {
+    failed=no
+    port=$(old_setting port)
+    is_port "$port" || port=$DEFAULT_PORT
+    if [ ! -e "$UNIT" ] && [ ! -e "$PROGRAM_FOLDER" ] && [ ! -e "$STATE" ]; then
+        say "The Target Tool is not installed on this PC."
+        return
+    fi
+    if [ -e "$UNIT" ]; then
+        systemctl --quiet disable --now "$SERVICE" || problem "The service $SERVICE cannot stop."
+    fi
+    stop_jobs
+    remove_firewall_rules
+    rm -f "$UNIT" || problem "The service file $UNIT cannot be deleted."
+    systemctl daemon-reload
+    systemctl reset-failed "$SERVICE" 2>/dev/null
+    for folder in "$PROGRAM_FOLDER" "$STATE"; do
+        rm -rf "$folder" || problem "The folder $folder cannot be deleted."
+    done
+    [ "$failed" = no ] || exit 1
+    say "The Target Tool is removed. The service, the program, the settings and the firewall rules are deleted."
+}
+
 addresses() {
     if has ip; then
         ip -o -4 addr show scope global 2>/dev/null | sed -n 's/^[0-9]*: *\([^ ]*\) *inet \([0-9.]*\).*/\2 (\1)/p'
@@ -301,6 +399,10 @@ main() {
     read_options "$@"
     check_system
     become_root "$@"
+    if [ "$remove" = yes ]; then
+        remove_all
+        return
+    fi
     old_port=$(old_setting port)
     is_port "$old_port" || old_port=''
     port=${port:-${old_port:-$DEFAULT_PORT}}

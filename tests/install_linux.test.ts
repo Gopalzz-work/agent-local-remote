@@ -240,6 +240,50 @@ test.if(active && existsSync("/usr/bin/firewall-cmd"))("the firewall firewalld g
   }
 });
 
+/** Everything that the setup makes. */
+const nothingIsLeft = async () => {
+  for (const path of ["/opt/alr", STATE, UNIT]) expect((await sudo("test", "-e", path)).code).toBe(1);
+  expect((await sudo("systemctl", "is-active", "alr-target")).code).not.toBe(0);
+  expect((await sudo("systemctl", "cat", "alr-target")).code).not.toBe(0);
+  if (existsSync("/usr/sbin/ufw")) expect(await good("ufw", "show", "added")).not.toContain("alr-target");
+  if (existsSync("/usr/bin/firewall-cmd")) {
+    for (const mode of [[], ["--permanent"]]) expect((await good("firewall-cmd", ...mode, "--list-rich-rules")).trim()).toBe("");
+  }
+};
+
+only("the last Controller that removes itself also removes the Target Tool", async () => {
+  if (existsSync("/usr/sbin/ufw")) await good("ufw", "--force", "enable");
+  try {
+    expect((await setup([])).code).toBe(0);
+    address = `127.0.0.1:${(await good("cat", UNIT)).match(/^# port=(\d+)$/m)![1]}`;
+    const other = { ...env, ALR_STATE_DIR: join(root, "controller2") };
+    expect((await run("alr", ["connect", address], other, "another password\n")).code).toBe(0);
+    const first = await run("alr", ["remove", address], other);
+    await run("alr", ["stop"], other);
+    expect(first).toMatchObject({ code: 0, err: "" });
+    expect(first.out).toContain("Other Controllers have access, so the Target Tool stays.");
+    expect((await alr("ping", address)).code).toBe(0);
+
+    const last = await alr("remove", address);
+    expect(last).toMatchObject({ code: 0, err: "" });
+    expect(last.out).toContain("the Target Tool removed its service, files, settings and firewall rule");
+    // The service stops first, and the files are deleted a moment later.
+    for (let i = 0; i < 60 && (await sudo("test", "-e", STATE)).code === 0; i++) await Bun.sleep(500);
+    await nothingIsLeft();
+  } finally {
+    if (existsSync("/usr/sbin/ufw")) await good("ufw", "disable");
+  }
+});
+
+only("a person can remove the Target Tool with the Setup Kit", async () => {
+  expect((await setup(["--user", PERSON], `${PASSWORD}\n${PASSWORD}\n`)).code).toBe(0);
+  expect(await setup(["--remove"])).toEqual({
+    code: 0, err: "", out: "The Target Tool is removed. The service, the program, the settings and the firewall rules are deleted.\n",
+  });
+  await nothingIsLeft();
+  expect((await setup(["--remove"])).out).toBe("The Target Tool is not installed on this PC.\n");
+});
+
 // These run on each Linux system, because they stop before a change.
 test.if(process.platform === "linux" && userInfo().uid !== 0)("the setup script explains its options", async () => {
   const script = join(import.meta.dir, "../kit/setup.sh");
@@ -250,6 +294,9 @@ test.if(process.platform === "linux" && userInfo().uid !== 0)("the setup script 
     expect(await command(["sh", script, "--port", port])).toEqual({
       code: 1, out: "", err: "error: --port needs a number from 1 to 65535.\n",
     });
+  }
+  for (const args of [["--remove", "--port", "1"], ["--user", "a", "--remove"]]) {
+    expect(await command(["sh", script, ...args])).toEqual({ code: 1, out: "", err: "error: --remove has no other option.\n" });
   }
   // This folder has no programs, so nothing can be installed.
   expect((await command(["sh", script])).err).toContain("The Setup Kit is not complete");
