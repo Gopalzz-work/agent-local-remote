@@ -12,8 +12,8 @@
 #include <unistd.h>
 
 #include "common/bytes.h"
+#include "platform/disk_linux.h"
 #include "platform/files.h"
-#include "platform/linux_common.h"
 #include "platform/platform.h"
 
 /* realpath writes up to PATH_MAX bytes. */
@@ -89,9 +89,12 @@ enum alr_disk_status alr_disk_open(const char *path, struct alr_disk_file *file)
     *file = (struct alr_disk_file){.descriptor = -1};
     /* O_NONBLOCK: a pipe with no writer must not stop the process. It has no effect on a normal file. */
     const int descriptor = open(path, O_RDONLY | O_CLOEXEC | O_NONBLOCK | O_NOCTTY);
-    if (descriptor == -1) {
-        return alr_linux_disk_reason(errno);
-    }
+    return descriptor == -1 ? alr_linux_disk_reason(errno) : alr_linux_disk_take(descriptor, file);
+}
+
+enum alr_disk_status alr_linux_disk_take(int descriptor, struct alr_disk_file *file)
+{
+    *file = (struct alr_disk_file){.descriptor = -1};
     struct stat data;
     const enum alr_disk_status status = fstat(descriptor, &data) == 0 ? kind_of(&data) : alr_linux_disk_reason(errno);
     if (status != ALR_DISK_OK) {
@@ -100,6 +103,7 @@ enum alr_disk_status alr_disk_open(const char *path, struct alr_disk_file *file)
     }
     file->descriptor = descriptor;
     file->open = true;
+    file->mode = (uint32_t)data.st_mode & (uint32_t)PERMISSION_BITS;
     file->stamp = stamp_of(&data);
     return ALR_DISK_OK;
 }

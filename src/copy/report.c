@@ -14,10 +14,12 @@ static void clean(char *text)
     }
 }
 
-enum alr_copy_state alr_copy_fail(struct alr_copy_report *report, enum alr_disk_status status, const char *path)
+enum alr_copy_state alr_copy_fail(struct alr_copy_report *report, enum alr_disk_status status, const char *path,
+                                  const char *relative)
 {
     /* A text that is too long is cut. */
-    (void)snprintf(report->error, sizeof report->error, "%s Path: %s", alr_disk_text(status), path);
+    (void)snprintf(report->error, sizeof report->error, "%s Path: %s%s%s", alr_disk_text(status), path,
+                   relative[0] == '\0' ? "" : "/", relative);
     clean(report->error);
     return ALR_COPY_FAILED;
 }

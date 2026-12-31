@@ -236,7 +236,7 @@ test("links in the source are not copied, and the command says it", async () => 
   put(join(source, "sub", "file.txt"));
   symlinkSync(join(here, "secret"), join(source, "sub", "link"), "junction");
   symlinkSync(source, join(source, "loop"), "junction");
-  const links = [join("sub", "link"), "loop"].map((path) => `not copied, because it is a link: ${path}`).sort();
+  const links = ["sub/link", "loop"].map((path) => `not copied, because it is a link: ${path}`).sort();
   const lines = (text: string) => text.trimEnd().split("\n").sort();
   const pushed = await push(source, join(there, "copy"));
   expect(pushed).toMatchObject({ code: 0, out: "copied 1 files, 2 folders, 5 bytes, not copied: 2\n" });

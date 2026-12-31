@@ -6,11 +6,11 @@
 #include <wchar.h>
 
 #include "common/bytes.h"
+#include "platform/disk_windows.h"
 #include "platform/files.h"
 #include "platform/platform.h"
-#include "platform/windows_common.h"
 
-enum { PATH_CHARS = ALR_MAX_FILE_PATH_BYTES, PREFIX_CHARS = ALR_WINDOWS_PATH_CHARS - PATH_CHARS, SECURITY_BYTES = 65536, NAME_TRIES = 8 };
+enum { PATH_CHARS = ALR_MAX_FILE_PATH_BYTES, PREFIX_CHARS = 8, SECURITY_BYTES = 65536, NAME_TRIES = 8 };
 
 /* The attributes that a new version of a file keeps. */
 #define KEPT_ATTRIBUTES (FILE_ATTRIBUTE_HIDDEN | FILE_ATTRIBUTE_SYSTEM | FILE_ATTRIBUTE_ARCHIVE | FILE_ATTRIBUTE_NOT_CONTENT_INDEXED)
@@ -46,7 +46,7 @@ enum alr_disk_status alr_windows_disk_reason(DWORD error)
     }
 }
 
-enum alr_disk_status alr_windows_disk_path(const char *path, wchar_t *result)
+enum alr_disk_status alr_windows_disk_path(const char *path, wchar_t result[ALR_WIDE_PATH_CHARS])
 {
     wchar_t text[PATH_CHARS];
     if (path[0] == '\0' || !alr_windows_wide(path, text, PATH_CHARS)) {
@@ -113,9 +113,20 @@ static enum alr_disk_status open_wide(const wchar_t *path, DWORD access, HANDLE 
     return ALR_DISK_OK;
 }
 
+enum alr_disk_status alr_windows_disk_take(HANDLE handle, struct alr_disk_file *file)
+{
+    enum alr_disk_status status = ALR_DISK_OK;
+    *file = (struct alr_disk_file){.handle = handle, .descriptor = -1, .mode = ALR_DISK_MODE_DEFAULT, .open = true};
+    if (!stamp_of(handle, &file->stamp)) {
+        status = alr_windows_disk_reason(GetLastError());
+        alr_disk_close(file);
+    }
+    return status;
+}
+
 enum alr_disk_status alr_disk_open(const char *path, struct alr_disk_file *file)
 {
-    wchar_t wide[ALR_WINDOWS_PATH_CHARS];
+    wchar_t wide[ALR_WIDE_PATH_CHARS];
     HANDLE handle = NULL;
     *file = (struct alr_disk_file){.descriptor = -1};
     enum alr_disk_status status = alr_windows_disk_path(path, wide);
@@ -125,13 +136,7 @@ enum alr_disk_status alr_disk_open(const char *path, struct alr_disk_file *file)
     if (status != ALR_DISK_OK) {
         return status;
     }
-    file->handle = handle;
-    file->open = true;
-    if (!stamp_of(handle, &file->stamp)) {
-        status = alr_windows_disk_reason(GetLastError());
-        alr_disk_close(file);
-    }
-    return status;
+    return alr_windows_disk_take(handle, file);
 }
 
 enum alr_disk_status alr_disk_open_input(struct alr_disk_file *file)
@@ -274,7 +279,7 @@ static bool real_path(HANDLE file, const wchar_t *path, char *result)
 
 enum alr_disk_status alr_disk_replace_start(const char *path, struct alr_disk_replace *replace)
 {
-    wchar_t wide[ALR_WINDOWS_PATH_CHARS];
+    wchar_t wide[ALR_WIDE_PATH_CHARS];
     HANDLE old = NULL;
     replace->open = false;
     replace->exists = false;

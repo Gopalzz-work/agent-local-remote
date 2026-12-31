@@ -28,10 +28,8 @@
 #define ALR_MAX_EDIT_TEXT_BYTES 131072U
 /* The path of a file on a Target. ALR_MAX_PATH_BYTES is for the state files. */
 #define ALR_MAX_FILE_PATH_BYTES 4096U
-/* Folders in folders. */
-#define ALR_MAX_TREE_DEPTH 128U
 /* Copies at the same time on one Target. */
-#define ALR_MAX_COPIES 16U
+#define ALR_MAX_COPIES 8U
 /* A copy puts the data on the disk after each part of this size. The disk stops the event loop for that time,
  * so the parts are small. */
 #define ALR_COPY_SAVE_BYTES 4194304U
@@ -40,6 +38,26 @@
 #define ALR_FILE_VERSION_CHARS 16U
 /* The time to put a new file in place while another program, for example a virus scanner, uses the old one. */
 #define ALR_REPLACE_MS 2000U
+
+/* Folders. A search goes to this depth at most. Each level keeps one folder open. */
+#define ALR_MAX_FOLDER_DEPTH 64U
+/* One name in a folder. Windows permits 255 UTF-16 units, and each one has up to 3 bytes in UTF-8. */
+#define ALR_MAX_FILE_NAME_CHARS 255U
+#define ALR_MAX_FILE_NAME_BYTES 768U
+/* Names that the system gives in one call: 4 KB in 64-bit words. */
+#define ALR_FOLDER_DATA_WORDS 512U
+/* Requests that can visit folders at the same time. The others wait. */
+#define ALR_MAX_FOLDER_REQUESTS 8U
+/* A longer list of found files or lines stops here. */
+#define ALR_MAX_FOUND 100000U
+#define ALR_MAX_PATTERN_BYTES 256U
+/* The patterns that one pattern with braces means. */
+#define ALR_MAX_PATTERNS 32U
+#define ALR_MAX_SEARCH_BYTES 1024U
+/* The part of a found line that is shown. */
+#define ALR_MAX_FOUND_LINE_BYTES 512U
+/* A longer line is searched in parts of this size. */
+#define ALR_SEARCH_LINE_BYTES 8192U
 
 /* Packets. A smaller packet is not compressed. */
 #define ALR_MIN_COMPRESS_BYTES 512U

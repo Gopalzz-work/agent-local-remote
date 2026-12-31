@@ -3,6 +3,7 @@
 
 #include "common/bytes.h"
 #include "copy/copy.h"
+#include "platform/new_entry.h"
 #include "platform/platform.h"
 
 static const char wrong_data[] = "The data of the copy is not correct.";
@@ -27,7 +28,7 @@ void alr_receiver_start(struct alr_receiver *receiver, const char *path)
 
 static enum alr_copy_state fail(struct alr_receiver *receiver, enum alr_disk_status status)
 {
-    return alr_copy_fail(&receiver->report, status, receiver->path);
+    return alr_copy_fail(&receiver->report, status, receiver->path, "");
 }
 
 /* The source or an entry of it is complete. The path is the folder above again. */
@@ -45,7 +46,8 @@ static enum alr_copy_state close_entry(struct alr_receiver *receiver)
 static enum alr_copy_state open_entry(struct alr_receiver *receiver, const char *name, bool folder)
 {
     char path[ALR_MAX_FILE_PATH_BYTES];
-    enum alr_tree_kind kind = ALR_TREE_NONE;
+    enum alr_entry_kind kind = ALR_ENTRY_FILE;
+    bool exists = false;
     if (!receiver->started) {
         /* The person gave the path of the source, so its name is not used. */
         receiver->started = true;
@@ -54,12 +56,12 @@ static enum alr_copy_state open_entry(struct alr_receiver *receiver, const char 
     if (receiver->depth == 0) {
         return alr_copy_fail_text(&receiver->report, wrong_data);
     }
-    enum alr_disk_status status = alr_tree_child(receiver->path, name, path, &kind);
-    if (status == ALR_DISK_OK && kind != ALR_TREE_NONE && (kind == ALR_TREE_FOLDER) != folder) {
+    enum alr_disk_status status = alr_new_entry(receiver->path, name, path, &exists, &kind);
+    if (status == ALR_DISK_OK && exists && (kind == ALR_ENTRY_FOLDER) != folder) {
         status = folder ? ALR_DISK_NOT_FOLDER : ALR_DISK_FOLDER;
     }
     if (status == ALR_DISK_NAME) {
-        return alr_copy_fail(&receiver->report, status, name);
+        return alr_copy_fail(&receiver->report, status, receiver->path, name);
     }
     if (status == ALR_DISK_BAD_PATH) {
         return fail(receiver, status);
@@ -75,10 +77,10 @@ static enum alr_copy_state open_folder(struct alr_receiver *receiver, uint32_t m
     if (state != ALR_COPY_MORE) {
         return state;
     }
-    if (receiver->depth == ALR_MAX_TREE_DEPTH) {
+    if (receiver->depth == ALR_MAX_FOLDER_DEPTH) {
         return fail(receiver, ALR_DISK_DEEP);
     }
-    const enum alr_disk_status status = alr_tree_make_folder(receiver->path, mode, &made);
+    const enum alr_disk_status status = alr_new_folder(receiver->path, mode, &made);
     if (status != ALR_DISK_OK) {
         return fail(receiver, status);
     }
@@ -97,7 +99,7 @@ static enum alr_copy_state close_folder(struct alr_receiver *receiver)
     receiver->depth--;
     const struct alr_receiver_level *level = &receiver->levels[receiver->depth];
     const enum alr_disk_status status =
-        level->made ? alr_tree_finish_folder(receiver->path, level->mode) : ALR_DISK_OK;
+        level->made ? alr_new_folder_finish(receiver->path, level->mode) : ALR_DISK_OK;
     return status == ALR_DISK_OK ? close_entry(receiver) : fail(receiver, status);
 }
 

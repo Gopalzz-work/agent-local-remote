@@ -33,21 +33,16 @@ static bool matches(const char *pattern, const char *name)
     return *pattern == '\0';
 }
 
-static uint32_t file_mode(const struct alr_sender *sender)
+static uint32_t file_mode(const struct alr_sender *sender, const char *name)
 {
-    const struct alr_tree *tree = &sender->tree;
-    const char *name = tree->path + tree->name;
-    if (*name == '\0') { /* The source itself. */
-        while (name > tree->path && name[-1] != '/' && name[-1] != '\\') {
-            name--;
-        }
-    }
+    enum { EXECUTE_BITS = 0111 };
+    const uint32_t mode = sender->file.mode;
     for (size_t i = 0; sender->executable != NULL && i < sender->executable->count; i++) {
         if (matches(sender->executable->values[i], name)) {
-            return tree->mode == ALR_DISK_MODE_DEFAULT ? ALR_DISK_MODE_EXECUTE : tree->mode | 0111U;
+            return mode == ALR_DISK_MODE_DEFAULT ? ALR_DISK_MODE_EXECUTE : mode | (uint32_t)EXECUTE_BITS;
         }
     }
-    return tree->mode;
+    return mode;
 }
 
 /* Puts a record in the block. The value is <size> bytes that are already behind the header, then <text>. */
@@ -62,58 +57,117 @@ static void put_record(struct alr_sender *sender, enum alr_copy_kind kind, size_
     sender->waiting = ALR_COPY_HEADER_BYTES + size + length;
 }
 
-/* Announces the entry of the walk. */
-static enum alr_copy_state announce(struct alr_sender *sender)
+static void put_named(struct alr_sender *sender, enum alr_copy_kind kind, uint32_t mode, const char *name)
 {
-    const struct alr_tree *tree = &sender->tree;
-    const char *name = tree->path + tree->name;
-    const char *relative = tree->path + (tree->name == strlen(tree->path) ? tree->name : tree->relative);
-    uint8_t *value = sender->block + ALR_COPY_HEADER_BYTES;
-    enum alr_disk_status status = ALR_DISK_OK;
-    switch (tree->kind) {
-    case ALR_TREE_FILE:
-        status = alr_disk_open(tree->path, &sender->file);
-        if (status != ALR_DISK_OK) {
-            return alr_copy_fail(&sender->report, status, tree->path);
-        }
-        sender->file_bytes = 0;
-        alr_put_u32(value, file_mode(sender));
-        put_record(sender, ALR_COPY_FILE, ALR_COPY_MODE_BYTES, name);
-        return ALR_COPY_MORE;
-    case ALR_TREE_FOLDER:
-        sender->report.folders++;
-        alr_put_u32(value, tree->mode);
-        put_record(sender, ALR_COPY_FOLDER, ALR_COPY_MODE_BYTES, name);
-        return ALR_COPY_MORE;
-    case ALR_TREE_FOLDER_END:
-        put_record(sender, ALR_COPY_FOLDER_END, 0, "");
-        return ALR_COPY_MORE;
-    case ALR_TREE_LINK:
-        alr_copy_skip(&sender->report, ALR_COPY_LINK, relative);
-        put_record(sender, ALR_COPY_LINK, 0, relative);
-        return ALR_COPY_MORE;
-    case ALR_TREE_SPECIAL:
-        alr_copy_skip(&sender->report, ALR_COPY_SPECIAL, relative);
-        put_record(sender, ALR_COPY_SPECIAL, 0, relative);
-        return ALR_COPY_MORE;
-    case ALR_TREE_NONE:
-    default:
-        return ALR_COPY_DONE;
+    alr_put_u32(sender->block + ALR_COPY_HEADER_BYTES, mode);
+    put_record(sender, kind, ALR_COPY_MODE_BYTES, name);
+}
+
+static void put_skipped(struct alr_sender *sender, enum alr_copy_kind kind)
+{
+    alr_copy_skip(&sender->report, kind, sender->walk.path);
+    put_record(sender, kind, 0, sender->walk.path);
+}
+
+static void put_folder(struct alr_sender *sender, const char *name)
+{
+    sender->report.folders++;
+    put_named(sender, ALR_COPY_FOLDER, alr_folder_mode(alr_walk_folder(&sender->walk)), name);
+}
+
+/* The last name of the source. */
+static const char *own_name(const char *path)
+{
+    const char *name = path + strlen(path);
+    while (name > path && name[-1] != '/' && (name[-1] != '\\' || !alr_folder_windows_names())) {
+        name--;
     }
+    return name;
 }
 
 bool alr_sender_start(struct alr_sender *sender, const char *path, const struct alr_copy_patterns *executable)
 {
+    const size_t length = strlen(path);
     sender->report = (struct alr_copy_report){0};
     sender->executable = executable;
     sender->file = (struct alr_disk_file){.descriptor = -1};
+    sender->file_bytes = 0;
     sender->waiting = 0;
-    const enum alr_disk_status status = alr_tree_open(path, &sender->tree);
-    if (status != ALR_DISK_OK) {
-        (void)alr_copy_fail(&sender->report, status, path); /* The result says it. */
-        return false;
+    sender->walk.depth = 0;
+    sender->folder = false;
+    sender->finished = false;
+    enum alr_disk_status status = ALR_DISK_BAD_PATH;
+    if (length < sizeof sender->path) {
+        alr_copy(sender->path, path, length + 1);
+        status = alr_disk_open(path, &sender->file);
     }
-    return announce(sender) == ALR_COPY_MORE;
+    if (status == ALR_DISK_OK) {
+        put_named(sender, ALR_COPY_FILE, file_mode(sender, own_name(path)), "");
+        return true;
+    }
+    if (status == ALR_DISK_FOLDER) {
+        sender->folder = true;
+        status = alr_walk_start(&sender->walk, path);
+    }
+    if (status == ALR_DISK_OK) {
+        put_folder(sender, "");
+        return true;
+    }
+    (void)alr_copy_fail(&sender->report, status, path, ""); /* The result says it. */
+    return false;
+}
+
+/* Announces the entry of the walk. An entry that another program deleted after the walk found it is left out. */
+static enum alr_copy_state announce(struct alr_sender *sender)
+{
+    struct alr_walk *walk = &sender->walk;
+    enum alr_disk_status status = ALR_DISK_OK;
+    switch (walk->entry.kind) {
+    case ALR_ENTRY_FILE:
+        status = alr_folder_open_file(alr_walk_folder(walk), &sender->file);
+        if (status == ALR_DISK_OK) {
+            sender->file_bytes = 0;
+            put_named(sender, ALR_COPY_FILE, file_mode(sender, walk->entry.name), walk->entry.name);
+        }
+        break;
+    case ALR_ENTRY_FOLDER:
+        status = alr_walk_enter(walk);
+        if (status == ALR_DISK_OK) {
+            put_folder(sender, walk->entry.name);
+        } else if (status == ALR_DISK_SPECIAL) { /* For example /proc. */
+            put_skipped(sender, ALR_COPY_SPECIAL);
+            status = ALR_DISK_OK;
+        }
+        break;
+    case ALR_ENTRY_LINK:
+        put_skipped(sender, ALR_COPY_LINK);
+        break;
+    case ALR_ENTRY_SPECIAL:
+    default:
+        put_skipped(sender, ALR_COPY_SPECIAL);
+        break;
+    }
+    return status == ALR_DISK_OK || status == ALR_DISK_MISSING
+               ? ALR_COPY_MORE
+               : alr_copy_fail(&sender->report, status, sender->path, walk->path);
+}
+
+static enum alr_copy_state next_entry(struct alr_sender *sender)
+{
+    switch (alr_walk_next(&sender->walk)) {
+    case ALR_WALK_ENTRY:
+        return announce(sender);
+    case ALR_WALK_LEAVE:
+        put_record(sender, ALR_COPY_FOLDER_END, 0, "");
+        return ALR_COPY_MORE;
+    case ALR_WALK_END:
+        sender->finished = true;
+        put_record(sender, ALR_COPY_FOLDER_END, 0, "");
+        return ALR_COPY_MORE;
+    case ALR_WALK_ERROR:
+    default:
+        return alr_copy_fail(&sender->report, sender->walk.status, sender->path, sender->walk.path);
+    }
 }
 
 static enum alr_copy_state read_file(struct alr_sender *sender)
@@ -122,7 +176,7 @@ static enum alr_copy_state read_file(struct alr_sender *sender)
     const enum alr_disk_status status =
         alr_disk_read(&sender->file, sender->block, sizeof sender->block, &done);
     if (status != ALR_DISK_OK) {
-        return alr_copy_fail(&sender->report, status, sender->tree.path);
+        return alr_copy_fail(&sender->report, status, sender->path, sender->folder ? sender->walk.path : "");
     }
     if (done > 0) {
         sender->file_bytes += done;
@@ -131,6 +185,7 @@ static enum alr_copy_state read_file(struct alr_sender *sender)
         return ALR_COPY_MORE;
     }
     alr_disk_close(&sender->file);
+    sender->finished = !sender->folder;
     sender->report.files++;
     sender->report.bytes += sender->file_bytes;
     alr_put_u32(sender->block + ALR_COPY_HEADER_BYTES, (uint32_t)(sender->file_bytes >> 32U));
@@ -151,12 +206,11 @@ enum alr_copy_state alr_sender_step(struct alr_sender *sender, struct alr_stream
     if (sender->file.open) {
         return read_file(sender);
     }
-    const enum alr_disk_status status = alr_tree_next(&sender->tree);
-    return status == ALR_DISK_OK ? announce(sender) : alr_copy_fail(&sender->report, status, sender->tree.path);
+    return sender->finished ? ALR_COPY_DONE : next_entry(sender);
 }
 
 void alr_sender_stop(struct alr_sender *sender)
 {
     alr_disk_close(&sender->file);
-    alr_tree_close(&sender->tree);
+    alr_walk_stop(&sender->walk);
 }

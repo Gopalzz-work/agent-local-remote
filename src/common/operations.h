@@ -16,6 +16,12 @@ enum alr_operation_id {
     ALR_OPERATION_READ = 16,
     ALR_OPERATION_WRITE = 17,
     ALR_OPERATION_EDIT = 18,
+    /* Folders. See common/found.h. */
+    ALR_OPERATION_LIST = 32,
+    ALR_OPERATION_FIND = 33,
+    ALR_OPERATION_SEARCH = 34,
+    ALR_OPERATION_MOVE = 35,
+    ALR_OPERATION_DELETE = 36,
 
     /* Copies of files and folders. See common/copy.h. 50 to 59 are for them. */
     ALR_OPERATION_PUT = 50,

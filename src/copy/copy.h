@@ -10,7 +10,7 @@
 #include "common/copy.h"
 #include "link/link.h"
 #include "platform/disk.h"
-#include "platform/tree.h"
+#include "platform/walk.h"
 
 enum alr_copy_state { ALR_COPY_MORE, ALR_COPY_DONE, ALR_COPY_FAILED };
 
@@ -30,14 +30,18 @@ struct alr_copy_patterns {
     const char *values[ALR_MAX_EXECUTABLE_PATTERNS];
 };
 
+/* About 330 KB. Keep it in a fixed array. */
 struct alr_sender {
     struct alr_copy_report report;
     const struct alr_copy_patterns *executable;
-    struct alr_tree tree;
-    struct alr_disk_file file;
+    struct alr_walk walk;
+    struct alr_disk_file file; /* Open: its content is on the way. */
     uint64_t file_bytes;
     size_t waiting; /* The part of <block> that did not go out. */
     uint8_t channel;
+    bool folder;   /* The source is a folder. */
+    bool finished; /* All of the source is in the stream or in <block>. */
+    char path[ALR_MAX_FILE_PATH_BYTES]; /* The source. */
     uint8_t block[ALR_BLOCK_BYTES];
 };
 
@@ -64,7 +68,7 @@ struct alr_receiver {
     bool started;
     bool file_open;
     bool done; /* The source is complete. */
-    struct alr_receiver_level levels[ALR_MAX_TREE_DEPTH];
+    struct alr_receiver_level levels[ALR_MAX_FOLDER_DEPTH];
     char path[ALR_MAX_FILE_PATH_BYTES]; /* The open folder or file. */
     uint8_t record[ALR_COPY_RECORD_BYTES + 1];
 };
@@ -78,8 +82,10 @@ enum alr_copy_state alr_receiver_step(struct alr_receiver *receiver, struct alr_
 void alr_receiver_stop(struct alr_receiver *receiver);
 
 /* report.c */
-/* Both return FAILED. <path> comes from another PC, so control characters are replaced. */
-enum alr_copy_state alr_copy_fail(struct alr_copy_report *report, enum alr_disk_status status, const char *path);
+/* Both return FAILED. A name can come from another PC, so control characters are replaced. <relative> is the
+ * part of the path below <path>, or "". */
+enum alr_copy_state alr_copy_fail(struct alr_copy_report *report, enum alr_disk_status status, const char *path,
+                                  const char *relative);
 enum alr_copy_state alr_copy_fail_text(struct alr_copy_report *report, const char *text);
 void alr_copy_skip(struct alr_copy_report *report, enum alr_copy_kind kind, const char *path);
 

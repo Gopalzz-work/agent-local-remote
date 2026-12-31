@@ -3,19 +3,30 @@ configure_file(common/version.h.in "${CMAKE_CURRENT_BINARY_DIR}/generated/common
 # The only code that can use operating system headers and conditions.
 if(WIN32)
   add_library(alr_platform STATIC
-    platform/disk.c platform/disk_windows.c platform/tree_windows.c platform/files_windows.c platform/io_windows.c
+    platform/disk.c platform/disk_windows.c platform/files_windows.c platform/folder_windows.c platform/io_windows.c
+    platform/new_entry_windows.c
     platform/network.c platform/network_windows.c platform/platform_windows.c
     platform/process_windows.c platform/records_windows.c
-    platform/shell.c platform/terminal_windows.c)
-  target_link_libraries(alr_platform PRIVATE advapi32 bcrypt iphlpapi mswsock shell32 ws2_32)
+    platform/shell.c platform/walk.c platform/terminal_windows.c)
+  target_link_libraries(alr_platform PRIVATE advapi32 bcrypt iphlpapi mswsock ntdll shell32 ws2_32)
 else()
   add_library(alr_platform STATIC
-    platform/disk.c platform/disk_linux.c platform/tree_linux.c platform/files_linux.c platform/io_linux.c
+    platform/disk.c platform/disk_linux.c platform/files_linux.c platform/folder_linux.c platform/io_linux.c
+    platform/new_entry_linux.c
     platform/network.c platform/network_linux.c platform/platform_linux.c
     platform/process_linux.c platform/records_linux.c
-    platform/shell.c platform/terminal_linux.c)
+    platform/shell.c platform/walk.c platform/terminal_linux.c)
   # For the user of a local connection (struct ucred), accept4 and flock.
   target_compile_definitions(alr_platform PRIVATE _GNU_SOURCE)
+endif()
+# The Setup Kit and the installed Target Tool.
+if(WIN32)
+  target_sources(alr_platform PRIVATE
+    platform/account_windows.c platform/copy_windows.c platform/service_windows.c)
+  target_link_libraries(alr_platform PRIVATE secur32 userenv wtsapi32)
+else()
+  target_sources(alr_platform PRIVATE
+    platform/account_linux.c platform/copy_linux.c platform/service_linux.c)
 endif()
 target_include_directories(alr_platform PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}")
 target_link_libraries(alr_platform PUBLIC alr_options)
@@ -43,15 +54,31 @@ add_library(alr_secure STATIC
 target_link_libraries(alr_secure PUBLIC alr_link alr_tls)
 
 add_executable(alr
-  cli/client.c cli/cmd_connect.c cli/cmd_copy.c cli/cmd_edit.c cli/cmd_ping.c cli/cmd_read.c cli/cmd_run.c cli/cmd_stop.c
-  cli/cmd_write.c cli/json.c cli/log.c cli/main.c cli/output.c)
+  cli/client.c cli/cmd_connect.c cli/cmd_copy.c cli/cmd_delete.c cli/cmd_edit.c cli/cmd_find.c cli/cmd_kit.c cli/cmd_ping.c cli/cmd_read.c
+  cli/cmd_run.c cli/cmd_stop.c cli/cmd_write.c cli/json.c cli/log.c cli/main.c cli/output.c)
 target_link_libraries(alr PRIVATE alr_copy)
 
 add_executable(alr-broker broker/broker.c broker/login.c broker/main.c broker/operations.c broker/relays.c broker/targets.c)
 target_link_libraries(alr-broker PRIVATE alr_secure)
 
 add_executable(alr-target
-  target/login_delay.c target/logins.c target/main.c target/op_copy.c target/op_edit.c target/op_ping.c target/op_read.c
-  target/op_run.c target/op_write.c target/operations.c target/replace.c target/requests.c target/server.c
-  target/set_password.c target/text.c target/version.c)
+  target/login_delay.c target/logins.c target/main.c target/op_copy.c target/op_delete.c target/op_edit.c target/op_find.c
+  target/op_ping.c target/op_read.c target/op_run.c target/op_search.c target/op_write.c target/operations.c
+  target/pattern.c target/replace.c target/requests.c target/server.c
+  target/set_password.c target/text.c target/version.c target/visit.c)
 target_link_libraries(alr-target PRIVATE alr_copy alr_secure)
+
+# "alr kit" copies this folder. A release adds the programs for the other systems.
+if(WIN32)
+  set(kit_system windows-x64)
+elseif(CMAKE_SYSTEM_PROCESSOR MATCHES "^(aarch64|arm64)$")
+  set(kit_system linux-arm64)
+else()
+  set(kit_system linux-x64)
+endif()
+file(GLOB kit_files CONFIGURE_DEPENDS "${PROJECT_SOURCE_DIR}/kit/*")
+add_custom_target(alr-kit ALL
+  COMMAND "${CMAKE_COMMAND}" -E make_directory "$<TARGET_FILE_DIR:alr>/kit/${kit_system}"
+  COMMAND "${CMAKE_COMMAND}" -E copy ${kit_files} "$<TARGET_FILE_DIR:alr>/kit"
+  COMMAND "${CMAKE_COMMAND}" -E copy "$<TARGET_FILE:alr-target>" "$<TARGET_FILE_DIR:alr>/kit/${kit_system}"
+  DEPENDS alr-target ${kit_files} VERBATIM)

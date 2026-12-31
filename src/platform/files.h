@@ -19,6 +19,10 @@ bool alr_path_join(const char *folder, const char *name, char *path, size_t size
 
 bool alr_path_absolute(const char *path);
 
+/* The state folder of an installed Target Tool. On Windows, the system and the administrators can use all
+ * files that this process makes after this call. */
+bool alr_files_installed(char *path, size_t size);
+
 /* Makes the folder and the folders above it. An existing folder is correct too. */
 bool alr_folder_create(const char *path);
 
