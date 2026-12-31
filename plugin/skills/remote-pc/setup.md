@@ -6,7 +6,8 @@ The person does each setup one time and chooses the Tools Password there. You pr
 
 1. Tell the person that a window opens and asks for the SSH password, the sudo password and a new Tools Password (12 characters or more).
 2. Run `alr setup <user>@<host>` with a tool time limit of 10 minutes. `alr setup` with no arguments shows the options. For a login as root, add `--user <name>`: commands run in that account.
-3. Continue with "Connect". It needs the IP address, which the window shows.
+3. Tell the person to compare the address and the files with known keys that the window shows first. Use `--ssh-config` only with a file that the person named, because it can select another PC.
+4. Continue with "Connect". It needs the IP address, which the window shows.
 
 ## Windows PC, or Linux PC with no SSH
 

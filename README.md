@@ -33,7 +33,7 @@ The first `alr` command of the agent downloads the programs from the release on 
 
 Do this one time for each Target. Ask your agent, for example: "Set up the PC 192.168.1.20 as a Target."
 
-- **Linux with an SSH server**: a window opens on this PC. You type the SSH password, the sudo password and a new Tools Password there. Compare the key of the PC when `ssh` shows it.
+- **Linux with an SSH server**: a window opens on this PC. You type the SSH password, the sudo password and a new Tools Password there. The window first shows the address and the key files that `ssh` uses. If they are not correct, press Ctrl+C. Compare the key of the PC when `ssh` shows it.
 - **Windows, or no SSH**: the agent makes a folder, the Setup Kit. Take it to the Target and run the setup there:
   - Windows, in PowerShell as administrator: `powershell -ExecutionPolicy Bypass -File setup.ps1`
   - Linux: `sudo sh setup.sh`

@@ -27,6 +27,7 @@ alr run pi --stdin --shell sh 'cat > /tmp/a' < a.txt
 ```
 
 - The shell is PowerShell 5.1 on Windows and `bash` on Linux. `--shell cmd`, `pwsh` or `sh` selects another one. Each command starts in the home folder with a new shell.
+- `--exec` finds a program by its name only in PATH, not in the folder of `--cwd`. Write `./tool` or `.\tool.exe` for a program there.
 - Use single quotes, or the Bash tool changes `$` before alr sees it.
 - Write a path on this PC as `C:/dir/file` or as a relative path. `/c/dir` does not work. Paths of the Target are always full paths.
 - **Exit code**: the one of the remote command. 255 is an error of alr itself, unless the last line on stderr starts with `note: The command returned`.
