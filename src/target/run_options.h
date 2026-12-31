@@ -19,6 +19,8 @@ struct alr_run_options {
     const char *environment[ALR_MAX_ARGUMENTS + 1];
     size_t environment_count;
     struct alr_process_options process;
+    uint32_t limit_seconds;  /* 0: there is no such field. */
+    const char *controller;  /* NULL: there is no such field. */
 };
 
 /* Returns false if the fields are wrong. The texts are in <options>. */

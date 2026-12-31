@@ -79,7 +79,9 @@ enum alr_status {
     /* The Target Tool starts a new version now. The operation did not start, so it can be tried again. */
     ALR_STATUS_RESTARTS = 11,
     /* The Target Tool does not support the version of this Controller. */
-    ALR_STATUS_CONTROLLER_TOO_OLD = 12
+    ALR_STATUS_CONTROLLER_TOO_OLD = 12,
+    /* RUN: the command still runs, as a Job. The code is its number. See common/run.h. */
+    ALR_STATUS_BECAME_JOB = 13
 };
 
 struct alr_result {

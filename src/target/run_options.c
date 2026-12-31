@@ -3,6 +3,7 @@
 #include <string.h>
 
 #include "common/bytes.h"
+#include "common/program.h"
 #include "common/run.h"
 
 /* A field that can occur one time. */
@@ -41,6 +42,11 @@ static bool add_field(struct alr_run_options *options, uint8_t tag, const char *
     case ALR_RUN_ENVIRONMENT:
         return equals != NULL && equals != value &&
                append(options->environment, &options->environment_count, value);
+    case ALR_RUN_LIMIT:
+        return options->limit_seconds == 0 &&
+               alr_parse_number(value, 1, ALR_MAX_LIMIT_SECONDS, &options->limit_seconds);
+    case ALR_RUN_CONTROLLER:
+        return set_once(&options->controller, value);
     case ALR_RUN_ROOT:
         options->process.root = true;
         return value[0] == '\0';
@@ -55,6 +61,8 @@ bool alr_run_options_read(struct alr_run_options *options, const uint8_t *data, 
     options->used = 0;
     options->argument_count = 0;
     options->environment_count = 0;
+    options->limit_seconds = 0;
+    options->controller = NULL;
     options->arguments[0] = NULL;
     options->environment[0] = NULL;
     options->process = (struct alr_process_options){.arguments = options->arguments,

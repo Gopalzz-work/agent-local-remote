@@ -5,6 +5,7 @@
 
 #include "common/bytes.h"
 #include "common/system.h"
+#include "platform/memory.h"
 #include "platform/platform.h"
 #include "platform/process.h"
 #include "target/operations_list.h"
@@ -33,7 +34,13 @@ struct words {
     char value[ALR_MAX_SERVICE_NAME_BYTES]; /* "": none. */
 };
 
-static struct query queries[ALR_MAX_REQUESTS];
+static struct query *queries; /* ALR_MAX_REQUESTS entries. */
+
+bool alr_system_open(void)
+{
+    queries = alr_start_memory(ALR_MAX_REQUESTS, sizeof *queries);
+    return queries != NULL;
+}
 
 static bool read_process_id(struct words *words, const uint8_t *data, size_t size)
 {

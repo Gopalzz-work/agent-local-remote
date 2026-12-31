@@ -50,7 +50,7 @@ static bool state_folder(char *folder, size_t size)
         (void)alr_program_error("ALR_STATE_DIR must be a full path."); /* The caller gives the exit code. */
         return false;
     }
-    return alr_io_start();
+    return alr_io_start_small();
 }
 
 /* Only one CLI at a time calls this function. */

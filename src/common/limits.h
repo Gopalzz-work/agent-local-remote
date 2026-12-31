@@ -32,8 +32,13 @@
 #define ALR_HOLDER_START_MS 30000U
 /* The Target Tool tries again to connect to a Job holder after this time. */
 #define ALR_HOLDER_RETRY_MS 200U
+/* The holder for the next command starts after the end of the last one, or after this time. */
+#define ALR_SPARE_HOLDER_MS 200U
 /* A command that runs longer becomes a Job. */
 #define ALR_COMMAND_TO_JOB_SECONDS 120U
+#define ALR_MAX_LIMIT_SECONDS 4000000U
+/* But not while alr still sends input to it. The input ended, or none came for this time. */
+#define ALR_INPUT_QUIET_MS 5000U
 
 /* System data, processes and services. A longer text is cut. The sizes include the null character. */
 #define ALR_MAX_SYSTEM_TEXT_BYTES 384U
@@ -107,6 +112,8 @@
 /* Connections */
 /* Each remote command uses three streams, and a fourth one during its start. Each Job uses one. */
 #define ALR_MAX_IO 480U
+/* The CLI and the holder of a command: a listener with its backlog, some connections, one process. */
+#define ALR_SMALL_IO 32U
 #define ALR_IO_BUFFER_BYTES 16384U
 /* New connections that the operating system can finish before the program asks for them. */
 #define ALR_IO_BACKLOG 8U

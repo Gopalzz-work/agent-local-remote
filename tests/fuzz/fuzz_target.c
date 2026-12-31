@@ -111,6 +111,9 @@ static void reset(const char *root)
 {
     char keys[PATH_BYTES] = "";
     make_files(root);
+    /* The holders here do not delete their folders. */
+    fuzz_remove(root, "state/jobs");
+    make_job(root);
     fuzz_remove(root, "state/login_delay");
     fuzz_remove(root, "state/no_compression");
     for (int i = 1; i <= KNOWN_KEYS; i++) {

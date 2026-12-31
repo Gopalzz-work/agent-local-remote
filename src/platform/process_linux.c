@@ -10,6 +10,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/prctl.h>
+#include <sys/stat.h>
 #include <sys/syscall.h>
 #include <sys/types.h>
 #include <sys/wait.h>
@@ -37,8 +38,9 @@ enum { LAUNCH_FIXED = 6, LAUNCH_SHELL_ARGUMENTS = 6, LAUNCH_MODE = 4, LAUNCH_COU
 #define LAUNCH_PROGRAM_PATH "/proc/self/fd/904"
 _Static_assert(LAUNCH_PROGRAM == 904, "Change the path above too.");
 
-/* The time in which a program that cannot start reports this. */
-enum { START_MS = 300 };
+/* A good start closes the report. If it stays open for START_MS, a program that a login file started possibly holds
+ * it, and then /proc shows if the command started. Without an answer from there, START_LIMIT_MS is the end. */
+enum { START_MS = 300, START_LIMIT_MS = 30000 };
 
 struct alr_process {
     bool used;
@@ -566,6 +568,37 @@ static void read_report(struct alr_process *process)
     }
 }
 
+/* True if the process still has the program of the Target Tool: before the start of the command, or after a start that
+ * was not possible. */
+static bool before_program(pid_t pid)
+{
+    char path[STAT_BYTES];
+    struct stat own;
+    struct stat other;
+    const int length = snprintf(path, sizeof path, "/proc/%ld/exe", (long)pid);
+    if (length <= 0 || (size_t)length >= sizeof path || stat("/proc/self/exe", &own) != 0) {
+        return false;
+    }
+    if (stat(path, &other) != 0) {
+        /* The process ended a moment ago, and the next call finds its report. After each other error, the command has
+         * other rights than this process, so it started. */
+        return errno == ENOENT;
+    }
+    return own.st_dev == other.st_dev && own.st_ino == other.st_ino;
+}
+
+static bool starts(const struct alr_process *process)
+{
+    if (!process->ready) {
+        return true;
+    }
+    const uint64_t now = alr_platform_now_ms();
+    if (process->report == NULL || now >= process->ready_time + START_LIMIT_MS) {
+        return false;
+    }
+    return now < process->ready_time + START_MS || before_program(process->pid);
+}
+
 enum alr_process_state alr_process_state(struct alr_process *process, uint32_t *code)
 {
     assert(process != NULL && process->used && code != NULL);
@@ -594,9 +627,7 @@ enum alr_process_state alr_process_state(struct alr_process *process, uint32_t *
         *code = (uint32_t)info.si_status + (info.si_code == CLD_EXITED ? 0U : (uint32_t)SIGNAL_CODE);
         return ALR_PROCESS_ENDED;
     }
-    /* A program that a login file started in the background can keep the pipe open. */
-    const bool open = process->report != NULL && alr_platform_now_ms() < process->ready_time + START_MS;
-    return process->ready && !open ? ALR_PROCESS_RUNS : ALR_PROCESS_STARTS;
+    return starts(process) ? ALR_PROCESS_STARTS : ALR_PROCESS_RUNS;
 }
 
 const char *alr_process_error(const struct alr_process *process)
@@ -740,6 +771,13 @@ static _Noreturn void run_separate(const char *const *arguments, int output)
         (void)execv("/proc/self/exe", (char *const *)values); /* It returns only after an error. */
     }
     _exit(EXIT_FAILURE);
+}
+
+bool alr_process_report(const char *text)
+{
+    const size_t size = strlen(text);
+    /* Without this, the write would stop the process. A small write to a pipe is always complete. */
+    return signal(SIGPIPE, SIG_IGN) != SIG_ERR && write(STDOUT_FILENO, text, size) == (ssize_t)size;
 }
 
 struct alr_io *alr_process_detach(const char *const *arguments)

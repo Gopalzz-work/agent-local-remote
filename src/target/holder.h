@@ -1,16 +1,18 @@
 #ifndef ALR_TARGET_HOLDER_H
 #define ALR_TARGET_HOLDER_H
 
-/* A Job holder: a process of its own that starts one command and keeps it. It continues when the Target
- * Tool stops, and a new Target Tool connects to it again.
+/* A holder: a process of its own that starts one command and keeps it. For a Job, it continues when the Target
+ * Tool stops, and a new Target Tool connects to it again. A normal command has a holder too, so that it can
+ * become a Job.
  *
  * All that the two sides share is in this file and in job_output.h. An old holder can meet a newer
  * Target Tool, so a number never gets a new meaning.
  *
  * Files in the folder of a Job:
  *   lock      The holder has this lock while it runs. A free lock and no result: the Job is lost.
- *   endpoint  The name of the local connection.
- *   info      Fields (common/fields.h) with enum alr_holder_tag. It exists after a good start.
+ *   endpoint  The name of the local connection. Only for a Job.
+ *   info      Fields (common/fields.h) with enum alr_holder_tag. It exists after a good start of a Job. Without it,
+ *             this is a normal command, or a start that did not end.
  *   result    The same, at the end of the Job. After it, the holder ends.
  *   0, 1, ... The output.
  *
@@ -33,7 +35,18 @@ enum alr_holder_operation {
      * has all of it. */
     ALR_HOLDER_INPUT = 3,
     /* Stops the command and its child processes. */
-    ALR_HOLDER_STOP = 4
+    ALR_HOLDER_STOP = 4,
+    /* A normal command. The content is the same as for START. The data to the holder is the input, and END closes
+     * it. The holder sends the output on the channels of common/run.h, and fields on channel 0: first POSITION, when
+     * the command runs. The result has the exit code of the command.
+     *
+     * CANCEL makes the command a Job. The holder saves it as a Job, sends the POSITION after the output that it
+     * sent here, and then the result ALR_STATUS_BECAME_JOB. If it cannot save it, it sends NOT_KEPT, and the
+     * command stays a normal one.
+     *
+     * If the connection ends before that, the holder stops the command. It then deletes the folder, also after a
+     * normal end. */
+    ALR_HOLDER_RUN = 5
 };
 
 enum { ALR_HOLDER_INPUT_CLOSE = 1 };
@@ -49,7 +62,8 @@ enum alr_holder_tag {
     /* 1: a request stopped it. */
     ALR_HOLDER_STOPPED = 7,
     ALR_HOLDER_POSITION = 8,
-    ALR_HOLDER_OUTPUT_FAILED = 9
+    ALR_HOLDER_OUTPUT_FAILED = 9,
+    ALR_HOLDER_NOT_KEPT = 10
 };
 
 /* The program "alr-target hold <folder>". It writes the name of its local connection to stdout. Returns

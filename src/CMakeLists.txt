@@ -3,7 +3,7 @@ configure_file(common/version.h.in "${CMAKE_CURRENT_BINARY_DIR}/generated/common
 # The only code that can use operating system headers and conditions.
 if(WIN32)
   add_library(alr_platform STATIC
-    platform/disk.c platform/disk_windows.c platform/files_windows.c platform/folder_windows.c platform/io_windows.c
+    platform/disk.c platform/memory.c platform/disk_windows.c platform/files_windows.c platform/folder_windows.c platform/io_windows.c
     platform/new_entry_windows.c
     platform/network.c platform/network_windows.c platform/platform_windows.c
     platform/process_windows.c platform/records_windows.c
@@ -11,7 +11,7 @@ if(WIN32)
   target_link_libraries(alr_platform PRIVATE advapi32 bcrypt iphlpapi mswsock ntdll shell32 ws2_32)
 else()
   add_library(alr_platform STATIC
-    platform/disk.c platform/disk_linux.c platform/files_linux.c platform/folder_linux.c platform/io_linux.c
+    platform/disk.c platform/memory.c platform/disk_linux.c platform/files_linux.c platform/folder_linux.c platform/io_linux.c
     platform/new_entry_linux.c
     platform/network.c platform/network_linux.c platform/platform_linux.c
     platform/process_linux.c platform/records_linux.c
@@ -88,7 +88,7 @@ target_sources(alr-broker PRIVATE broker/new_password.c cli/client.c)
 target_link_libraries(alr-broker PRIVATE alr_secure)
 
 add_executable(alr-target
-  target/holder.c target/job_output.c target/jobs.c target/op_job.c target/run_options.c
+  target/commands.c target/holder.c target/holder_start.c target/job_output.c target/jobs.c target/op_job.c target/run_options.c
   target/check.c target/login_delay.c target/logins.c target/main.c target/op_copy.c target/op_delete.c target/op_edit.c target/op_find.c
   target/op_compression.c target/op_ping.c target/op_read.c target/op_run.c target/op_search.c target/op_write.c target/operations.c
   target/pattern.c target/replace.c target/requests.c target/server.c

@@ -46,8 +46,9 @@ alr job send pi 5 'yes'                          # one line of input. --end clos
 
 - `alr job list` also shows who started each Job. Before you use `alr job stop` on a Job of another Controller, ask the person.
 - A program that reads all its input waits until `--end`.
-- `error: The command still runs after 120 s. It is now Job 5.` comes from `alr run` and is **not a failure**. The command continues, so do not start it again. Use the `alr job read` line in the message. `--limit <seconds>` changes the 120 s.
-- Give your Bash tool a longer time limit than alr has. If the tool stops `alr run` first, the command stops too. Copies are not Jobs: run a large one in the background.
+- **A command of `alr run` that runs longer than 2 minutes becomes a Job.** alr then ends with exit code 255 and `error: The command still runs after 120 s. It is now Job 5.` This is not a failure. The command continues, so do not start it again. Use the `alr job read` line in the message to follow it.
+- `alr run <target> --limit <seconds> ...` changes the 2 minutes. The time limit of your Bash tool must be longer than this limit, but its default is also 2 minutes. So give the tool 3 minutes, or use `--limit 100`. If the tool stops `alr run` first, the command stops too.
+- Copies are not Jobs: run a large one in the background.
 
 ## Files
 

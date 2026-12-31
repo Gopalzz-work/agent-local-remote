@@ -51,3 +51,6 @@ continues with them.
 Add an example to `tests/fuzz/seeds.ts` and start `bun tests/fuzz/seeds.ts`. If a new source file of the Target Tool
 starts a program or changes the installation, add its replacement to `tests/fuzz/target_system.c`. A fuzz test must
 never contain the real one.
+
+`tests/fuzz/holders.c` replaces the process that holds a command (`src/target/holder.h`). There, a command never becomes
+a Job, and no Job starts.

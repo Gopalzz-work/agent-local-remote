@@ -10,6 +10,7 @@ enum { CONNECTIONS = 128, IPV4_START = 12 };
 
 static struct alr_io connections[CONNECTIONS];
 static bool closed;
+struct alr_io *(*fuzz_connect_local)(void) = NULL;
 
 void fuzz_network_closes(bool closes)
 {
@@ -28,6 +29,7 @@ static struct alr_io *new_connection(enum fuzz_side side)
             io->started = false;
             io->side = side;
             io->stream = 0;
+            io->reads = NULL;
             io->start = 0;
             io->end = 0;
             io->reply_size = 0;
@@ -98,6 +100,11 @@ bool alr_io_start(void)
     return true;
 }
 
+bool alr_io_start_small(void)
+{
+    return true;
+}
+
 void alr_io_stop(void)
 {
 }
@@ -140,7 +147,7 @@ struct alr_io *alr_io_listen_local(const char *folder, char *name, size_t size)
 struct alr_io *alr_io_connect_local(const char *name)
 {
     (void)name;
-    return NULL;
+    return fuzz_connect_local == NULL ? NULL : fuzz_connect_local();
 }
 
 struct alr_io *alr_io_open_stdin(void)
@@ -194,6 +201,9 @@ enum alr_io_status alr_io_write(struct alr_io *io, const uint8_t *data, size_t s
     const size_t part = size < space ? size : space;
     alr_copy(io->reply + io->reply_size, data, part);
     io->reply_size += part;
+    if (io->reads != NULL) {
+        io->reads(io, data, size);
+    }
     *done = size;
     return ALR_IO_OK;
 }

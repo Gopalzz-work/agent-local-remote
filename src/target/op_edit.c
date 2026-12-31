@@ -5,6 +5,7 @@
 
 #include "common/bytes.h"
 #include "platform/disk.h"
+#include "platform/memory.h"
 #include "target/operations_list.h"
 #include "target/replace.h"
 #include "target/version.h"
@@ -28,10 +29,10 @@ struct editing {
     uint8_t text[ALR_MAX_EDIT_TEXT_BYTES]; /* The old text, then the new text. */
 };
 
-static struct editing edits[ALR_MAX_REQUESTS];
+static struct editing *edits; /* ALR_MAX_REQUESTS entries. */
 
 /* The memory for a full file. Only one edit at a time uses it, and it never waits for the network then. */
-static struct {
+struct work {
     const struct alr_request *owner;
     struct alr_disk_file file;
     struct alr_disk_replace replace;
@@ -44,7 +45,16 @@ static struct {
     uint8_t new_file[ALR_MAX_EDIT_FILE_BYTES];
     uint16_t symbols[ALR_MAX_EDIT_TEXT_BYTES];
     uint32_t next[ALR_MAX_EDIT_TEXT_BYTES];
-} work;
+};
+
+static struct work *work;
+
+bool alr_edit_open(void)
+{
+    edits = alr_start_memory(ALR_MAX_REQUESTS, sizeof *edits);
+    work = alr_start_memory(1, sizeof *work);
+    return edits != NULL && work != NULL;
+}
 
 static void fail(struct alr_request *request, const char *text)
 {
@@ -109,14 +119,14 @@ static bool receive(struct alr_request *request, struct editing *edit)
 
 static void open_file(struct alr_request *request, struct editing *edit)
 {
-    work.owner = request;
-    work.size = 0;
-    work.saved = 0;
-    work.commit_end = 0;
-    const enum alr_disk_status status = alr_disk_open(edit->path, &work.file);
+    work->owner = request;
+    work->size = 0;
+    work->saved = 0;
+    work->commit_end = 0;
+    const enum alr_disk_status status = alr_disk_open(edit->path, &work->file);
     if (status != ALR_DISK_OK) {
         fail(request, alr_disk_text(status));
-    } else if (!alr_version_start(&work.version)) {
+    } else if (!alr_version_start(&work->version)) {
         fail(request, alr_disk_text(ALR_DISK_FAILED));
     }
     edit->phase = LOAD;
@@ -130,7 +140,7 @@ static void check_file(struct alr_request *request, struct editing *edit)
         fail(request, "An edit needs the version of the file. Read the file to get it.");
         return;
     }
-    if (!alr_version_text(&work.version, version)) {
+    if (!alr_version_text(&work->version, version)) {
         fail(request, alr_disk_text(ALR_DISK_FAILED));
         return;
     }
@@ -138,15 +148,15 @@ static void check_file(struct alr_request *request, struct editing *edit)
         fail(request, alr_disk_text(ALR_DISK_CHANGED));
         return;
     }
-    work.search = (struct alr_replace){.file = work.old_file,
-                                       .file_size = work.size,
-                                       .output = work.new_file,
-                                       .output_space = sizeof work.new_file,
-                                       .symbols = work.symbols,
-                                       .next = work.next,
+    work->search = (struct alr_replace){.file = work->old_file,
+                                       .file_size = work->size,
+                                       .output = work->new_file,
+                                       .output_space = sizeof work->new_file,
+                                       .symbols = work->symbols,
+                                       .next = work->next,
                                        .all = edit->all};
     const enum alr_replace_status status =
-        alr_replace_start(&work.search, edit->text, edit->old_size, edit->text + edit->old_size, edit->new_size);
+        alr_replace_start(&work->search, edit->text, edit->old_size, edit->text + edit->old_size, edit->new_size);
     if (status == ALR_REPLACE_SAME) {
         fail(request, "The old text and the new text are the same.");
     } else if (status == ALR_REPLACE_ENCODING) {
@@ -158,18 +168,18 @@ static void check_file(struct alr_request *request, struct editing *edit)
 static void load(struct alr_request *request, struct editing *edit)
 {
     size_t done = 0;
-    size_t space = sizeof work.old_file - work.size;
+    size_t space = sizeof work->old_file - work->size;
     space = space < ALR_BLOCK_BYTES ? space : ALR_BLOCK_BYTES;
-    uint8_t *block = work.old_file + work.size;
-    const enum alr_disk_status status = alr_disk_read(&work.file, block, space, &done);
-    work.size += done;
+    uint8_t *block = work->old_file + work->size;
+    const enum alr_disk_status status = alr_disk_read(&work->file, block, space, &done);
+    work->size += done;
     if (status != ALR_DISK_OK) {
         fail(request, alr_disk_text(status));
-    } else if (work.size > ALR_MAX_EDIT_FILE_BYTES || work.file.stamp.size > ALR_MAX_EDIT_FILE_BYTES) {
+    } else if (work->size > ALR_MAX_EDIT_FILE_BYTES || work->file.stamp.size > ALR_MAX_EDIT_FILE_BYTES) {
         fail(request, "The file is larger than 16 MB, so alr cannot edit it.");
     } else if (done == 0) {
         check_file(request, edit);
-    } else if (!alr_version_add(&work.version, block, done)) {
+    } else if (!alr_version_add(&work->version, block, done)) {
         fail(request, alr_disk_text(ALR_DISK_FAILED));
     }
 }
@@ -177,16 +187,16 @@ static void load(struct alr_request *request, struct editing *edit)
 /* Starts the new file after a good search. */
 static void create_file(struct alr_request *request, struct editing *edit)
 {
-    const struct alr_disk_stamp stamp = work.file.stamp;
-    alr_disk_close(&work.file);
-    alr_version_stop(&work.version);
-    const enum alr_disk_status status = alr_disk_replace_start(edit->path, &work.replace);
+    const struct alr_disk_stamp stamp = work->file.stamp;
+    alr_disk_close(&work->file);
+    alr_version_stop(&work->version);
+    const enum alr_disk_status status = alr_disk_replace_start(edit->path, &work->replace);
     if (status != ALR_DISK_OK) {
         fail(request, alr_disk_text(status));
         return;
     }
-    alr_disk_replace_expect(&work.replace, &stamp);
-    if (!alr_version_start(&work.version)) {
+    alr_disk_replace_expect(&work->replace, &stamp);
+    if (!alr_version_start(&work->version)) {
         fail(request, alr_disk_text(ALR_DISK_FAILED));
     }
     edit->phase = SAVE;
@@ -195,8 +205,8 @@ static void create_file(struct alr_request *request, struct editing *edit)
 static void search(struct alr_request *request, struct editing *edit)
 {
     char text[MESSAGE_BYTES];
-    const enum alr_replace_status status = alr_replace_step(&work.search);
-    const uint32_t count = work.search.count;
+    const enum alr_replace_status status = alr_replace_step(&work->search);
+    const uint32_t count = work->search.count;
     if (status == ALR_REPLACE_MORE) {
         return;
     }
@@ -217,29 +227,29 @@ static void search(struct alr_request *request, struct editing *edit)
 
 static void save(struct alr_request *request, struct editing *edit)
 {
-    const size_t left = work.search.output_size - work.saved;
+    const size_t left = work->search.output_size - work->saved;
     const size_t size = left < ALR_BLOCK_BYTES ? left : ALR_BLOCK_BYTES;
-    const uint8_t *block = work.new_file + work.saved;
+    const uint8_t *block = work->new_file + work->saved;
     if (size == 0) {
         edit->phase = COMMIT;
         return;
     }
-    const enum alr_disk_status status = alr_disk_replace_write(&work.replace, block, size);
-    if (status != ALR_DISK_OK || !alr_version_add(&work.version, block, size)) {
+    const enum alr_disk_status status = alr_disk_replace_write(&work->replace, block, size);
+    if (status != ALR_DISK_OK || !alr_version_add(&work->version, block, size)) {
         fail(request, alr_disk_text(status == ALR_DISK_OK ? ALR_DISK_FAILED : status));
     }
-    work.saved += size;
+    work->saved += size;
 }
 
 bool alr_edit_step(struct alr_request *request)
 {
     struct editing *edit = &edits[request->slot];
-    assert(edit->phase <= WAIT || work.owner == request);
+    assert(edit->phase <= WAIT || work->owner == request);
     switch (edit->phase) {
     case RECEIVE:
         return receive(request, edit);
     case WAIT:
-        if (work.owner != NULL) {
+        if (work->owner != NULL) {
             return false;
         }
         open_file(request, edit);
@@ -255,16 +265,16 @@ bool alr_edit_step(struct alr_request *request)
         return true;
     case COMMIT:
     default:
-        return alr_replace_finish(request, &work.replace, &work.version, work.search.count, &work.commit_end);
+        return alr_replace_finish(request, &work->replace, &work->version, work->search.count, &work->commit_end);
     }
 }
 
 void alr_edit_stop(struct alr_request *request)
 {
-    if (work.owner == request) {
-        alr_disk_close(&work.file);
-        alr_disk_replace_stop(&work.replace);
-        alr_version_stop(&work.version);
-        work.owner = NULL;
+    if (work->owner == request) {
+        alr_disk_close(&work->file);
+        alr_disk_replace_stop(&work->replace);
+        alr_version_stop(&work->version);
+        work->owner = NULL;
     }
 }

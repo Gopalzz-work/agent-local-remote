@@ -74,6 +74,9 @@ const file = (kind: number, name: string) => bytes(kind, sized(bytes(u32(0o644),
 const targets: Record<string, Part[]> = {
   ping: [request(1), data(1, "data"), end],
   run: [request(10, run), data(0, "in"), end],
+  // The second part of the input arrives after the time limit. The holder here does not make a Job.
+  "run-limit": [request(10, field(1, "make"), field(6, "1")), data(0, "in"), command(TIME!, 8), data(0, "in"), end],
+  "run-two": [request(10, run), request(10, run), end, command(CANCEL!)],
   exec: [request(10, field(2, "ls"), field(2, "-l"))],
   read: [request(16, u32(1), u32(0), root + "/a")],
   "read-wide": [request(16, u32(2), u32(2), root + "/u")],
