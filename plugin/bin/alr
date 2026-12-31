@@ -1,0 +1,77 @@
+#!/usr/bin/env bash
+# Starts alr. The first use gets the programs of the release and compares their SHA-256 hash with the one in
+# programs.sha256. That file is part of the plugin, so a changed download is always refused.
+#
+#   alr --folder           prints the folder with the programs, the folder "script" and the licenses
+#   ALR_PROGRAMS_DIR       a folder with programs that were built from source. Nothing is downloaded then
+#   ALR_DOWNLOAD_URL       another place of the archive, for example file:///D:/alr. The hash must still be correct
+set -u
+new='' # The temporary folder of the download.
+
+fail() {
+  printf 'error: %s\n' "$1" >&2
+  exit 255 # As each error of alr itself.
+}
+
+# Prints nothing on stdout. Sets folder.
+get_programs() {
+  local pin=$1 hash='' archive='' version='' actual='' base='' url='' tries=0
+  read -r hash archive <"$pin"
+  [[ $hash =~ ^[0-9a-f]{64}$ && $archive =~ ^alr-([0-9]+\.[0-9]+\.[0-9]+)-windows-x64\.tar\.gz$ ]] ||
+    fail "The file $pin of the plugin is damaged. Install the plugin again."
+  version=${BASH_REMATCH[1]}
+  [[ -n ${LOCALAPPDATA:-} ]] || fail 'The variable LOCALAPPDATA is missing.'
+  local programs="${LOCALAPPDATA//\\//}/alr/programs"
+  # With the hash, two builds of one version can never be confused.
+  folder="$programs/$version-${hash:0:12}"
+  [[ -f $folder/alr.exe ]] && return
+
+  local -a rules=(--proto '=https' --proto-redir '=https')
+  [[ -n ${ALR_DOWNLOAD_URL:-} ]] && rules=()
+  base=${ALR_DOWNLOAD_URL:-https://github.com/Gopalzz-work/agent-local-remote/releases/download/v$version}
+  url="$base/$archive"
+  printf 'note: The first use of alr %s gets its programs from %s\n' "$version" "$url" >&2
+  mkdir -p "$programs" && new=$(mktemp -d "$programs/.new-XXXXXX") || fail "The folder $programs cannot be used."
+  trap 'rm -rf "$new"' EXIT
+  curl -fsSL ${rules[@]+"${rules[@]}"} --connect-timeout 20 --retry 2 -o "$new/archive" "$url" ||
+    fail "The programs cannot be downloaded from $url. Nothing was installed."
+  actual=$(sha256sum <"$new/archive")
+  actual=${actual%% *}
+  [[ $actual == "$hash" ]] ||
+    fail "The SHA-256 hash of $url is wrong. The file was deleted and nothing was installed. It is damaged or false. Expected: $hash. Received: $actual."
+  tar -xzf - -C "$new" <"$new/archive" && [[ -f $new/alr-$version/alr.exe ]] ||
+    fail 'The programs cannot be unpacked. Nothing was installed.'
+  # One step, so that a command at the same time sees all files or none. A virus scanner can delay it.
+  until mv -T "$new/alr-$version" "$folder" 2>/dev/null || [[ -f $folder/alr.exe ]]; do
+    ((++tries < 50)) || fail "The folder $folder cannot be made."
+    sleep 0.2
+  done
+  rm -rf "$new"
+  trap - EXIT
+}
+
+self=${BASH_SOURCE[0]}
+windows=''
+if [[ ${OSTYPE:-} == msys* || ${OSTYPE:-} == cygwin* ]]; then
+  windows=1
+  self=${self//\\//}
+fi
+root=${self%/*}/..
+if [[ -n ${ALR_PROGRAMS_DIR:-} ]]; then
+  folder=${ALR_PROGRAMS_DIR//\\//}
+  [[ -f $folder/alr${windows:+.exe} ]] || fail "ALR_PROGRAMS_DIR is $ALR_PROGRAMS_DIR, but alr is not there."
+elif [[ ! -f $root/programs.sha256 ]]; then
+  fail 'This version of the plugin has no programs, because there is no release yet. Build them from source and set ALR_PROGRAMS_DIR: https://github.com/Gopalzz-work/agent-local-remote#build-from-source'
+elif [[ -z $windows ]]; then
+  fail 'A release has the programs of the Controller only for Windows. Build them from source and set ALR_PROGRAMS_DIR.'
+else
+  get_programs "$root/programs.sha256"
+fi
+
+if [[ $# == 1 && $1 == --folder ]]; then
+  printf '%s\n' "$folder"
+  exit 0
+fi
+# Git Bash would change a path of a Linux Target, such as /etc/hosts, to a path of this PC.
+export MSYS_NO_PATHCONV=1 MSYS2_ARG_CONV_EXCL='*'
+exec "$folder/alr${windows:+.exe}" "$@"
