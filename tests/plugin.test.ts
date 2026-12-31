@@ -11,7 +11,7 @@ const VERSION = "0.1.0";
 const ARCHIVE = `alr-${VERSION}-windows-x64.tar.gz`;
 
 /** On Windows, "bash" in PATH can be the one of WSL. Claude Code uses the one of Git. */
-const bash = windows ? gitBash() : "bash";
+const bash = windows ? gitBash() : Bun.which("bash")!;
 function gitBash() {
   let folder = Bun.spawnSync(["git", "--exec-path"]).stdout.toString().trim();
   while (!existsSync(join(folder, "bin/bash.exe"))) {
