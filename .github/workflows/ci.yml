@@ -23,17 +23,40 @@ jobs:
           - { os: ubuntu-26.04, preset: linux-sanitize }
           - { os: ubuntu-26.04-arm, preset: linux-gcc }
           - { os: ubuntu-26.04-arm, preset: linux-clang }
+          # Static programs for each Linux distribution.
+          - { os: ubuntu-26.04, preset: linux-musl }
+          - { os: ubuntu-26.04-arm, preset: linux-musl }
           - { os: windows-2025, preset: windows-msvc }
           - { os: windows-2025, preset: windows-tidy }
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 20
+    # The first OpenSSL build on Windows is slow, because nmake uses one processor.
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
+      # build_openssl.cmake does nothing if the finished build is here.
+      - name: Get the OpenSSL build from the cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: build/deps/openssl-*
+          key: openssl-${{ matrix.os }}-${{ matrix.preset }}-${{ hashFiles('cmake/AlrOpenSSL.cmake', 'cmake/build_openssl.cmake') }}
+
+      - name: Build and test with musl
+        if: matrix.preset == 'linux-musl'
+        env:
+          ALPINE: alpine:3.25.1@sha256:deacde40308b959536d03736c06b3d40e090189155a25fe244ec5c606cf9dc2e
+        run: |
+          docker run --rm -v "$PWD:/repo" -w /repo "$ALPINE" sh -c '
+            apk add --no-cache build-base cmake linux-headers ninja perl &&
+            cmake --workflow --preset linux-musl'
+          # The runner has glibc, so this proves that the programs do not need musl.
+          build/linux-musl/bin/alr-target --version
+          build/linux-musl/bin/tls_check controller_and_target
+
       - name: Build and test
-        if: matrix.preset != 'windows-tidy'
+        if: matrix.preset != 'windows-tidy' && matrix.preset != 'linux-musl'
         run: cmake --workflow --preset ${{ matrix.preset }}
 
       # Ninja needs the Visual Studio environment.
