@@ -150,7 +150,7 @@ enum alr_window_status alr_terminal_window(const char *const *command, uint32_t 
     }
     if (child == 0) {
         /* execv does not change the texts. POSIX declares the parameter without const for old programs. */
-        (void)execv(path, (char *const *)(void *)command);
+        (void)execv(path, (char *const *)command);
         _exit(EXIT_FAILURE);
     }
     return wait_for(child, wait_ms, code);

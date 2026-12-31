@@ -21,7 +21,10 @@ void alr_terminal_keep_line(const struct alr_terminal_run *run, const char *part
         }
         /* An agent reads this line, so it has only printable ASCII. One byte stays free for the line end. */
         if (used < run->last_error_size - 2) {
-            run->last_error[used] = part[i] >= ' ' && part[i] <= '~' ? part[i] : '?';
+            run->last_error[used] = '?';
+            if (part[i] >= ' ' && part[i] <= '~') {
+                run->last_error[used] = part[i];
+            }
             used++;
         }
     }

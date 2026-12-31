@@ -43,7 +43,7 @@ static _Noreturn void start(const struct alr_terminal_run *run, int terminal, in
     if (prctl(PR_SET_PDEATHSIG, SIGTERM) == 0 && dup2(input, STDIN_FILENO) != -1 &&
         dup2(terminal, STDOUT_FILENO) != -1 && dup2(errors, STDERR_FILENO) != -1) {
         /* execvp does not change the texts. POSIX declares the parameter without const for old programs. */
-        (void)execvp(run->arguments[0], (char *const *)(void *)run->arguments);
+        (void)execvp(run->arguments[0], (char *const *)run->arguments);
     }
     _exit(NOT_STARTED);
 }
