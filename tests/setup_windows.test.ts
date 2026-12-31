@@ -63,8 +63,9 @@ test.if(windows)("the files of an installed Target Tool are for the system and t
   cpSync(program("alr-target"), join(root, "alr-target.exe"));
   // Without administrator rights it cannot use its own new folder, so only the rights of the folder count here.
   await Bun.spawn([join(root, "alr-target.exe"), "key"], { stdin: "ignore", stdout: "ignore", stderr: "ignore" }).exited;
-  const { out } = await powershell(`
-    (Get-Acl -LiteralPath $env:ALR_FOLDER).GetSecurityDescriptorSddlForm('Access')
+  const { out, err } = await powershell(`
+    [IO.Directory]::GetAccessControl($env:ALR_FOLDER, 'Access').GetSecurityDescriptorSddlForm('Access')
     & icacls.exe $env:ALR_FOLDER /reset /T /C /Q | Out-Null`, { ALR_FOLDER: join(root, "state") });
+  expect(err).toBe("");
   expect(out).toBe("D:P(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)");
 });
