@@ -9,6 +9,7 @@
 #include "common/bytes.h"
 #include "common/known_targets.h"
 #include "common/program.h"
+#include "common/safe_text.h"
 #include "platform/terminal.h"
 
 /* The commands that show and change the access to a Target. The packets are in common/access.h. */
@@ -48,6 +49,7 @@ static bool take_time(const struct alr_chunk *chunk, size_t *at, char time[TIME_
     }
     alr_copy(time, chunk->data + *at + 1, length);
     time[length] = '\0';
+    alr_safe_text(time, ALR_SAFE_NAME);
     *at += length + 1;
     return true;
 }
@@ -74,6 +76,7 @@ static void add_controller(const struct alr_chunk *chunk)
     }
     alr_copy(controller->name, chunk->data + at, chunk->size - at);
     controller->name[chunk->size - at] = '\0';
+    alr_safe_text(controller->name, ALR_SAFE_NAME);
     count++;
 }
 

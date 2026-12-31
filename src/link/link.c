@@ -5,6 +5,7 @@
 
 #include "common/bytes.h"
 #include "common/release.h"
+#include "common/safe_text.h"
 
 /* Received data is in a ring. Each part starts with its channel and its size. */
 enum { PART_HEADER_BYTES = 4, HELLO_FIXED_BYTES = 4, RESULT_FIXED_BYTES = 8 };
@@ -512,6 +513,7 @@ static const char *on_result(struct alr_link *link, const struct alr_packet *pac
     stream->result.code = alr_get_u32(content + 4);
     alr_copy(stream->result.text, content + RESULT_FIXED_BYTES, length);
     stream->result.text[length] = '\0';
+    alr_safe_text(stream->result.text, ALR_SAFE_SENTENCE);
     if (stream->abandoned) {
         stream->link = NULL;
     }

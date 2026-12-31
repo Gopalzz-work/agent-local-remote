@@ -1,7 +1,8 @@
 #ifndef ALR_CLI_OUTPUT_H
 #define ALR_CLI_OUTPUT_H
 
-/* The only way for a command to print. It applies the output limit and the JSON option to each command.
+/* The only way for a command to print. A text of a Target that is not the output of a command must first go through
+ * common/safe_text.h. It applies the output limit and the JSON option to each command.
  * The source scan refuses printf, stdout and similar names in cli/cmd_*.c.
  *
  * A command calls alr_output_write or alr_output_text for its output, and alr_program_error for an error

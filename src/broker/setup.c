@@ -7,6 +7,7 @@
 #include <string.h>
 
 #include "common/program.h"
+#include "common/safe_text.h"
 #include "common/setup_options.h"
 #include "platform/copy.h"
 #include "platform/disk.h"
@@ -173,6 +174,7 @@ static bool failed(struct setup *setup, const char *text)
     /* A text that is too long is cut. */
     (void)snprintf(setup->text, sizeof setup->text, "%s%s%s", text,
                    setup->last_error[0] == '\0' ? "" : " The last message of ssh: ", setup->last_error);
+    alr_safe_text(setup->text, ALR_SAFE_SENTENCE); /* The message can come from the Target. */
     return false;
 }
 

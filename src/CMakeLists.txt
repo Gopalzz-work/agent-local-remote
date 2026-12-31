@@ -49,6 +49,7 @@ target_link_libraries(alr_platform PUBLIC alr_options)
 add_library(alr_common STATIC common/address.c common/fields.c common/known_targets.c common/program.c
   common/setup_options.c)
 target_sources(alr_common PRIVATE common/release.c common/release_version.c)
+target_sources(alr_common PRIVATE common/safe_text.c)
 target_include_directories(alr_common PUBLIC "${CMAKE_CURRENT_BINARY_DIR}/generated")
 target_link_libraries(alr_common PUBLIC alr_platform)
 
@@ -76,6 +77,7 @@ add_executable(alr
   cli/cmd_find.c cli/cmd_job.c cli/cmd_kit.c cli/cmd_name.c cli/cmd_ping.c cli/cmd_read.c
   cli/cmd_run.c cli/cmd_setup.c cli/cmd_stop.c cli/cmd_write.c cli/json.c cli/log.c cli/main.c cli/output.c
   cli/run_arguments.c)
+target_sources(alr PRIVATE cli/broker_check.c)
 target_sources(alr PRIVATE cli/cmd_access.c)
 target_sources(alr PRIVATE cli/cmd_system.c)
 target_sources(alr PRIVATE cli/cmd_script.c)

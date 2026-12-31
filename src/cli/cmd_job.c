@@ -13,6 +13,7 @@
 #include "common/job.h"
 #include "common/program.h"
 #include "common/run.h"
+#include "common/safe_text.h"
 #include "platform/io.h"
 
 static const char usage[] =
@@ -142,17 +143,6 @@ static void read_record(const struct alr_chunk *chunk)
     }
 }
 
-/* Each Job has one line, and a text from another PC cannot control this terminal. */
-static void clean(char *text)
-{
-    for (size_t i = 0; text[i] != '\0'; i++) {
-        const unsigned char character = (unsigned char)text[i];
-        if (character < ' ' || character == 0x7F) {
-            text[i] = ' ';
-        }
-    }
-}
-
 /* The short name is for JSON. */
 static const char *state_name(uint64_t state)
 {
@@ -191,8 +181,8 @@ static void print_line(void)
     char controller[ALR_MAX_ADDRESS_BYTES + sizeof " (01234567)"] = "this Controller";
     char line[LINE_BYTES];
     describe(record, state, sizeof state);
-    clean(record->command);
-    clean(record->controller);
+    alr_safe_text(record->command, ALR_SAFE_SENTENCE);
+    alr_safe_text(record->controller, ALR_SAFE_SENTENCE);
     /* Each text fits. */
     if (record->state != ALR_JOB_LOST) {
         (void)snprintf(time, sizeof time, "%" PRIu64 " s", record->seconds);

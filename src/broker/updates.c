@@ -8,6 +8,7 @@
 #include "common/bytes.h"
 #include "common/operations.h"
 #include "common/release.h"
+#include "common/safe_text.h"
 #include "common/update.h"
 #include "platform/copy.h"
 
@@ -47,7 +48,8 @@ static void end(struct alr_update *update, const char *problem)
     update->phase = ALR_UPDATE_OVER;
     /* A text that is too long is cut. */
     (void)snprintf(update->problem, sizeof update->problem, "%.*s", (int)sizeof update->problem - 1, problem);
-    (void)fprintf(stderr, "update: %s\n", problem); /* Only for the log. */
+    alr_safe_text(update->problem, ALR_SAFE_SENTENCE);
+    (void)fprintf(stderr, "update: %s\n", update->problem); /* Only for the log. */
 }
 
 static bool ask(struct alr_update *update, struct alr_link *link)

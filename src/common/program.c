@@ -8,6 +8,7 @@
 
 #include "common/limits.h"
 #include "common/release.h"
+#include "common/safe_text.h"
 #include "platform/files.h"
 
 enum { HELD_BYTES = 4096 };
@@ -59,7 +60,11 @@ int alr_program_usage(const char *text)
 
 int alr_program_error(const char *text)
 {
-    report("error", text);
+    /* The text can have a part from a Target. A usage text never has one. */
+    char safe[HELD_BYTES];
+    (void)snprintf(safe, sizeof safe, "%s", text); /* The end of a long text is lost. */
+    alr_safe_text(safe, ALR_SAFE_SENTENCE);
+    report("error", safe);
     return ALR_EXIT_ERROR;
 }
 

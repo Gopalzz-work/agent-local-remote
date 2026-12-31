@@ -8,6 +8,7 @@
 #include "common/bytes.h"
 #include "common/found.h"
 #include "common/program.h"
+#include "common/safe_text.h"
 #include "platform/folder.h"
 
 /* alr list, alr find and alr search. They print the records of the Target. See common/found.h. */
@@ -103,9 +104,7 @@ static void put_name(struct line *line, const uint8_t *name, size_t size)
 {
     const size_t start = line->used;
     put(line, name, size);
-    for (size_t i = start; i < line->used; i++) {
-        line->text[i] = line->text[i] < 0x20U || line->text[i] == 0x7FU ? '?' : line->text[i];
-    }
+    line->used = start + alr_safe_bytes(line->text + start, line->used - start, ALR_SAFE_NAME);
 }
 
 static bool print_list(struct line *line, const uint8_t *record, size_t size)

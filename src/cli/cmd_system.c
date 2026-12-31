@@ -7,6 +7,7 @@
 #include "cli/output.h"
 #include "common/bytes.h"
 #include "common/program.h"
+#include "common/safe_text.h"
 #include "common/system.h"
 
 /* System data, processes and services. The Target sends the finished text: see common/system.h. A short
@@ -27,18 +28,46 @@ struct answer {
     char text[ALR_BLOCK_BYTES];
 };
 
+/* The names of the values for the JSON object. A Target cannot add another name. */
+static const char *const fact_names[] = {"host", "system", "version", "architecture", "processor", "processors",
+                                         "memory_bytes", "memory_free_bytes", "uptime_seconds", NULL};
+static const char *const service_names[] = {"name", "state", "start", "process", "title", NULL};
+
+/* The part of the answer that is printed next. A character can come in two parts. */
+static struct {
+    size_t used;
+    uint8_t data[ALR_BLOCK_BYTES];
+} part;
+
+/* Prints the part, and keeps its text for the JSON object. */
+static bool print_part(struct answer *answer, bool last)
+{
+    const size_t kept = last ? 0 : alr_unfinished_bytes(part.data, part.used);
+    const size_t ready = part.used - kept;
+    uint8_t rest[sizeof(uint32_t)];
+    alr_copy(rest, part.data + ready, kept);
+    const size_t size = alr_safe_bytes(part.data, ready, ALR_SAFE_TABLE);
+    const size_t space = sizeof answer->text - 1 - answer->used;
+    alr_copy(answer->text + answer->used, part.data, size < space ? size : space);
+    answer->used += size < space ? size : space;
+    const bool printed = size == 0 || alr_output_write(ALR_OUTPUT_STDOUT, part.data, size);
+    alr_copy(part.data, rest, kept);
+    part.used = kept;
+    return printed;
+}
+
 static bool print_output(struct alr_stream *stream, struct answer *answer, bool *failed)
 {
     struct alr_chunk chunk;
     if (!alr_stream_peek(stream, &chunk)) {
         return false;
     }
-    const size_t space = sizeof answer->text - 1 - answer->used;
-    const size_t kept = chunk.size < space ? chunk.size : space;
-    alr_copy(answer->text + answer->used, chunk.data, kept);
-    answer->used += kept;
-    *failed = !alr_output_write(ALR_OUTPUT_STDOUT, chunk.data, chunk.size);
-    alr_stream_consume(stream, chunk.size);
+    const size_t space = sizeof part.data - part.used;
+    const size_t size = chunk.size < space ? chunk.size : space;
+    alr_copy(part.data + part.used, chunk.data, size);
+    part.used += size;
+    *failed = !print_part(answer, false);
+    alr_stream_consume(stream, size);
     return true;
 }
 
@@ -53,8 +82,18 @@ static char *cut(char *text, char end)
     return at + 1;
 }
 
-static void add_value(const char *name, const char *value)
+/* Two equal names in an object are not correct JSON for each program, so <used> has one bit for each name. */
+static void add_value(const char *const *names, uint32_t *used, const char *received, const char *value)
 {
+    size_t i = 0;
+    while (names[i] != NULL && strcmp(names[i], received) != 0) {
+        i++;
+    }
+    const char *name = names[i];
+    if (name == NULL || ((*used >> i) & 1U) != 0) {
+        return;
+    }
+    *used |= UINT32_C(1) << i;
     char *end = NULL;
     errno = 0;
     const unsigned long long number = strtoull(value, &end, DECIMAL);
@@ -69,12 +108,13 @@ static void add_value(const char *name, const char *value)
 /* Each line of the first table of info has a name and a value. */
 static void add_facts(char *text)
 {
+    uint32_t used = 0;
     char *line = cut(text, '\n');
     for (size_t i = 0; i < ALR_MAX_OUTPUT_DATA && line != NULL && line[0] != '\n'; i++) {
         char *next = cut(line, '\n');
         const char *value = cut(line, '\t');
         if (value != NULL) {
-            add_value(line, value);
+            add_value(fact_names, &used, line, value);
         }
         line = next;
     }
@@ -83,6 +123,7 @@ static void add_facts(char *text)
 /* The table of service has one line. */
 static void add_row(char *text)
 {
+    uint32_t used = 0;
     char *name = text;
     char *value = cut(text, '\n');
     if (value == NULL) {
@@ -92,7 +133,7 @@ static void add_row(char *text)
     for (size_t i = 0; i < ALR_MAX_OUTPUT_DATA && name != NULL && value != NULL; i++) {
         char *next_name = cut(name, '\t');
         char *next_value = cut(value, '\t');
-        add_value(name, value);
+        add_value(service_names, &used, name, value);
         name = next_name;
         value = next_value;
     }
@@ -112,7 +153,7 @@ static void add_data(const struct request *request, struct answer *answer)
 
 static int print_answer(const struct request *request)
 {
-    static struct answer answer; /* The names of the JSON values stay here. */
+    static struct answer answer;
     bool failed = false;
     struct alr_stream *stream =
         alr_client_request(request->operation, request->target, request->data, request->size);
@@ -129,6 +170,9 @@ static int print_answer(const struct request *request)
             return alr_client_report_lost();
         }
         result = alr_stream_result(stream);
+    }
+    if (!print_part(&answer, true)) {
+        return alr_program_error("The output cannot be written.");
     }
     if (result->status != ALR_STATUS_OK) {
         return alr_client_report(result);

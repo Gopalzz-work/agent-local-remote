@@ -12,6 +12,7 @@
 #include "common/bytes.h"
 #include "common/known_targets.h"
 #include "common/program.h"
+#include "common/safe_text.h"
 #include "link/secure.h"
 #include "platform/io.h"
 #include "platform/terminal.h"
@@ -47,6 +48,7 @@ static void end_with(struct attempt *attempt, enum outcome outcome, const char *
     attempt->outcome = outcome;
     /* A text that is too long is cut. */
     (void)snprintf(attempt->text, sizeof attempt->text, "%s", text);
+    alr_safe_text(attempt->text, ALR_SAFE_SENTENCE); /* A window shows it. */
 }
 
 static void send_text(const struct alr_login_text *text, uint64_t now)
