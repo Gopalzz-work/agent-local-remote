@@ -17,6 +17,10 @@ enum alr_operation_id {
     ALR_OPERATION_WRITE = 17,
     ALR_OPERATION_EDIT = 18,
 
+    /* Copies of files and folders. See common/copy.h. 50 to 59 are for them. */
+    ALR_OPERATION_PUT = 50,
+    ALR_OPERATION_GET = 51,
+
     /* Operations of the Broker. See broker/operations.c. The request has no Target. */
     ALR_OPERATION_STOP_BROKER = 0x8001
 };

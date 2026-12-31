@@ -10,6 +10,8 @@ static const struct alr_operation operations[] = {
     {ALR_OPERATION_READ, alr_read_start, alr_read_step, alr_read_stop},
     {ALR_OPERATION_WRITE, alr_write_start, alr_write_step, alr_write_stop},
     {ALR_OPERATION_EDIT, alr_edit_start, alr_edit_step, alr_edit_stop},
+    {ALR_OPERATION_PUT, alr_put_start, alr_put_step, alr_copy_stop},
+    {ALR_OPERATION_GET, alr_get_start, alr_get_step, alr_copy_stop},
     {ALR_OPERATION_RUN, alr_run_start, alr_run_step, alr_run_stop},
 };
 

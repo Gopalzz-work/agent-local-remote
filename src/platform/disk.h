@@ -28,6 +28,12 @@ enum alr_disk_status {
     ALR_DISK_RIGHTS,
     /* Another program changed the old file after alr_disk_replace_expect. */
     ALR_DISK_CHANGED,
+    /* The next three are for the name of a file that comes from another PC. See alr_tree_child. */
+    ALR_DISK_NAME,
+    ALR_DISK_LINK,
+    ALR_DISK_OTHER_CASE,
+    ALR_DISK_NOT_FOLDER,
+    ALR_DISK_DEEP,
     ALR_DISK_FAILED
 };
 
@@ -67,6 +73,7 @@ struct alr_disk_replace {
     uint32_t mode; /* Linux: the permissions of the old file. */
     bool open;
     bool exists;   /* There is an old file. */
+    bool set_mode; /* <mode> is valid. */
     bool expected; /* <stamp> is valid. */
     struct alr_disk_stamp stamp;
     char path[ALR_MAX_FILE_PATH_BYTES]; /* Without links. */
@@ -76,6 +83,14 @@ struct alr_disk_replace {
 /* The new file gets the permissions of the old one. A link stays, and its file is replaced. Missing
  * folders are made. Call alr_disk_replace_stop after each result, also after an error. */
 enum alr_disk_status alr_disk_replace_start(const char *path, struct alr_disk_replace *replace);
+/* The permissions of a copied file: Linux permission bits (0 to 0777), or one of these values. */
+#define ALR_DISK_MODE_DEFAULT UINT32_MAX          /* As alr_disk_replace_start. */
+#define ALR_DISK_MODE_EXECUTE (UINT32_MAX - 1U)   /* The same, and each reader can also execute the file. */
+/* As alr_disk_replace_start, but the new file gets <mode>. With permission bits, a read-only old file is
+ * replaced too. Windows ignores <mode>. */
+enum alr_disk_status alr_disk_replace_start_mode(const char *path, uint32_t mode, struct alr_disk_replace *replace);
+/* Puts the data on the disk now. Without it, the commit of a large file stops the process for a long time. */
+enum alr_disk_status alr_disk_replace_save(struct alr_disk_replace *replace);
 /* The commit fails if the file is not the same one as at the time of <stamp>. */
 void alr_disk_replace_expect(struct alr_disk_replace *replace, const struct alr_disk_stamp *stamp);
 /* Takes all bytes or fails. */
