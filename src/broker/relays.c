@@ -199,6 +199,10 @@ static bool transfer(struct relay *relay)
 /* Gives back what the request uses, but not its local stream. */
 static void free_remote(struct relay *relay)
 {
+    if (lost_remote(relay)) {
+        /* It ended with the connection. Another request can already use its place. */
+        relay->remote = NULL;
+    }
     if (relay->remote != NULL) {
         alr_stream_release(relay->remote);
         relay->remote = NULL;
@@ -254,9 +258,6 @@ void alr_relays_drop(const struct alr_link *local)
 {
     for (size_t i = 0; i < ALR_MAX_RELAYS; i++) {
         if (relays[i].local != NULL && relays[i].local->link == local) {
-            if (lost_remote(&relays[i])) {
-                relays[i].remote = NULL; /* It ended with the connection. */
-            }
             free_remote(&relays[i]);
             relays[i].local = NULL;
         }
