@@ -33,7 +33,9 @@ enum alr_status {
     ALR_STATUS_NO_CONNECTION = 6,
     ALR_STATUS_CONNECTION_LOST = 7,
     /* The Target does not know the key of the Controller. */
-    ALR_STATUS_ACCESS_REFUSED = 8
+    ALR_STATUS_ACCESS_REFUSED = 8,
+    /* The Controller does not know the key of the Target. */
+    ALR_STATUS_UNKNOWN_TARGET = 9
 };
 
 struct alr_result {

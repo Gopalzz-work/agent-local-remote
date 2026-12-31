@@ -19,6 +19,9 @@ bool alr_identity_open(const char *folder, struct alr_tls_identity *identity);
 /* A missing file or a file with an error trusts nobody. */
 bool alr_trusted(const char *folder, const char *list, const uint8_t id[ALR_TLS_KEY_ID_BYTES]);
 
+/* Adds a key to a list. True if the key is in the list after the call. */
+bool alr_trust(const char *folder, const char *list, const uint8_t id[ALR_TLS_KEY_ID_BYTES]);
+
 /* Prints the key ID of this PC. Returns the exit code of the program. */
 int alr_identity_print(const char *folder);
 

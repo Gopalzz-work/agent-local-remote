@@ -50,6 +50,8 @@ export class Rig {
   /** Added to the environment of the Target Tool. */
   targetEnv: Record<string, string> = {};
   port = 0;
+  /** Another address than this one can open a firewall question on Windows. */
+  readonly listen = "127.0.0.1";
   #process?: Bun.Subprocess<"ignore", "pipe", "inherit">;
 
   /** trust: false leaves both lists empty. */
@@ -103,7 +105,7 @@ export class Rig {
 
   async startTarget() {
     this.#process = Bun.spawn(
-      [program("alr-target"), "run", "--state", this.target, "--port", String(this.port)],
+      [program("alr-target"), "run", "--state", this.target, "--address", this.listen, "--port", String(this.port)],
       { env: { ...process.env, ...this.targetEnv }, stdin: "ignore", stdout: "pipe", stderr: "inherit" },
     );
     let text = "";

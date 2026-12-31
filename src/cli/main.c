@@ -11,6 +11,7 @@ struct command {
 };
 
 static const struct command commands[] = {
+    {"connect", alr_command_connect, "alr connect <target>"},
     {"edit", alr_command_edit,
      "alr edit <target> <path> --version <version> (--old <text> | --old-file <file>)\n"
      "                (--new <text> | --new-file <file>) [--all]"},

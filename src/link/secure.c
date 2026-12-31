@@ -3,6 +3,8 @@
 #include <assert.h>
 #include <string.h>
 
+#include "common/bytes.h"
+
 /* The blocks that one connection moves before the other connections get their turn. */
 enum { TURN_BLOCKS = 4 };
 
@@ -20,12 +22,13 @@ bool alr_secure_open(struct alr_secure *secure, struct alr_io *io, const struct 
     secure->refused = false;
     secure->asked = false;
     secure->output_ended = false;
-    secure->deadline = now + ALR_CONNECT_MS;
+    secure->deadline = now + (context->role == ALR_TLS_TARGET ? ALR_GUEST_MS : ALR_CONNECT_MS);
     secure->last_received = now;
     secure->in_start = 0;
     secure->in_end = 0;
     secure->out_start = 0;
     secure->out_end = 0;
+    secure->login_used = 0;
     alr_link_open(&secure->link, context->role == ALR_TLS_CONTROLLER, pool, pool_size);
     return true;
 }
@@ -53,6 +56,69 @@ void alr_secure_refuse(struct alr_secure *secure, const char *reason, uint64_t n
     assert(secure != NULL && secure->phase == ALR_SECURE_CHECK_KEY);
     alr_link_hello(&secure->link, false);
     alr_secure_stop(secure, reason, now);
+}
+
+void alr_secure_login(struct alr_secure *secure)
+{
+    assert(secure != NULL && secure->phase == ALR_SECURE_CHECK_KEY && alr_tls_is_login(&secure->tls));
+    secure->phase = ALR_SECURE_LOGIN;
+}
+
+void alr_secure_login_send(struct alr_secure *secure, enum alr_login_kind kind, const void *data,
+                           size_t size, uint64_t now)
+{
+    assert(secure != NULL && secure->phase == ALR_SECURE_LOGIN && data != NULL);
+    assert(size <= ALR_MAX_LOGIN_BYTES);
+    uint8_t message[ALR_LOGIN_HEADER_BYTES + ALR_MAX_LOGIN_BYTES] = {(uint8_t)kind};
+    size_t done = 0;
+    alr_put_u16(message + 2, (uint16_t)size);
+    alr_copy(message + ALR_LOGIN_HEADER_BYTES, data, size);
+    /* Each side waits for an answer to its message, so the TLS buffer always has space. */
+    if (alr_tls_write(&secure->tls, message, ALR_LOGIN_HEADER_BYTES + size, &done) != ALR_TLS_OK ||
+        done != ALR_LOGIN_HEADER_BYTES + size) {
+        alr_secure_stop(secure, "The login message was not sent.", now);
+    }
+}
+
+/* The size of the message that comes in, or of its header until the header is here. */
+static size_t login_size(const struct alr_secure *secure)
+{
+    return secure->login_used < ALR_LOGIN_HEADER_BYTES
+               ? ALR_LOGIN_HEADER_BYTES
+               : ALR_LOGIN_HEADER_BYTES + (size_t)alr_get_u16(secure->login_in + 2);
+}
+
+bool alr_secure_login_take(struct alr_secure *secure, uint8_t *kind, void *data, size_t *size)
+{
+    assert(secure != NULL && kind != NULL && data != NULL && size != NULL);
+    if (secure->login_used < ALR_LOGIN_HEADER_BYTES || secure->login_used < login_size(secure)) {
+        return false;
+    }
+    *kind = secure->login_in[0];
+    *size = secure->login_used - ALR_LOGIN_HEADER_BYTES;
+    alr_copy(data, secure->login_in + ALR_LOGIN_HEADER_BYTES, *size);
+    secure->login_used = 0;
+    return true;
+}
+
+static bool receive_login(struct alr_secure *secure, uint64_t now)
+{
+    size_t done = 0;
+    const size_t size = login_size(secure);
+    if (size > sizeof secure->login_in) {
+        alr_secure_stop(secure, "A login message is too long.", now);
+        return true;
+    }
+    if (secure->login_used == size) {
+        return false; /* The caller must take the message first. */
+    }
+    if (alr_tls_read(&secure->tls, secure->login_in + secure->login_used, size - secure->login_used,
+                     &done) == ALR_TLS_FAILED) {
+        alr_secure_stop(secure, "The other side closed the connection.", now);
+        return true;
+    }
+    secure->login_used += done;
+    return done > 0;
 }
 
 static void lose(struct alr_secure *secure, const char *reason)
@@ -174,6 +240,8 @@ static bool work(struct alr_secure *secure, uint64_t now)
     bool moved = move_in(secure, now, &ended);
     if (secure->phase == ALR_SECURE_HANDSHAKE) {
         moved = handshake(secure, now) || moved;
+    } else if (secure->phase == ALR_SECURE_LOGIN) {
+        moved = receive_login(secure, now) || moved;
     } else if (secure->phase == ALR_SECURE_HELLO || secure->phase == ALR_SECURE_READY) {
         moved = exchange(secure, now) || moved;
     }
