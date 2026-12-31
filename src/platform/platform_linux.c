@@ -127,6 +127,18 @@ bool alr_platform_start_background(const char *program, const char *argument)
     return done == child && WIFEXITED(status) && WEXITSTATUS(status) == EXIT_SUCCESS;
 }
 
+bool alr_platform_own_program(char *path, size_t size)
+{
+    /* It is correct also after an update replaced the file. */
+    const int length = snprintf(path, size, "/proc/self/exe");
+    return length > 0 && (size_t)length < size;
+}
+
+uint32_t alr_platform_process_id(void)
+{
+    return (uint32_t)getpid();
+}
+
 bool alr_platform_errors_to_file(const char *path)
 {
     return freopen(path, "w", stderr) != NULL && setvbuf(stderr, NULL, _IONBF, 0) == 0;

@@ -13,4 +13,11 @@ int alr_command_ping(const struct alr_arguments *arguments);
 int alr_command_run(const struct alr_arguments *arguments);
 int alr_command_stop(const struct alr_arguments *arguments);
 
+/* cmd_system.c */
+int alr_command_info(const struct alr_arguments *arguments);
+int alr_command_ps(const struct alr_arguments *arguments);
+int alr_command_kill(const struct alr_arguments *arguments);
+int alr_command_services(const struct alr_arguments *arguments);
+int alr_command_service(const struct alr_arguments *arguments);
+
 #endif

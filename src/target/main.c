@@ -6,6 +6,7 @@
 #include "platform/io.h"
 #include "platform/process.h"
 #include "target/server.h"
+#include "target/system_helper.h"
 
 static const char usage[] = "alr-target run --state <folder> [--address <ip>] [--port <number>]\n"
                             "       alr-target key --state <folder>\n"
@@ -46,6 +47,9 @@ int main(int argc, char *argv[])
     }
     if (alr_program_wants_version(&arguments)) {
         return alr_program_version("alr-target");
+    }
+    if (arguments.count >= 2 && strcmp(arguments.values[1], ALR_HELPER_WORD) == 0) {
+        return alr_system_helper(&arguments);
     }
     if (arguments.count < 2 || !read_options(&arguments, &options)) {
         return alr_program_usage(usage);

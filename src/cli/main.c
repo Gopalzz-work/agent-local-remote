@@ -16,6 +16,11 @@ static const struct command commands[] = {
      "alr run <target> [<options>] <command>\n"
      "       alr run <target> [<options>] --exec <program> [<argument>...]"},
     {"stop", alr_command_stop, "alr stop"},
+    {"info", alr_command_info, "alr info <target>"},
+    {"ps", alr_command_ps, "alr ps <target>"},
+    {"kill", alr_command_kill, "alr kill <target> <process id>"},
+    {"services", alr_command_services, "alr services <target>"},
+    {"service", alr_command_service, "alr service <target> start|stop|restart <name>"},
 };
 
 enum { COMMANDS = sizeof commands / sizeof commands[0] };

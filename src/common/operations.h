@@ -12,6 +12,12 @@ enum alr_operation_id {
     ALR_OPERATION_PING = 1,
     /* See common/run.h. */
     ALR_OPERATION_RUN = 10,
+    /* 60 to 69: see common/system.h. */
+    ALR_OPERATION_SYSTEM_INFO = 60,
+    ALR_OPERATION_PROCESSES = 61,
+    ALR_OPERATION_STOP_PROCESS = 62,
+    ALR_OPERATION_SERVICES = 63,
+    ALR_OPERATION_SERVICE = 64,
 
     /* Operations of the Broker. See broker/operations.c. The request has no Target. */
     ALR_OPERATION_STOP_BROKER = 0x8001

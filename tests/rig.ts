@@ -49,6 +49,9 @@ export class Rig {
   readonly env: Record<string, string> = { ALR_STATE_DIR: this.controller };
   /** Added to the environment of the Target Tool. */
   targetEnv: Record<string, string> = {};
+  /** Words before the program, for example sudo. It then has its own process group, so that sudo sends
+   * the signal of stopTarget to the program. */
+  targetPrefix: string[] = [];
   port = 0;
   #process?: Bun.Subprocess<"ignore", "pipe", "inherit">;
 
@@ -68,6 +71,14 @@ export class Rig {
 
   get address() {
     return `127.0.0.1:${this.port}`;
+  }
+
+  get targetCommand() {
+    return [program("alr-target"), "run", "--state", this.target, "--port", String(this.port)];
+  }
+
+  get targetPid() {
+    return this.#process!.pid;
   }
 
   get endpoint() {
@@ -103,8 +114,11 @@ export class Rig {
 
   async startTarget() {
     this.#process = Bun.spawn(
-      [program("alr-target"), "run", "--state", this.target, "--port", String(this.port)],
-      { env: { ...process.env, ...this.targetEnv }, stdin: "ignore", stdout: "pipe", stderr: "inherit" },
+      [...this.targetPrefix, ...this.targetCommand],
+      {
+        env: { ...process.env, ...this.targetEnv }, stdin: "ignore", stdout: "pipe", stderr: "inherit",
+        detached: this.targetPrefix.length > 0,
+      },
     );
     let text = "";
     for await (const part of this.#process.stdout) {

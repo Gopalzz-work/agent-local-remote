@@ -23,11 +23,16 @@ static void start(struct alr_request *request, struct alr_stream *stream)
     if (operation == NULL) {
         alr_request_finish(request, ALR_STATUS_UNKNOWN_OPERATION, 0,
                            "The Target Tool does not know this operation. It is possibly too old.");
-    } else if (operation->start(request, content.data + sizeof(uint16_t),
-                                content.size - sizeof(uint16_t))) {
+    } else {
+        /* One start function can serve more than one operation. */
         request->operation = operation;
-    } else if (!request->finished) {
-        alr_request_finish(request, ALR_STATUS_BAD_REQUEST, 0, "The arguments of the request are wrong.");
+        if (!operation->start(request, content.data + sizeof(uint16_t), content.size - sizeof(uint16_t))) {
+            request->operation = NULL;
+            if (!request->finished) {
+                alr_request_finish(request, ALR_STATUS_BAD_REQUEST, 0,
+                                   "The arguments of the request are wrong.");
+            }
+        }
     }
     alr_stream_consume(stream, content.size);
 }
