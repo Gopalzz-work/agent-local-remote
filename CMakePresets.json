@@ -81,6 +81,19 @@
       }
     },
     {
+      "name": "linux-fuzz",
+      "displayName": "Linux, fuzz tests (docs/fuzz-tests.md)",
+      "inherits": "linux",
+      "cacheVariables": {
+        "CMAKE_C_COMPILER": "clang",
+        "CMAKE_BUILD_TYPE": "RelWithDebInfo",
+        "CMAKE_C_FLAGS_RELWITHDEBINFO": "-O1 -g",
+        "ALR_SANITIZE": "ON",
+        "ALR_FUZZ": "ON",
+        "ALR_BUN_TESTS": "OFF"
+      }
+    },
+    {
       "name": "windows-msvc",
       "displayName": "Windows, newest Visual Studio",
       "inherits": "windows",
@@ -114,6 +127,10 @@
     {
       "name": "linux-sanitize",
       "configurePreset": "linux-sanitize"
+    },
+    {
+      "name": "linux-fuzz",
+      "configurePreset": "linux-fuzz"
     },
     {
       "name": "linux-musl",
@@ -163,6 +180,20 @@
     {
       "name": "linux-sanitize",
       "configurePreset": "linux-sanitize",
+      "output": {
+        "outputOnFailure": true
+      },
+      "execution": {
+        "noTestsAction": "error"
+      },
+      "environment": {
+        "ASAN_OPTIONS": "exitcode=99",
+        "UBSAN_OPTIONS": "exitcode=99:print_stacktrace=1"
+      }
+    },
+    {
+      "name": "linux-fuzz",
+      "configurePreset": "linux-fuzz",
       "output": {
         "outputOnFailure": true
       },
@@ -272,6 +303,23 @@
         {
           "type": "test",
           "name": "linux-sanitize"
+        }
+      ]
+    },
+    {
+      "name": "linux-fuzz",
+      "steps": [
+        {
+          "type": "configure",
+          "name": "linux-fuzz"
+        },
+        {
+          "type": "build",
+          "name": "linux-fuzz"
+        },
+        {
+          "type": "test",
+          "name": "linux-fuzz"
         }
       ]
     },

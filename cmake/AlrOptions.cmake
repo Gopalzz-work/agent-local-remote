@@ -20,6 +20,16 @@ if(ALR_SANITIZE)
   target_link_options(alr_options INTERFACE ${alr_sanitize})
 endif()
 
+if(ALR_FUZZ)
+  if(NOT ALR_SANITIZE OR NOT CMAKE_C_COMPILER_ID STREQUAL "Clang")
+    message(FATAL_ERROR "ALR_FUZZ needs Clang and ALR_SANITIZE.")
+  endif()
+  # The programs tell libFuzzer which code an input reached.
+  list(APPEND alr_sanitize -fsanitize=fuzzer-no-link)
+  target_compile_options(alr_options INTERFACE -fsanitize=fuzzer-no-link)
+  target_link_options(alr_options INTERFACE -fsanitize=fuzzer-no-link)
+endif()
+
 if(ALR_STATIC)
   # A plain -static program has a fixed address, which helps an attacker.
   target_link_options(alr_options INTERFACE -static-pie)

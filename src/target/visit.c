@@ -19,12 +19,20 @@ bool alr_visit_open(void)
     return visits != NULL;
 }
 
-struct alr_visit *alr_visit_get(void)
+struct alr_visit *alr_visit_get(const struct alr_request *request)
 {
+    const struct alr_link *link = request->stream->link;
+    size_t count = 0;
+    for (size_t i = 0; i < ALR_MAX_FOLDER_REQUESTS; i++) {
+        count += visits[i].link == link ? 1U : 0U;
+    }
+    if (count >= ALR_MAX_FOLDER_REQUESTS_PER_CONTROLLER) {
+        return NULL;
+    }
     for (size_t i = 0; i < ALR_MAX_FOLDER_REQUESTS; i++) {
         struct alr_visit *visit = &visits[i];
-        if (!visit->used) {
-            visit->used = true;
+        if (visit->link == NULL) {
+            visit->link = link;
             visit->ended = false;
             visit->index = i;
             visit->found = 0;
@@ -42,7 +50,7 @@ void alr_visit_free(struct alr_visit *visit)
 {
     if (visit != NULL) {
         alr_walk_stop(&visit->walk);
-        visit->used = false;
+        visit->link = NULL;
     }
 }
 

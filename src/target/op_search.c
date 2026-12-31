@@ -292,7 +292,7 @@ bool alr_search_step(struct alr_request *request)
 {
     struct search *search = &searches[request->slot];
     if (search->visit == NULL) {
-        search->visit = alr_visit_get();
+        search->visit = alr_visit_get(request);
         if (search->visit == NULL) {
             return false;
         }
