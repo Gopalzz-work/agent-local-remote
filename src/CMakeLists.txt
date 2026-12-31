@@ -40,7 +40,8 @@ endif()
 target_include_directories(alr_platform PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}")
 target_link_libraries(alr_platform PUBLIC alr_options)
 
-add_library(alr_common STATIC common/address.c common/fields.c common/program.c common/setup_options.c)
+add_library(alr_common STATIC common/address.c common/fields.c common/known_targets.c common/program.c
+  common/setup_options.c)
 target_sources(alr_common PRIVATE common/release.c common/release_version.c)
 target_include_directories(alr_common PUBLIC "${CMAKE_CURRENT_BINARY_DIR}/generated")
 target_link_libraries(alr_common PUBLIC alr_platform)
@@ -65,7 +66,8 @@ target_sources(alr_secure PRIVATE access/file_hash.c access/trust_list.c)
 target_link_libraries(alr_secure PUBLIC alr_link alr_tls)
 
 add_executable(alr
-  cli/client.c cli/cmd_compression.c cli/cmd_connect.c cli/cmd_copy.c cli/cmd_delete.c cli/cmd_edit.c cli/cmd_find.c cli/cmd_job.c cli/cmd_kit.c cli/cmd_ping.c cli/cmd_read.c
+  cli/client.c cli/cmd_compression.c cli/cmd_connect.c cli/cmd_copy.c cli/cmd_delete.c cli/cmd_edit.c
+  cli/cmd_find.c cli/cmd_job.c cli/cmd_kit.c cli/cmd_name.c cli/cmd_ping.c cli/cmd_read.c
   cli/cmd_run.c cli/cmd_setup.c cli/cmd_stop.c cli/cmd_write.c cli/json.c cli/log.c cli/main.c cli/output.c
   cli/run_arguments.c)
 target_sources(alr PRIVATE cli/cmd_access.c)

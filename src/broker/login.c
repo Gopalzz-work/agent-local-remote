@@ -10,10 +10,17 @@
 #include "access/password.h"
 #include "common/address.h"
 #include "common/bytes.h"
+#include "common/known_targets.h"
 #include "common/program.h"
 #include "link/secure.h"
 #include "platform/io.h"
 #include "platform/terminal.h"
+
+struct goal {
+    const char *folder;
+    struct alr_address address;
+    const char *key; /* The person gave a name, and the Target must have this key. NULL for an address. */
+};
 
 /* One more character shows that a password is too long. */
 enum { TRIES = 3, PASSWORD_BYTES = ALR_MAX_PASSWORD_CHARS + 2, TEXT_BYTES = 256 };
@@ -47,12 +54,32 @@ static void send_text(const struct alr_login_text *text, uint64_t now)
     alr_secure_login_send(&secure, ALR_LOGIN_TEXT, text->data, strlen(text->data), now);
 }
 
-static void ask(struct attempt *attempt, uint64_t now)
+/* A name means one key. So the different PC does not get a login. */
+static bool expected_key(const struct goal *goal)
+{
+    uint8_t id[ALR_TLS_KEY_ID_BYTES];
+    char key[ALR_KEY_TEXT_BYTES];
+    if (goal->key == NULL) {
+        return true;
+    }
+    if (!alr_tls_peer_id(&secure.tls, id)) {
+        return false;
+    }
+    alr_key_text(id, key);
+    return strcmp(key, goal->key) == 0;
+}
+
+static void ask(struct attempt *attempt, const struct goal *goal, uint64_t now)
 {
     uint8_t binding[ALR_TLS_BINDING_BYTES];
     struct alr_login_text out;
     if (!alr_tls_is_login(&secure.tls)) {
         end_with(attempt, STOP, "The Target Tool does not support this login. Its version is possibly too old.");
+        return;
+    }
+    if (!expected_key(goal)) {
+        end_with(attempt, STOP,
+                 "A different PC answers at the address of this name. If it is correct, use its IP address.");
         return;
     }
     alr_secure_login(&secure);
@@ -86,14 +113,24 @@ static void on_refused(struct attempt *attempt, const uint8_t *data, size_t size
     }
 }
 
-static void on_confirmed(struct attempt *attempt, const char *folder, const struct alr_login_text *in)
+static bool save_target(const struct goal *goal)
 {
     uint8_t id[ALR_TLS_KEY_ID_BYTES];
+    char key[ALR_KEY_TEXT_BYTES];
+    if (!alr_tls_peer_id(&secure.tls, id) || !alr_trust(goal->folder, ALR_TRUSTED_TARGETS, id)) {
+        return false;
+    }
+    alr_key_text(id, key);
+    return alr_known_seen(goal->folder, key, &goal->address, true);
+}
+
+static void on_confirmed(struct attempt *attempt, const struct goal *goal, const struct alr_login_text *in)
+{
     if (!alr_login_confirm(&attempt->login, in)) {
         end_with(attempt, STOP,
                  "The Target does not know the Tools Password. It is possibly a false Target. "
                  "The Controller did not save its key.");
-    } else if (!alr_tls_peer_id(&secure.tls, id) || !alr_trust(folder, ALR_TRUSTED_TARGETS, id)) {
+    } else if (!save_target(goal)) {
         end_with(attempt, STOP, "The state folder cannot be used.");
     } else {
         attempt->outcome = DONE;
@@ -101,7 +138,7 @@ static void on_confirmed(struct attempt *attempt, const char *folder, const stru
 }
 
 /* Returns true if a message was there. */
-static bool on_message(struct attempt *attempt, const char *folder, const char *password, uint64_t now)
+static bool on_message(struct attempt *attempt, const struct goal *goal, const char *password, uint64_t now)
 {
     struct alr_login_text in;
     struct alr_login_text out;
@@ -116,7 +153,7 @@ static bool on_message(struct attempt *attempt, const char *folder, const char *
     } else if (kind != ALR_LOGIN_TEXT || strlen(in.data) != size) {
         end_with(attempt, STOP, "The Target sent a wrong login message.");
     } else if (attempt->answered) {
-        on_confirmed(attempt, folder, &in);
+        on_confirmed(attempt, goal, &in);
     } else if (secure.phase != ALR_SECURE_LOGIN || !alr_login_answer(&attempt->login, password, &in, &out)) {
         end_with(attempt, STOP, "The Target asked for an unsafe login. It is possibly a false Target.");
     } else {
@@ -126,10 +163,10 @@ static bool on_message(struct attempt *attempt, const char *folder, const char *
     return true;
 }
 
-static void log_in(struct attempt *attempt, const char *folder, const struct alr_address *address,
-                   const struct alr_tls_context *tls, const char *password)
+static void log_in(struct attempt *attempt, const struct goal *goal, const struct alr_tls_context *tls,
+                   const char *password)
 {
-    struct alr_io *io = alr_io_connect_tcp(address->host, address->port);
+    struct alr_io *io = alr_io_connect_tcp(goal->address.host, goal->address.port);
     attempt->outcome = RUNNING;
     attempt->answered = false;
     if (io == NULL || !alr_secure_open(&secure, io, tls, unused_streams, 1, alr_platform_now_ms())) {
@@ -141,11 +178,11 @@ static void log_in(struct attempt *attempt, const char *folder, const struct alr
         const uint64_t now = alr_platform_now_ms();
         bool moved = alr_secure_step(&secure, now);
         if (secure.phase == ALR_SECURE_CHECK_KEY) {
-            ask(attempt, now);
+            ask(attempt, goal, now);
             moved = true;
         }
         /* The last message can be here after the Target closed the connection. */
-        moved = on_message(attempt, folder, password, now) || moved;
+        moved = on_message(attempt, goal, password, now) || moved;
         if (attempt->outcome == RUNNING && secure.phase == ALR_SECURE_CLOSED) {
             end_with(attempt, STOP, secure.reason == NULL ? "The connection was lost." : secure.reason);
         }
@@ -157,8 +194,7 @@ static void log_in(struct attempt *attempt, const char *folder, const struct alr
     alr_tls_clear(&attempt->login, sizeof attempt->login);
 }
 
-static void run_tries(struct attempt *attempt, const char *folder, const struct alr_address *address,
-                      const struct alr_tls_context *tls)
+static void run_tries(struct attempt *attempt, const struct goal *goal, const struct alr_tls_context *tls)
 {
     char password[PASSWORD_BYTES];
     end_with(attempt, STOP, "Nobody typed the Tools Password.");
@@ -170,7 +206,7 @@ static void run_tries(struct attempt *attempt, const char *folder, const struct 
         if (problem != NULL) {
             end_with(attempt, TRY_AGAIN, problem); /* It cannot be correct, so the Target does not count it. */
         } else {
-            log_in(attempt, folder, address, tls, password);
+            log_in(attempt, goal, tls, password);
         }
         alr_tls_clear(password, sizeof password);
         if (attempt->outcome != TRY_AGAIN) {
@@ -197,26 +233,40 @@ static bool open_tls(const char *folder, struct alr_tls_context *tls)
     return ready;
 }
 
-int alr_login_run(const char *folder, const char *target, bool window)
+static void introduce(const char *target, bool different)
+{
+    alr_terminal_tell("alr connects this PC to the Target ");
+    alr_terminal_tell(target);
+    alr_terminal_tell(".\nThe AI agent cannot see what you type here.\n\n");
+    if (different) {
+        alr_terminal_tell("WARNING: Before, another PC had this address. Type the password only if you want to\n"
+                          "use the PC that has the address now.\n\n");
+    }
+}
+
+int alr_login_run(const char *folder, const char *target, bool window, bool different)
 {
     assert(folder != NULL && target != NULL);
     static struct attempt attempt;
-    struct alr_address address;
+    struct goal goal = {.folder = folder};
+    struct alr_known_target known;
     struct alr_tls_context tls;
-    if (!alr_address_parse(target, strlen(target), &address) || !alr_io_start() ||
-        !alr_io_address_valid(address.host)) {
-        return alr_program_error("The Target is not a correct IP address.");
+    if (!alr_io_start()) {
+        return alr_program_error("The network functions cannot start.");
     }
+    const char *problem = alr_known_resolve(folder, target, strlen(target), &goal.address, &known);
+    if (problem != NULL) {
+        return alr_program_error(problem);
+    }
+    goal.key = alr_name_valid(target, strlen(target)) ? known.key : NULL;
     if (!open_tls(folder, &tls)) {
         return alr_program_error("The key file in the state folder cannot be used.");
     }
     if (!alr_terminal_open()) {
         return alr_program_error("A person must run this command in a terminal.");
     }
-    alr_terminal_tell("alr connects this PC to the Target ");
-    alr_terminal_tell(target);
-    alr_terminal_tell(".\nThe AI agent cannot see what you type here.\n\n");
-    run_tries(&attempt, folder, &address, &tls);
+    introduce(target, different);
+    run_tries(&attempt, &goal, &tls);
     if (attempt.outcome != DONE && window) {
         char enter[2];
         alr_terminal_tell(attempt.text);

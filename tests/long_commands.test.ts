@@ -210,6 +210,16 @@ test("the JSON output has the Job and the position", async () => {
   expect(result.stdout + read.out).toBe((await job("read", number)).out);
 });
 
+test("the message has the name of the Target if the agent used it, and the command in it works", async () => {
+  expect((await rig.alr("ping", rig.address)).code).toBe(0);
+  expect((await rig.alr("name", rig.address, "board")).code).toBe(0);
+  const first = await rig.alr("run", "board", "--limit", "1", windows ? "Start-Sleep 5; 'end'; exit 6" : "sleep 5; echo end; exit 6");
+  becameJob(first, 1);
+  const next = /Continue with: alr (job read board .*)\n$/.exec(first.err)![1]!;
+  const rest = await rig.alr(...next.split(" "));
+  expect({ code: rest.code, out: (first.out + rest.out).trim() }).toEqual({ code: 6, out: "end" });
+});
+
 test("a wrong limit prints the usage", async () => {
   for (const args of [["--limit"], ["--limit", "0", "x"], ["--limit", "x", "x"], ["--limit", "4000001", "x"]]) {
     const wrong = await run(...args);

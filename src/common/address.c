@@ -1,10 +1,12 @@
 #include "common/address.h"
 
 #include <assert.h>
+#include <stdio.h>
 #include <string.h>
 
 #include "common/bytes.h"
 #include "common/program.h"
+#include "platform/io.h"
 
 bool alr_address_parse(const char *text, size_t size, struct alr_address *address)
 {
@@ -37,5 +39,13 @@ bool alr_address_parse(const char *text, size_t size, struct alr_address *addres
     }
     alr_copy(address->host, host, strlen(host) + 1);
     address->port = (uint16_t)number;
-    return host[0] != '\0';
+    return host[0] != '\0' && alr_io_address_standard(address->host, sizeof address->host);
+}
+
+void alr_address_text(const struct alr_address *address, char text[ALR_ADDRESS_TEXT_BYTES])
+{
+    const bool brackets = strchr(address->host, ':') != NULL; /* An IPv6 address. */
+    /* The buffer has space for the longest host. */
+    (void)snprintf(text, ALR_ADDRESS_TEXT_BYTES, "%s%s%s:%u", brackets ? "[" : "", address->host,
+                   brackets ? "]" : "", (unsigned int)address->port);
 }
