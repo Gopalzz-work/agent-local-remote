@@ -8,7 +8,7 @@ repo=$(cd "${BASH_SOURCE[0]%/*}/.." && pwd)
 packed=$(cd "$1" && pwd -W)
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
-cp -r "$repo/plugin" "$work/plugin"
+cp -R "$repo/plugin" "$work/plugin"
 bash "$repo/release/pin.sh" "$packed/SHA256SUMS" "$work/plugin"
 LOCALAPPDATA=$(cd "$work" && pwd -W)
 export LOCALAPPDATA ALR_DOWNLOAD_URL="file:///$packed" ALR_STATE_DIR="$LOCALAPPDATA/state"

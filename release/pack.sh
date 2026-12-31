@@ -14,7 +14,7 @@ top=$stage/$name
 
 mkdir -p "$top/kit/windows-x64" "$top/kit/linux-x64" "$top/kit/linux-arm64"
 cp "$windows/alr.exe" "$windows/alr-broker.exe" "$top/"
-cp -r "$windows/script" "$windows/licenses" "$top/"
+cp -R "$windows/script" "$windows/licenses" "$top/"
 cp "$windows/kit/setup.ps1" "$windows/kit/setup.sh" "$top/kit/"
 cp "$windows/alr-target.exe" "$top/kit/windows-x64/"
 cp "$x64" "$top/kit/linux-x64/alr-target"
