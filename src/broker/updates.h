@@ -37,7 +37,7 @@ struct alr_update {
     bool new_connection; /* This is the connection after the restart. */
     size_t block_size;
     uint8_t block[ALR_BLOCK_BYTES];
-    char problem[ALR_MAX_RESULT_TEXT_BYTES]; /* Why the Target has an old version, or "". */
+    char problem[ALR_MAX_UPDATE_PROBLEM_BYTES]; /* Why the Target has an old version, or "". */
 };
 
 void alr_update_reset(struct alr_update *update);

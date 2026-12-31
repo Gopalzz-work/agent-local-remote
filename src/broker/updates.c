@@ -45,7 +45,7 @@ static void end(struct alr_update *update, const char *problem)
     alr_disk_close(&update->file);
     update->phase = ALR_UPDATE_OVER;
     /* A text that is too long is cut. */
-    (void)snprintf(update->problem, sizeof update->problem, "%s", problem);
+    (void)snprintf(update->problem, sizeof update->problem, "%.*s", (int)sizeof update->problem - 1, problem);
     (void)fprintf(stderr, "update: %s\n", problem); /* Only for the log. */
 }
 

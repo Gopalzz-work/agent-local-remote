@@ -123,6 +123,8 @@
  * to the old one. */
 #define ALR_UPDATE_RESTART_MS 60000U
 #define ALR_UPDATE_RETRY_MS 200U
+/* Why the last update of a Target was not possible. It is a part of the text of a result. */
+#define ALR_MAX_UPDATE_PROBLEM_BYTES 256U
 
 /* Names and state files. ALR_MAX_ADDRESS_BYTES includes a port. */
 #define ALR_MAX_PATH_BYTES 1024U
