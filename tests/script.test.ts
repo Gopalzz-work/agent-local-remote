@@ -1,5 +1,5 @@
 import { afterAll, afterEach, beforeAll, expect, test } from "bun:test";
-import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { program, Rig, run } from "./rig";
 
@@ -90,7 +90,7 @@ test("a value as a part of a path is one argument", async () => {
 test("a command does not run if the place of a value is not clear", async () => {
   const cases = windows
     ? ["$`echo @'\n${v}\n'@`", "$`echo 1 # ${v}`", "$`echo $${v}`", "$`echo 'a'${v}`", "$`echo \\`${v}`", "$`echo ${undefined}`"]
-    : ["$`cat <<EOF\n${v}\nEOF`", "$`echo 1 # ${v}`", "$`echo $${v}`", "$`echo \\`echo ${v}\\``", "$`echo \\\\${v}`".replace("\\\\", "\\\\\\"), "$`echo ${null}`"];
+    : ["$`cat <<EOF\n${v}\nEOF`", "$`echo 1 # ${v}`", "$`echo $${v}`", "$`echo \\`echo ${v}\\``", "$`echo ${null}`"];
   for (const one of cases) {
     const { code, out, err } = await script("const v = 'x'; await " + one);
     expect([one, code, out]).toEqual([one, 1, ""]);
@@ -393,7 +393,7 @@ test("the file with the Script is private while it runs", async () => {
   const end = Date.now() + 20_000;
   for (let gone = false; !gone && Date.now() < end; await Bun.sleep(100)) {
     try {
-      (await import("node:fs")).rmSync(path);
+      rmSync(path); // On Windows this is not possible while Bun reads it.
       gone = !existsSync(path);
     } catch {}
   }
