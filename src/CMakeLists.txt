@@ -4,12 +4,12 @@ configure_file(common/version.h.in "${CMAKE_CURRENT_BINARY_DIR}/generated/common
 if(WIN32)
   add_library(alr_platform STATIC
     platform/files_windows.c platform/io_windows.c platform/platform_windows.c
-    platform/process_windows.c platform/shell.c)
+    platform/process_windows.c platform/records_windows.c platform/shell.c)
   target_link_libraries(alr_platform PRIVATE advapi32 bcrypt mswsock shell32 ws2_32)
 else()
   add_library(alr_platform STATIC
     platform/files_linux.c platform/io_linux.c platform/platform_linux.c
-    platform/process_linux.c platform/shell.c)
+    platform/process_linux.c platform/records_linux.c platform/shell.c)
   # For the user of a local connection (struct ucred), accept4 and flock.
   target_compile_definitions(alr_platform PRIVATE _GNU_SOURCE)
 endif()
@@ -33,7 +33,8 @@ target_link_libraries(alr_tls PUBLIC alr_options alr_openssl)
 add_library(alr_secure STATIC access/identity.c link/secure.c)
 target_link_libraries(alr_secure PUBLIC alr_link alr_tls)
 
-add_executable(alr cli/client.c cli/cmd_ping.c cli/cmd_run.c cli/cmd_stop.c cli/main.c)
+add_executable(alr cli/client.c cli/cmd_ping.c cli/cmd_run.c cli/cmd_stop.c
+  cli/json.c cli/log.c cli/main.c cli/output.c)
 target_link_libraries(alr PRIVATE alr_link)
 
 add_executable(alr-broker broker/broker.c broker/main.c broker/operations.c broker/relays.c broker/targets.c)

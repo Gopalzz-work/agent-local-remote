@@ -90,6 +90,16 @@
 #define ALR_MAX_LOCAL_CLIENTS 64U
 #define ALR_MAX_TARGETS 16U
 #define ALR_MAX_RELAYS 64U
-#define ALR_LOG_KEEP_DAYS 30U
+/* The log has one file for each day. A file is deleted this time after its last entry: 30 days. */
+#define ALR_LOG_KEEP_SECONDS 2592000U
+
+/* Output of one alr command. stdout and stderr each show this number of first and last bytes. Together
+ * they stay below 30000 characters, where the shell tool of an agent can cut the text again. */
+#define ALR_OUTPUT_HEAD_BYTES 6000U
+#define ALR_OUTPUT_TAIL_BYTES 8000U
+/* A file with full output is deleted this time after its last change: 1 day. */
+#define ALR_OUTPUT_KEEP_SECONDS 86400U
+/* Values in the member "data" of the JSON output. */
+#define ALR_MAX_OUTPUT_DATA 8U
 
 #endif
