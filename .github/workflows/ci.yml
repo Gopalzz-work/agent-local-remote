@@ -31,15 +31,15 @@ jobs:
           - { os: windows-2025, preset: windows-msvc }
           - { os: windows-2025, preset: windows-tidy }
     runs-on: ${{ matrix.os }}
-    # The first OpenSSL build on Windows is slow, because nmake uses one processor.
-    timeout-minutes: 45
+    # The first OpenSSL build on Windows is slow, because nmake uses one processor. The large copy needs more time too.
+    timeout-minutes: 60
     env:
       # The runner permits sudo with no password. The tests use it to be another user.
       ALR_SUDO_TESTS: ${{ startsWith(matrix.os, 'ubuntu') && '1' || '' }}
       # Permits the tests to install, start and stop their own services on the runner.
       ALR_SERVICE_TESTS: '1'
-      # A copy of more than 4 GB. One system is sufficient, because it needs some minutes and 9 GB.
-      ALR_LARGE_TESTS: ${{ matrix.os == 'ubuntu-26.04' && matrix.preset == 'linux-gcc' && '1' || '' }}
+      # A copy of more than 4 GB: one job for Linux and one for Windows, because it needs some minutes and 9 GB.
+      ALR_LARGE_TESTS: ${{ ((matrix.os == 'ubuntu-26.04' && matrix.preset == 'linux-gcc') || matrix.preset == 'windows-msvc') && '1' || '' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

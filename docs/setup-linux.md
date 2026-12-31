@@ -65,6 +65,13 @@ be turned off.
 
 If no supported firewall is active, the script adds no rule and tells this to the person.
 
+The rules open the port for all private IPv4 networks (10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16 and 169.254.0.0/16),
+and not only for the networks that the PC has during the setup. The reason: ufw and firewalld have no word for "the
+networks of this PC", as Windows has with `LocalSubnet`. Their rules have fixed addresses. If the PC gets an address in
+another network later, for example from a new router or Wi-Fi, a narrow rule would block each Controller, and nobody
+could repair it from the Controller. The Target Tool does the exact check: for each connection, it reads the networks
+that the PC has at that time, and it closes a connection from outside before the login.
+
 ## Removal
 
 `sh setup.sh --remove` stops the service and all Jobs. Then it deletes the files and the firewall rules in the table

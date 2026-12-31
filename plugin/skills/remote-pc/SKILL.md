@@ -32,7 +32,7 @@ alr run pi --stdin --shell sh 'cat > /tmp/a' < a.txt
 - Write a path on this PC as `C:/dir/file` or as a relative path. `/c/dir` does not work. Paths of the Target are always full paths.
 - **Password for a command**: other accounts can possibly read the text of a command while it runs. Use a Script with `.env()`, or `--stdin`. `--env` hides the value on the Target, but not on this PC.
 - **Exit code**: the one of the remote command. 255 is an error of alr itself, unless the last line on stderr starts with `note: The command returned`.
-- **Long output** is cut in the middle, and a line names the file with the full text. Read that file, or put `--full` before the command: `alr --full ps pi | grep node`. `alr --json <command> ...` gives one JSON object.
+- **Long output** is cut in the middle, and a line names the file with the full text. Read that file in the next hours: the first alr command after 1 day deletes it. Or put `--full` before the command: `alr --full ps pi | grep node`. `alr --json <command> ...` gives one JSON object. For `ps`, `services`, `list`, `find`, `search`, `targets`, `controllers` and `job list`, its `data` has the complete list as an array of objects: `alr --json ps pi | jq '.data.processes[] | select(.name == "node")'`. The arrays are `processes`, `services`, `entries` (list and find), `matches`, `targets`, `controllers` and `jobs`.
 - alr shows `?` for each control character in names, lists and errors of a Target. If the exact name is important, use `list` or `glob` in a Script. The output of a command and the content of a file do not change.
 - Independent commands can run at the same time.
 
@@ -48,10 +48,12 @@ alr job send pi 5 'yes'                          # one line of input. --end clos
 ```
 
 - `alr job list` also shows who started each Job. Before you use `alr job stop` on a Job of another Controller, ask the person.
+- The Target keeps the last 32 Jobs that ended. A new Job deletes the oldest one, with its output and exit code. So read the results that you need before you start many Jobs.
 - A program that reads all its input waits until `--end`.
 - **A command of `alr run` that runs longer than 2 minutes becomes a Job.** alr then ends with exit code 255 and `error: The command still runs after 120 s. It is now Job 5.` This is not a failure. The command continues, so do not start it again. Use the `alr job read` line in the message to follow it.
 - `alr run <target> --limit <seconds> ...` changes the 2 minutes. The time limit of your Bash tool must be longer than this limit, but its default is also 2 minutes. So give the tool 3 minutes, or use `--limit 100`. If the tool stops `alr run` first, the command stops too.
-- Copies are not Jobs: run a large one in the background.
+- A `note:` that the command cannot become a Job means: it continues, but it stops if alr or the connection stops. This occurs while 32 Jobs run, or while `--stdin` still sends.
+- Copies are not Jobs: run a large one in the background. At most 4 copies of this PC run at the same time on one Target. alr refuses the next one.
 
 ## Files
 
@@ -65,7 +67,7 @@ alr push pi ./dist /home/me/dist --executable '*.sh'
 alr pull pi /home/me/app/log ./log
 ```
 
-- An edit needs the version from `alr read`, or from the last `alr edit` or `alr write`. If the file changed after that, the edit fails: read it again. `--old-file` and `--new-file` take long texts from files on this PC.
+- An edit needs the version from `alr read`, or from the last `alr edit` or `alr write`. If the file changed after that, the edit fails: read it again. `--old-file` and `--new-file` take long texts from files on this PC. The old and the new text together have 128 KB at most. For more, use `alr write` or `alr push`.
 - For `push`, `pull` and `move`, the last path is the **full new path**, not the folder above it.
 - Links are not copied. A `note:` on stderr means that the result is not complete.
 - `alr list`, `alr move` and `alr delete <target> <path> [--folder]` do the rest.

@@ -52,6 +52,9 @@ void alr_update_disconnected(struct alr_update *update);
 bool alr_update_holds(const struct alr_update *update);
 /* True: the end of the connection is normal, and a new connection must follow. */
 bool alr_update_reconnects(const struct alr_update *update);
+/* Another Controller updates the Target, which refused a request for this reason. The next requests wait for the new
+ * version, because the old one ends its connections now. */
+void alr_update_by_other(struct alr_update *update, uint64_t now);
 /* The new version refuses this Controller. */
 void alr_update_stop_waiting(struct alr_update *update);
 /* True if it is time for the next connection. */

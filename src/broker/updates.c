@@ -175,15 +175,20 @@ static bool receive(struct alr_update *update)
     return true;
 }
 
+static void wait_for_restart(struct alr_update *update, uint64_t now)
+{
+    update->phase = ALR_UPDATE_RESTARTS;
+    update->new_connection = false;
+    update->deadline = now + ALR_UPDATE_RESTART_MS;
+    update->next_try = now;
+}
+
 static void take_result(struct alr_update *update, const struct alr_result *result, uint64_t now)
 {
     if (result->status == ALR_STATUS_OK) {
         alr_stream_release(update->stream);
         update->stream = NULL;
-        update->phase = ALR_UPDATE_RESTARTS;
-        update->new_connection = false;
-        update->deadline = now + ALR_UPDATE_RESTART_MS;
-        update->next_try = now;
+        wait_for_restart(update, now);
         return;
     }
     const struct alr_result copy = *result; /* The stream ends now. */
@@ -235,6 +240,14 @@ bool alr_update_holds(const struct alr_update *update)
 bool alr_update_reconnects(const struct alr_update *update)
 {
     return update->phase == ALR_UPDATE_RESTARTS;
+}
+
+void alr_update_by_other(struct alr_update *update, uint64_t now)
+{
+    /* In each other phase, this Broker has its own request for an update, and its result comes too. */
+    if (update->phase == ALR_UPDATE_OVER) {
+        wait_for_restart(update, now);
+    }
 }
 
 void alr_update_stop_waiting(struct alr_update *update)

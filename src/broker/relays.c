@@ -9,6 +9,7 @@
 #include "common/bytes.h"
 #include "common/release.h"
 #include "platform/io.h"
+#include "platform/platform.h"
 
 /* The OPEN packet of a local connection: the operation, the length of the name or address of the Target,
  * this text, and the arguments. The Target gets only the operation and the arguments. */
@@ -206,6 +207,9 @@ static bool transfer(struct relay *relay)
         relay->result = *result;
         relay->finished = true;
         explain_old_version(relay);
+        if (result->status == ALR_STATUS_RESTARTS) {
+            alr_update_by_other(&relay->target->update, alr_platform_now_ms());
+        }
         if (relay->operation == ALR_OPERATION_LEAVE && result->status == ALR_STATUS_OK) {
             on_leave(relay);
         }

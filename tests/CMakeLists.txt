@@ -41,6 +41,12 @@ foreach(case IN ITEMS large_packet small_packet noise stops_trying other_side_wi
   alr_test(compression.${case} "-DCOMMAND=$<TARGET_FILE:compression_check>\;${case}" -DEXIT=0)
 endforeach()
 
+add_executable(login_packets_check login_packets_check.c)
+target_link_libraries(login_packets_check PRIVATE alr_secure)
+foreach(side IN ITEMS controller target)
+  alr_test(login_packets.not_compressed_from_${side} "-DCOMMAND=$<TARGET_FILE:login_packets_check>\;${side}" -DEXIT=0)
+endforeach()
+
 # login.test.ts uses these programs.
 add_executable(network_check network_check.c)
 target_link_libraries(network_check PRIVATE alr_common)

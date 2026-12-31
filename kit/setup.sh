@@ -218,8 +218,9 @@ start_service() {
         stop "The service cannot start. See: journalctl -u $SERVICE"
 }
 
-# The private networks, and a network of this PC with other addresses. The Target Tool itself also refuses
-# each address outside the networks that this PC has at that time.
+# All private networks, and a network of this PC with other addresses. A rule of ufw or firewalld has fixed addresses. So a
+# rule for only the networks of now would block each Controller after the PC gets an address in another network. The Target
+# Tool itself refuses each address outside the networks that this PC has at that time.
 networks() {
     # shellcheck disable=SC2086 # One network in each line.
     printf '%s\n' $LOCAL_NETWORKS

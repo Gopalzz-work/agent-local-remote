@@ -63,6 +63,10 @@ A second PC connects in the same way: install the plugin there and type the Tool
 - When nobody is logged in on a Windows Target, network drives and some saved passwords are not available to commands.
 - Jobs do not continue after a restart of the Target.
 - A Target that does not exist any more cannot be removed from the list of this PC with a command.
+- A Target keeps the last 32 Jobs that ended. A new Job deletes the oldest one, with its output and exit code. At most 32 Jobs run at the same time.
+- At most 4 copies of each Controller run at the same time on one Target. A copy has no size limit.
+- The old and the new text of one edit have 128 KB together at most. The file has 16 MB at most.
+- The file with the full output of a command is on this PC, and the first `alr` command after 1 day deletes it.
 - It was tested on one PC and in automatic tests, but not yet on a Raspberry Pi, on Windows 10, or between two real PCs.
 
 ## See and control what happens

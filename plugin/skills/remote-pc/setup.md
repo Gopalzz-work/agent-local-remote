@@ -27,4 +27,4 @@ The person does each setup one time and chooses the Tools Password there. You pr
 - **A known Target has a new IP address**: use the new address one time. alr recognizes the Target, and its name works again.
 - **After 5 wrong passwords**, the Target refuses new Controllers for 1 minute, and longer each time. Known Controllers still work.
 - **No answer**: the PC is off, in another network, or the Target Tool is not installed. A Target accepts only addresses of its own networks.
-- **The Target Tool restarts** or the connection stops for some seconds: a newer Controller updates it. Try again.
+- **The Target Tool starts a new version** or the connection stops for some seconds: a newer Controller updates it. Try again. The Jobs continue. The error says if the operation did not start. An update waits for commands and for changes of files. New ones can wait up to 10 s, and after 10 minutes the update stops and comes with a later connection.

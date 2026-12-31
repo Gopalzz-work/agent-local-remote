@@ -40,7 +40,7 @@ const end = await build.wait({ limit: 100 });   // it throws after 100 s, and th
 - `edit` needs a `read` or `write` of the same file earlier in the Script, or `{ version }` from `alr read`.
 - `glob("**/*.c", { cwd })`: `*.c` alone finds only files in `cwd`, not in the folders below it.
 - `grep(/expression/, { path, glob })` returns `{ path, line, text }`. It also searches node_modules. An expression with no fixed text, such as `/\d+/`, transfers each file.
-- At most 4 copies at the same time on one Target.
+- At most 4 copies at the same time on one Target. The old and the new text of an `edit` have 128 KB together at most.
 
 ## Results
 
