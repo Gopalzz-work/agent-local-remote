@@ -10,6 +10,8 @@
 enum alr_operation_id {
     /* Operations of the Target Tool. See target/operations.c. */
     ALR_OPERATION_PING = 1,
+    /* Files. 16 to 31 are for the operations of files and folders. */
+    ALR_OPERATION_READ = 16,
 
     /* Operations of the Broker. See broker/operations.c. The request has no Target. */
     ALR_OPERATION_STOP_BROKER = 0x8001
