@@ -1,5 +1,5 @@
 // Starts the real programs with their own state folders and ports. Each test file uses it.
-import { mkdtempSync, readFileSync, rmSync, writeFileSync, existsSync } from "node:fs";
+import { mkdtempSync, readdirSync, readFileSync, readlinkSync, rmSync, writeFileSync, existsSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { isAbsolute, join, resolve } from "node:path";
 
@@ -44,6 +44,21 @@ async function removeFolder(path: string) {
 /** Windows writes the ID of the built-in Administrator as LA in a list of rights. This gives the ID again. */
 export const withoutAlias = (rights: string, user: string) =>
   user.endsWith("-500") ? rights.replaceAll(/(?<=O:|;)LA(?=D:|\))/g, user) : rights;
+
+/** The files in <folder> that are not complete. On Linux, such a file has no name, so only its process knows it. */
+export function unfinished(folder: string): string[] {
+  const names = readdirSync(folder).filter((name) => name.startsWith(".alr-"));
+  if (process.platform === "win32") return names;
+  for (const id of readdirSync("/proc").filter((name) => /^\d+$/.test(name))) {
+    try {
+      for (const file of readdirSync(`/proc/${id}/fd`)) {
+        const path = readlinkSync(`/proc/${id}/fd/${file}`);
+        if (path.startsWith(folder + "/#") && path.endsWith(" (deleted)")) names.push(path);
+      }
+    } catch { /* A process of another user, or it ended. */ }
+  }
+  return names;
+}
 
 /** One Controller and one Target on this PC, with test keys. */
 export class Rig {
@@ -137,6 +152,25 @@ export class Rig {
 
   get targetProcess() {
     return this.#process!.pid;
+  }
+
+  /** The process for the operations on files, if one runs. */
+  async filesProcess() {
+    if (process.platform === "win32") {
+      const script = `(Get-CimInstance Win32_Process -Filter "ParentProcessId=${this.targetProcess}" | Where-Object { $_.CommandLine -match ' files$' }).ProcessId`;
+      const child = Bun.spawn(["powershell.exe", "-NoProfile", "-NonInteractive", "-Command", script], {
+        // PowerShell 7 sets this path, and Windows PowerShell cannot load its modules with it.
+        env: { ...process.env, PSModulePath: undefined }, stdin: "ignore", stdout: "pipe", stderr: "inherit",
+      });
+      return Number((await new Response(child.stdout).text()).trim()) || undefined;
+    }
+    const found = readdirSync("/proc").filter((name) => /^\d+$/.test(name)).find((name) => {
+      try {
+        const parent = /^PPid:\s*(\d+)$/m.exec(readFileSync("/proc/" + name + "/status", "utf8"))![1];
+        return Number(parent) === this.targetProcess && readFileSync("/proc/" + name + "/cmdline", "utf8") === "alr-target\0files\0";
+      } catch { return false; }
+    });
+    return found === undefined ? undefined : Number(found);
   }
 
   async stopTarget() {

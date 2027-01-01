@@ -14,6 +14,12 @@
 /* The data that one request moves in one turn. */
 enum { TURN_BLOCKS = 4, HEAD_BYTES = 4, LOG_BYTES = 512 };
 
+/* A process that must end. */
+struct ending {
+    struct alr_process *process; /* NULL: this place is free. */
+    uint64_t kill_time;
+};
+
 /* A process for the files. */
 struct helper {
     struct alr_process *process; /* NULL: none runs. */
@@ -24,6 +30,7 @@ struct helper {
     uint64_t cancel_end; /* Not 0: a canceled operation must end before this time. */
     size_t logged;
     char error[ALR_MAX_RESULT_TEXT_BYTES]; /* Why the last process ended. */
+    struct ending endings[ALR_MAX_ENDING_FILES];
 };
 
 /* A request that another process does. */
@@ -49,18 +56,53 @@ bool alr_files_open(void)
 
 /* The processes. */
 
+static struct ending *free_ending(struct helper *helper)
+{
+    for (size_t i = 0; i < ALR_MAX_ENDING_FILES; i++) {
+        if (helper->endings[i].process == NULL) {
+            return &helper->endings[i];
+        }
+    }
+    return NULL;
+}
+
+/* Another program of the person can stop the process or change it, so that it does not end by itself. It would keep its
+ * place in the list of the processes, and alr kill needs one too. */
+static void check_endings(struct helper *helper, uint64_t now)
+{
+    for (size_t i = 0; i < ALR_MAX_ENDING_FILES; i++) {
+        struct ending *ending = &helper->endings[i];
+        uint32_t code = 0;
+        if (ending->process == NULL) {
+            continue;
+        }
+        const enum alr_process_state state = alr_process_state(ending->process, &code);
+        if (state == ALR_PROCESS_ENDED || state == ALR_PROCESS_FAILED) {
+            alr_process_close(ending->process);
+            ending->process = NULL;
+        } else if (now >= ending->kill_time) {
+            alr_process_kill(ending->process); /* It keeps its place until the system reports the end. */
+            ending->kill_time = now + ALR_FILES_END_MS;
+        }
+    }
+}
+
 /* Ends the connection. Without <kill>, the process sees the end of its input and ends. */
 static void end(struct helper *helper, bool kill, const char *text)
 {
-    assert(helper->process != NULL);
+    struct ending *ending = free_ending(helper);
+    assert(helper->process != NULL && ending != NULL);
     /* A text that is too long is cut. */
     (void)snprintf(helper->error, sizeof helper->error, "%s", text);
     alr_link_close(&helper->local.link);
     helper->local.io = NULL; /* The streams belong to the process. */
+    for (int i = 0; i < ALR_PROCESS_STREAMS; i++) {
+        alr_process_close_io(helper->process, (enum alr_process_stream)i);
+    }
     if (kill) {
         alr_process_kill(helper->process);
     }
-    alr_process_close(helper->process);
+    *ending = (struct ending){.process = helper->process, .kill_time = alr_platform_now_ms() + ALR_FILES_END_MS};
     helper->process = NULL;
     helper->number++;
 }
@@ -162,6 +204,7 @@ bool alr_files_turn(void)
         if (helpers[i].process != NULL) {
             moved = turn(&helpers[i], now) || moved;
         }
+        check_endings(&helpers[i], now);
     }
     return moved;
 }
@@ -171,6 +214,12 @@ void alr_files_close(void)
     for (size_t i = 0; i < sizeof helpers / sizeof helpers[0]; i++) {
         if (helpers[i].process != NULL) {
             end(&helpers[i], false, "The Target Tool ends.");
+        }
+        for (size_t k = 0; k < ALR_MAX_ENDING_FILES; k++) {
+            if (helpers[i].endings[k].process != NULL) {
+                alr_process_close(helpers[i].endings[k].process);
+                helpers[i].endings[k].process = NULL;
+            }
         }
     }
 }
@@ -182,6 +231,13 @@ bool alr_files_start(struct alr_request *request, const uint8_t *arguments, size
     struct relay *relay = &relays[request->slot];
     struct helper *helper = &helpers[request->root ? 1 : 0];
     if (size > sizeof relay->content - HEAD_BYTES) {
+        return false;
+    }
+    /* A new process starts only if there is a place for its end. */
+    if (helper->process == NULL && free_ending(helper) == NULL) {
+        alr_request_finish(request, ALR_STATUS_TOO_MANY, 0,
+                           "Old processes for the files of the Target do not end, possibly because of a network drive. "
+                           "Try it again later, or use alr run.");
         return false;
     }
     if (helper->process == NULL && !start_process(helper, request->root)) {

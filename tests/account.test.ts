@@ -104,14 +104,8 @@ test.if(linux)("a cancelled command stops with its child processes", async () =>
 test.if(linux)("an operation on files that does not stop after a cancel does not block the next ones for a long time", async () => {
   const read = () => rig.alr("read", rig.address, import.meta.path, "--lines", "1");
   expect((await read()).code).toBe(0);
-  const helper = readdirSync("/proc").filter((name) => /^\d+$/.test(name)).find((name) => {
-    try {
-      const parent = /^PPid:\s*(\d+)$/m.exec(readFileSync("/proc/" + name + "/status", "utf8"))![1];
-      return Number(parent) === rig.targetProcess && readFileSync("/proc/" + name + "/cmdline", "utf8") === "alr-target\0files\0";
-    } catch { return false; }
-  });
   // It has the same effect as a network drive that does not answer.
-  process.kill(Number(helper), "SIGSTOP");
+  process.kill((await rig.filesProcess())!, "SIGSTOP");
   const stuck = rig.start("read", rig.address, import.meta.path);
   await Bun.sleep(500);
   expect((await rig.alr("ping", rig.address)).code).toBe(0);
@@ -120,6 +114,22 @@ test.if(linux)("an operation on files that does not stop after a cancel does not
   expect(await new Response(other.stderr).text()).toContain("Another operation on files did not stop");
   expect(await other.exited).toBe(255);
   expect((await read()).code).toBe(0);
+}, 60_000);
+
+test.if(linux)("a process for the files that does not end by itself is stopped", async () => {
+  const read = () => rig.alr("read", rig.address, import.meta.path, "--lines", "1");
+  expect((await read()).code).toBe(0);
+  // A program of the person can do this. Each such process would keep one of the places for processes.
+  const stuck = (await rig.filesProcess())!;
+  process.kill(stuck, "SIGSTOP");
+  const runs = () => existsSync("/proc/" + stuck);
+  // It is not necessary after 30 s without work, and it then has 5 s for its end.
+  await Bun.sleep(28_000);
+  expect(runs()).toBeTrue();
+  for (let i = 0; i < 150 && runs(); i++) await Bun.sleep(100);
+  expect(runs()).toBeFalse();
+  expect((await read()).code).toBe(0);
+  expect(await rig.filesProcess()).not.toBe(stuck);
 }, 60_000);
 
 test.if(linux && user.uid !== 0)("root is refused if the Target Tool does not run as root", async () => {

@@ -65,6 +65,10 @@
 #define ALR_FILES_IDLE_MS 30000U
 /* A network drive can stop an operation for a long time. After a cancel, the process gets this time. */
 #define ALR_FILES_CANCEL_MS 30000U
+/* After the end of its input, the process gets this time to end. Then the Target Tool stops it. */
+#define ALR_FILES_END_MS 5000U
+/* The processes of one account that did not end yet. With more, no new one starts. */
+#define ALR_MAX_ENDING_FILES 4U
 /* What one process can write into the log of the Target Tool. */
 #define ALR_MAX_FILES_LOG_BYTES 16384U
 
