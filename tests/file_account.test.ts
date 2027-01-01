@@ -263,7 +263,7 @@ test.if(process.platform === "win32")("the Windows process for the files has no 
   const windows = await Rig.start();
   try {
     const path = join(windows.root, "new");
-    expect((await windows.alrInput("x", "write", windows.address, path)).code).toBe(0);
+    expect(await windows.alrInput("x", "write", windows.address, path)).toMatchObject({ code: 0, err: "" });
     // 23 is SeChangeNotifyPrivilege. The last line has the owner of the file and the person.
     const script = `
       Add-Type -Namespace Alr -Name Native -MemberDefinition @'
