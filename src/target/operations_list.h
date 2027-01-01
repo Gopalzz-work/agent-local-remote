@@ -3,6 +3,7 @@
 
 /* The functions in the table of operations.c. */
 
+#include "access/identity.h"
 #include "platform/disk.h"
 #include "target/operations.h"
 #include "target/pattern.h"
@@ -50,6 +51,16 @@ bool alr_job_send_start(struct alr_request *request, const uint8_t *arguments, s
 bool alr_job_send_step(struct alr_request *request);
 bool alr_job_stop_start(struct alr_request *request, const uint8_t *arguments, size_t size);
 void alr_job_op_stop(struct alr_request *request);
+struct alr_job;
+/* Sends the record of a Job: see common/job.h. False: there is no space now. */
+bool alr_job_send_record(struct alr_request *request, const struct alr_job *job);
+
+/* op_removed_jobs.c. For the operations that remove a Controller, after the removal of its key. It finishes the request
+ * with <code>. */
+void alr_removed_jobs_start(struct alr_request *request, const uint8_t controller[ALR_TLS_KEY_ID_BYTES], bool stop_jobs,
+                            uint32_t code);
+bool alr_removed_jobs_step(struct alr_request *request);
+void alr_removed_jobs_stop(struct alr_request *request);
 
 /* op_read.c */
 bool alr_read_start(struct alr_request *request, const uint8_t *arguments, size_t size);

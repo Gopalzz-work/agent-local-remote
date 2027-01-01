@@ -43,7 +43,7 @@ struct alr_job {
     bool end_known; /* False for a short time after a restart of the Target Tool. */
     bool stopped;
     bool output_failed;
-    uint8_t controller[ALR_TLS_KEY_ID_BYTES];
+    uint8_t controller[ALR_TLS_KEY_ID_BYTES]; /* See alr_job_controller_known. */
     char controller_name[ALR_MAX_ADDRESS_BYTES];
     char command[ALR_MAX_JOB_COMMAND_BYTES + 1];
     char folder[ALR_MAX_PATH_BYTES];
@@ -61,7 +61,7 @@ struct alr_job *alr_job_start(const uint8_t *request, size_t size, const char **
 /* A normal command has a folder and a number too, so that it can become a Job. */
 bool alr_job_new_folder(uint32_t *number, char *path, size_t size);
 /* NULL: ALR_MAX_JOBS_PER_TARGET Jobs run. Then use one of the next two functions. */
-struct alr_job *alr_job_reserve(uint32_t number);
+struct alr_job *alr_job_reserve(uint32_t number, const uint8_t controller[ALR_TLS_KEY_ID_BYTES]);
 void alr_job_release(struct alr_job *job);
 /* The holder saved the command as a Job, and it has no connection now. <end> is the end of its output. False:
  * it did not save it, and the place is still reserved. */
@@ -71,13 +71,18 @@ bool alr_job_adopt(struct alr_job *job, uint64_t end);
 struct alr_job *alr_job_find(uint32_t number);
 /* The Job with the next larger number. NULL after the last one. */
 struct alr_job *alr_job_after(uint32_t number);
+/* The same, but only for a Job that is not over. It also finds a Job that starts at this moment, and a command that
+ * becomes a Job at this moment. Do not join these two. */
+struct alr_job *alr_job_active_after(uint32_t number);
+/* False: the files of the Job do not tell which Controller started it. */
+bool alr_job_controller_known(const struct alr_job *job);
 void alr_job_join(struct alr_job *job);
 void alr_job_leave(struct alr_job *job);
 
 /* True after the end: no value of the job changes again. */
 bool alr_job_over(const struct alr_job *job);
 
-/* The Job then ends a short time later. */
+/* The Job then ends a short time later. A Job that starts at this moment ends after its start. */
 void alr_job_stop(struct alr_job *job);
 
 /* The input of a Job has one owner at a time. A stream of link/link.h carries it: send the data, then

@@ -45,7 +45,8 @@ enum alr_job_tag {
     ALR_JOB_SECONDS = 4,
     /* The start of the command. */
     ALR_JOB_COMMAND = 5,
-    /* The Controller that started it. It selected the name, but the ID is the checked ID of its key. */
+    /* The Controller that started it. It selected the name, but the ID is the checked ID of its key. Without these two
+     * fields, the Target does not know the Controller. */
     ALR_JOB_CONTROLLER_NAME = 6,
     ALR_JOB_CONTROLLER_ID = 7,
     /* 1: the Controller that asks started it. */

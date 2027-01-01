@@ -85,7 +85,7 @@ add_executable(alr
   cli/cmd_run.c cli/cmd_setup.c cli/cmd_stop.c cli/cmd_write.c cli/json.c cli/log.c cli/main.c cli/output.c
   cli/run_arguments.c)
 target_sources(alr PRIVATE cli/broker_check.c)
-target_sources(alr PRIVATE cli/cmd_access.c)
+target_sources(alr PRIVATE cli/cmd_access.c cli/job_record.c)
 target_sources(alr PRIVATE cli/cmd_system.c cli/table.c)
 target_sources(alr PRIVATE cli/cmd_script.c)
 target_link_libraries(alr PRIVATE alr_copy)
@@ -103,7 +103,7 @@ add_executable(alr-target
   target/pattern.c target/replace.c target/requests.c target/server.c
   target/set_password.c target/text.c target/version.c target/visit.c)
 target_sources(alr-target PRIVATE target/op_update.c target/update_run.c)
-target_sources(alr-target PRIVATE target/controllers.c target/op_access.c)
+target_sources(alr-target PRIVATE target/controllers.c target/op_access.c target/op_removed_jobs.c)
 target_sources(alr-target PRIVATE target/op_system.c target/system_helper.c)
 target_sources(alr-target PRIVATE target/file_process.c target/files.c)
 target_link_libraries(alr-target PRIVATE alr_copy alr_secure)

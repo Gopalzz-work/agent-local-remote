@@ -469,6 +469,7 @@ struct alr_job *alr_job_start(const uint8_t *request, size_t size, const char **
     job->channel = channel;
     job->phase = ALR_PHASE_STARTS;
     job->users = 1;
+    alr_copy(job->controller, request, size < sizeof job->controller ? 0 : sizeof job->controller);
     if (!good || !alr_holder_start(&channel->start, job->folder)) {
         not_started(job, "The Target cannot start a process for the Job.");
     }
@@ -477,7 +478,7 @@ struct alr_job *alr_job_start(const uint8_t *request, size_t size, const char **
 
 /* For the normal commands. */
 
-struct alr_job *alr_job_reserve(uint32_t number)
+struct alr_job *alr_job_reserve(uint32_t number, const uint8_t controller[ALR_TLS_KEY_ID_BYTES])
 {
     struct alr_job *job = free_entry();
     struct alr_holder_link *channel = job == NULL ? NULL : new_channel();
@@ -487,6 +488,7 @@ struct alr_job *alr_job_reserve(uint32_t number)
     (void)set_folder(job, number); /* The folder exists, so its path is short enough. */
     job->channel = channel;
     job->phase = ALR_PHASE_RESERVED;
+    alr_copy(job->controller, controller, sizeof job->controller);
     return job;
 }
 
@@ -515,6 +517,11 @@ static bool visible(const struct alr_job *job)
     return job->phase == ALR_PHASE_RUNS || alr_job_over(job);
 }
 
+static bool active(const struct alr_job *job)
+{
+    return job->phase == ALR_PHASE_RESERVED || job->phase == ALR_PHASE_STARTS || job->phase == ALR_PHASE_RUNS;
+}
+
 struct alr_job *alr_job_find(uint32_t number)
 {
     for (size_t i = 0; i < JOBS; i++) {
@@ -525,15 +532,31 @@ struct alr_job *alr_job_find(uint32_t number)
     return NULL;
 }
 
-struct alr_job *alr_job_after(uint32_t number)
+static struct alr_job *next_job(uint32_t number, bool (*accepts)(const struct alr_job *job))
 {
     struct alr_job *next = NULL;
     for (size_t i = 0; i < JOBS; i++) {
-        if (visible(&jobs[i]) && jobs[i].number > number && (next == NULL || jobs[i].number < next->number)) {
+        if (accepts(&jobs[i]) && jobs[i].number > number && (next == NULL || jobs[i].number < next->number)) {
             next = &jobs[i];
         }
     }
     return next;
+}
+
+struct alr_job *alr_job_after(uint32_t number)
+{
+    return next_job(number, visible);
+}
+
+struct alr_job *alr_job_active_after(uint32_t number)
+{
+    return next_job(number, active);
+}
+
+bool alr_job_controller_known(const struct alr_job *job)
+{
+    static const uint8_t nobody[ALR_TLS_KEY_ID_BYTES] = {0}; /* No key has this ID. */
+    return memcmp(job->controller, nobody, sizeof nobody) != 0;
 }
 
 void alr_job_join(struct alr_job *job)

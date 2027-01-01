@@ -91,12 +91,14 @@ EOF
 
 ## Processes and services
 
-`alr ps`, `alr kill <target> <process id>`, `alr services`, and `alr service <target> start|stop|restart <name>`. `alr kill` stops one process, not its children.
+`alr ps`, `alr kill <target> <process id>`, `alr services`, and `alr service <target> start|stop|restart <name>`. `alr kill` stops one process, not its children. `alr kill` and `alr service` have system rights (root on Linux), also when the account of the setup is not an administrator. So Windows does not refuse a wrong process or service: check the number or the name first.
 
 ## Access: only when the person asks
 
 Use `alr controllers <target> --remove`, `alr password` and `alr remove` **only when the person asks for exactly this operation**. Never use them to repair a connection, to clean up, or as a step of another task. `alr controllers <target>` with no option only shows the list and is always permitted.
 
 Before `alr remove`, run `alr controllers <target>`. If this Controller is the only one, tell the person that the Target Tool, its settings and all Jobs will be deleted too, and that a new setup at the Target is then necessary.
+
+Both removals print the Jobs of the removed Controller that still run. They continue. `--stop-jobs` at the end of the command stops them with their child processes. Use it only if the person wants this. If you did not use it, show the list to the person. After `alr remove`, this PC cannot stop its Jobs, so look at `alr job list <target>` and ask the person before it. `alr job stop` stops a Job with an `unknown Controller`. `--stop-jobs` does not.
 
 The person types a password only in the window. Never ask for it in the chat.
