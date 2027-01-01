@@ -18,9 +18,14 @@ const env = { ALR_STATE_DIR: join(root, "controller") };
 const alr = (...args: string[]) => run("alr", args, env);
 let address = "";
 
+/** With the module path of PowerShell 7, Windows PowerShell cannot load its own modules. setup.ps1 corrects this itself. */
 async function powershell(args: string[], input = "") {
   const child = Bun.spawn(["powershell.exe", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", ...args], {
-    env: { ...process.env, ALR_TEST_PASSWORD_INPUT: "1" }, stdin: new Blob([input]), stdout: "pipe", stderr: "pipe",
+    env: {
+      ...process.env, ALR_TEST_PASSWORD_INPUT: "1",
+      PSModulePath: args[0] === "-Command" ? undefined : process.env.PSModulePath,
+    },
+    stdin: new Blob([input]), stdout: "pipe", stderr: "pipe",
   });
   const [out, err, code] = await Promise.all([
     new Response(child.stdout).text(), new Response(child.stderr).text(), child.exited]);
@@ -39,7 +44,8 @@ const ACCOUNT = `$me = [Security.Principal.WindowsIdentity]::GetCurrent()
   $me.Name
   ([Security.Principal.WindowsPrincipal]$me).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
   $env:USERPROFILE
-  (Get-ItemProperty 'HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Shell Folders').'Local AppData'
+  # Without this key, Windows uses the registry of the system for HKCU.
+  Test-Path "Registry::HKEY_USERS\\$($me.User.Value)\\Software"
   (Get-Location).Path`;
 
 afterAll(async () => {
@@ -98,7 +104,7 @@ step("a Controller connects, and commands run as the person with administrator r
   expect(administrator).toBe("True");
   const expected = await command("$env:USERPROFILE");
   expect([home, folder]).toEqual([expected, expected]);
-  expect(registry).toStartWith(expected);
+  expect(registry).toBe("True");
   // For the person who reads the log: this shows if the runner has a logged-in session.
   console.log("session:", (await alr("run", address, "(Get-Process -Id $PID).SessionId; whoami /groups | Select-String 'S-1-16'")).out);
   expect(await alr("run", address, "[Console]::Error.Write('e'); [Console]::In.ReadToEnd(); exit 7")).toMatchObject({ code: 7, err: "e" });
@@ -166,7 +172,7 @@ step("commands run in the background for a person who is not logged in", async (
   expect([administrator, session]).toEqual(["True", "0"]);
   expect(home!.toLowerCase()).toContain(other);
   expect(folder).toBe(home);
-  expect(registry).toStartWith(home!);
+  expect(registry).toBe("True");
 });
 
 step("the service works again after a restart", async () => {
