@@ -31,7 +31,7 @@ export function readRecord(data: Uint8Array): JobRecord {
   const state = states[number(Tag.state)] ?? "unknown";
   return {
     number: number(Tag.number), state, exitCode: state === "ended" || state === "stopped" ? number(Tag.code) : null,
-    seconds: number(Tag.seconds), command: text(Tag.command), controller: text(Tag.name), own: number(Tag.own) === 1,
+    seconds: number(Tag.seconds), command: text(Tag.command), controller: text(Tag.name) || null, own: number(Tag.own) === 1,
     position: number(Tag.position), notPossible: number(Tag.notPossible),
   };
 }

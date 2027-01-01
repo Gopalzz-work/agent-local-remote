@@ -106,8 +106,8 @@ export interface AlrJobInfo {
   readonly seconds: number;
   /** The start of the command. */
   readonly command: string;
-  /** The name of the PC that started it. */
-  readonly controller: string;
+  /** The name of the PC that started it, or null if the Target does not know it. */
+  readonly controller: string | null;
   /** This PC started it. */
   readonly own: boolean;
 }

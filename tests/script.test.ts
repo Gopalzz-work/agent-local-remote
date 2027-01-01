@@ -81,9 +81,9 @@ test("a command that runs longer than its limit becomes a Job, and the error has
     catch (error) {
       const rest = await error.job.read({ from: error.position, follow: true });
       const info = (await jobs()).find((one) => one.number === error.job.number);
-      done([error.name, error.status, error.message, error.stdout.toString() + rest.stdout, rest.exitCode, info.controller !== "", info.own]);
+      done([error.name, error.status, error.message, error.stdout.toString() + rest.stdout, rest.exitCode, typeof info.controller, info.own]);
     }`, { bun });
-  expect(result).toEqual(["LongCommandError", 13, expect.stringMatching(/^The command still runs after 1 s\. It is now Job \d+\.$/), "one\ntwo\n", 3, true, true]);
+  expect(result).toEqual(["LongCommandError", 13, expect.stringMatching(/^The command still runs after 1 s\. It is now Job \d+\.$/), "one\ntwo\n", 3, "string", true]);
   const wrong = await script("await $`exit 0`.limit(0)");
   expect(wrong.code).toBe(1);
   expect(wrong.err).toContain("The limit is a number of seconds from 1 to 4000000.");

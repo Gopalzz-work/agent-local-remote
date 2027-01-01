@@ -292,7 +292,7 @@ struct alr_stream *alr_command_stream(const struct alr_command *command)
 bool alr_command_keep(struct alr_command *command)
 {
     assert(command->phase == ALR_COMMAND_RUNS && command->job == NULL);
-    command->job = alr_job_reserve(command->number);
+    command->job = alr_job_reserve(command->number, command->request + sizeof(uint16_t));
     if (command->job == NULL) {
         return false;
     }

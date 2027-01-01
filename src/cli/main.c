@@ -23,7 +23,7 @@ static const struct command commands[] = {
      "       packets to and from the Target are compressed if this makes them smaller. The setting is for\n"
      "       all Controllers. It applies to new connections"},
     {"connect", alr_command_connect, true, "alr connect <target>"},
-    {"controllers", alr_command_controllers, true, "alr controllers <target> [--remove <name or id>]"},
+    {"controllers", alr_command_controllers, true, "alr controllers <target> [--remove <name or id> [--stop-jobs]]"},
     {"delete", alr_command_delete, true, "alr delete <target> <path> [--folder]"},
     {"edit", alr_command_edit, true,
      "alr edit <target> <path> --version <version> (--old <text> | --old-file <file>)\n"
@@ -50,7 +50,7 @@ static const struct command commands[] = {
      "       folder above it. An existing folder keeps its other files. Links are not copied.\n"
      "       --executable \"*.sh\" gives these files the execute permission on Linux"},
     {"read", alr_command_read, true, "alr read <target> <path> [--lines <first>-<last>]"},
-    {"remove", alr_command_remove, true, "alr remove <target>"},
+    {"remove", alr_command_remove, true, "alr remove <target> [--stop-jobs]"},
     {"run", alr_command_run, true,
      "alr run <target> [<options>] <command>\n"
      "       alr run <target> [<options>] --exec <program> [<argument>...]"},
@@ -88,6 +88,7 @@ static int print_usage(void)
                   "\nOnly when the person asks for it: \"alr controllers\" with --remove takes the access from another\n"
                   "Controller, \"alr password\" opens a window for a new Tools Password, and \"alr remove\" removes\n"
                   "the access of this Controller. The last Controller also removes the Target Tool.\n"
+                  "Both removals show the Jobs of that Controller that still run. --stop-jobs stops them.\n"
                   "\nOptions before the command, for example \"alr --json ping <target>\":\n"
                   "  --json  print one JSON object with exitCode, error, data, stdout and stderr. A command that prints\n"
                   "          a list also gives it in data, as an array of objects. This array is never cut\n"

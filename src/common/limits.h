@@ -198,6 +198,8 @@
  * Controller waits for its end. */
 #define ALR_UNINSTALL_DELAY_SECONDS 3U
 #define ALR_UNINSTALL_MS 60000U
+/* The removal of a Controller waits for the end of the Jobs that it stops, but not longer. */
+#define ALR_REMOVED_JOBS_MS 10000U
 #define ALR_MAX_ARGUMENTS 256U
 #define ALR_MAX_ARGUMENT_BYTES 65536U
 

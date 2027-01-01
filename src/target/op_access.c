@@ -102,10 +102,18 @@ bool alr_controllers_op_step(struct alr_request *request)
     return true;
 }
 
+/* The flags at the end of the arguments. False: they are wrong. */
+static bool read_flags(const uint8_t *arguments, size_t size, size_t before, bool *stop_jobs)
+{
+    *stop_jobs = size == before + 1 && arguments[before] == (uint8_t)ALR_REMOVE_STOPS_JOBS;
+    return size == before || (size == before + 1 && (arguments[before] == 0 || *stop_jobs));
+}
+
 bool alr_remove_controller_start(struct alr_request *request, const uint8_t *arguments, size_t size)
 {
     uint8_t own[ALR_TLS_KEY_ID_BYTES];
-    if (size != ALR_TLS_KEY_ID_BYTES) {
+    bool stop_jobs = false;
+    if (!read_flags(arguments, size, ALR_TLS_KEY_ID_BYTES, &stop_jobs)) {
         return false;
     }
     if (!asking(request, own)) {
@@ -121,7 +129,7 @@ bool alr_remove_controller_start(struct alr_request *request, const uint8_t *arg
         /* The key is not in the list now, so no new connection is possible after this. */
         alr_server_remove(arguments, NULL);
         alr_controllers_forget(arguments);
-        alr_request_finish(request, ALR_STATUS_OK, 0, "");
+        alr_removed_jobs_start(request, arguments, stop_jobs, 0);
     }
     return true;
 }
@@ -172,8 +180,8 @@ bool alr_leave_start(struct alr_request *request, const uint8_t *arguments, size
     uint8_t own[ALR_TLS_KEY_ID_BYTES];
     enum alr_leave_code code = ALR_LEFT;
     size_t count = 0;
-    (void)arguments;
-    if (size != 0) {
+    bool stop_jobs = false;
+    if (!read_flags(arguments, size, 0, &stop_jobs)) {
         return false;
     }
     if (!asking(request, own)) {
@@ -193,6 +201,10 @@ bool alr_leave_start(struct alr_request *request, const uint8_t *arguments, size
     }
     alr_server_remove(own, request->stream);
     alr_controllers_forget(own);
-    alr_request_finish(request, ALR_STATUS_OK, (uint32_t)code, "");
+    if (code == ALR_LEFT_AND_REMOVES) {
+        alr_request_finish(request, ALR_STATUS_OK, (uint32_t)code, "");
+    } else {
+        alr_removed_jobs_start(request, own, stop_jobs, (uint32_t)code);
+    }
     return true;
 }

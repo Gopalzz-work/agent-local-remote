@@ -4,9 +4,11 @@
 
 #include "cli/client.h"
 #include "cli/commands.h"
+#include "cli/job_record.h"
 #include "cli/output.h"
 #include "common/access.h"
 #include "common/bytes.h"
+#include "common/job.h"
 #include "common/known_targets.h"
 #include "common/program.h"
 #include "common/safe_text.h"
@@ -36,6 +38,9 @@ struct controller {
 
 static struct controller controllers[ALR_MAX_TRUSTED_KEYS];
 static size_t count;
+/* The Jobs in the answer to a removal. */
+static struct alr_job_record jobs[ALR_MAX_JOBS_PER_TARGET];
+static size_t job_count;
 
 /* Takes a text with its size in front of it. */
 static bool take_time(const struct alr_chunk *chunk, size_t *at, char time[TIME_BYTES])
@@ -80,7 +85,17 @@ static void add_controller(const struct alr_chunk *chunk)
     count++;
 }
 
-/* Sends one request with no data and waits for its result. Each data packet of the answer is a Controller.
+static void receive(uint16_t operation, const struct alr_chunk *chunk)
+{
+    if (operation == ALR_OPERATION_CONTROLLERS) {
+        add_controller(chunk);
+    } else if (chunk->channel == ALR_JOB_RECORD && job_count < ALR_MAX_JOBS_PER_TARGET) {
+        alr_job_record_read(&jobs[job_count], chunk);
+        job_count++;
+    }
+}
+
+/* Sends one request with no data and waits for its result. Each data packet of the answer is a Controller or a Job.
  * Returns false after an error of the Broker, which is already printed. */
 static bool request(uint16_t operation, const char *target, const uint8_t *arguments, size_t size,
                     struct alr_result *answer)
@@ -95,7 +110,7 @@ static bool request(uint16_t operation, const char *target, const uint8_t *argum
         struct alr_chunk chunk;
         const bool received = alr_stream_peek(stream, &chunk);
         if (received) {
-            add_controller(&chunk);
+            receive(operation, &chunk);
             alr_stream_consume(stream, chunk.size);
         }
         const bool sent = !ended && alr_stream_end(stream);
@@ -161,8 +176,58 @@ static bool matches(const struct controller *controller, const char *text)
            (length >= MIN_CHARS && length <= KEY_CHARS && strncmp(controller->id, text, length) == 0);
 }
 
-static int remove_controller(const char *target, const char *text)
+/* Prints the Jobs of the removed Controller, or the ones with an unknown Controller. */
+static int print_group(bool known, const char *heading)
 {
+    char line[ALR_JOB_LINE_BYTES];
+    int code = EXIT_SUCCESS;
+    bool started = false;
+    for (size_t i = 0; i < job_count && code == EXIT_SUCCESS; i++) {
+        if (jobs[i].controller_known == known) {
+            code = started ? EXIT_SUCCESS : alr_output_text(heading);
+            started = true;
+            alr_job_record_line(&jobs[i], line);
+            code = code == EXIT_SUCCESS ? alr_output_text(line) : code;
+        }
+    }
+    return code;
+}
+
+/* After a good removal. <heading> is for Jobs that continue. */
+static int print_jobs(bool stop_jobs, const char *heading)
+{
+    bool found = false;
+    bool runs = false;
+    alr_output_list("jobs");
+    for (size_t i = 0; i < job_count; i++) {
+        alr_job_record_row(&jobs[i]);
+        found = found || jobs[i].controller_known;
+        runs = runs || (jobs[i].controller_known && jobs[i].state == ALR_JOB_RUNS);
+    }
+    int code = stop_jobs && !found ? alr_output_text("No Job of it ran.\n") : EXIT_SUCCESS;
+    if (code == EXIT_SUCCESS) {
+        code = print_group(true, !stop_jobs ? heading : runs ? "Its Jobs:\n" : "Its Jobs ended:\n");
+    }
+    if (code == EXIT_SUCCESS) {
+        code = print_group(false, "The Controller of these Jobs is not known, and they still run:\n");
+    }
+    if (code == EXIT_SUCCESS && stop_jobs && runs) {
+        _Static_assert(ALR_REMOVED_JOBS_MS == 10000U, "Change the text below too.");
+        return alr_program_error("The access is removed, but not all Jobs of the Controller ended in 10 s.");
+    }
+    return code;
+}
+
+/* The arguments of a request to remove a Controller: see common/access.h. Returns their size. */
+static size_t put_flags(uint8_t *arguments, size_t used, bool stop_jobs)
+{
+    arguments[used] = stop_jobs ? ALR_REMOVE_STOPS_JOBS : 0;
+    return used + 1;
+}
+
+static int remove_controller(const char *target, const char *text, bool stop_jobs)
+{
+    uint8_t arguments[KEY_BYTES + 1];
     const struct controller *found = NULL;
     struct alr_result answer;
     char line[ANSWER_BYTES];
@@ -182,7 +247,9 @@ static int remove_controller(const char *target, const char *text)
     if (found->asks) {
         return alr_program_error("This is the Controller that you use now. To remove it, use alr remove.");
     }
-    if (!good_request(ALR_OPERATION_REMOVE_CONTROLLER, target, found->key, KEY_BYTES, &answer)) {
+    alr_copy(arguments, found->key, KEY_BYTES);
+    if (!good_request(ALR_OPERATION_REMOVE_CONTROLLER, target, arguments, put_flags(arguments, KEY_BYTES, stop_jobs),
+                      &answer)) {
         return ALR_EXIT_ERROR;
     }
     alr_output_data_text("name", found->name);
@@ -190,25 +257,42 @@ static int remove_controller(const char *target, const char *text)
     (void)snprintf(line, sizeof line,
                    "The Controller %s (%.*s) has no access now. A person can connect it again with the Tools Password.\n",
                    or_mark(found->name), (int)SHOWN_CHARS, found->id); /* It fits. */
-    return alr_output_text(line);
+    const int code = alr_output_text(line);
+    /* A Target that answered has a short text. */
+    (void)snprintf(line, sizeof line, "Its Jobs still run. \"alr job stop %s <job>\" stops one:\n", target);
+    return code == EXIT_SUCCESS ? print_jobs(stop_jobs, line) : code;
 }
 
-static int list_or_remove(const char *target, const char *text)
+/* <text> is NULL for the list. */
+static int list_or_remove(const char *target, const char *text, bool stop_jobs)
 {
     struct alr_result answer;
     if (!alr_client_open() || !good_request(ALR_OPERATION_CONTROLLERS, target, NULL, 0, &answer)) {
         return ALR_EXIT_ERROR;
     }
-    return text == NULL ? print_controllers() : remove_controller(target, text);
+    return text == NULL ? print_controllers() : remove_controller(target, text, stop_jobs);
 }
 
 int alr_command_controllers(const struct alr_arguments *arguments)
 {
-    const bool remove = arguments->count == 3 && strcmp(arguments->values[1], "--remove") == 0;
-    if ((arguments->count != 1 && !remove) || arguments->values[0][0] == '\0') {
+    const char *removed = NULL;
+    bool stop_jobs = false;
+    bool good = arguments->count > 0 && arguments->values[0][0] != '\0';
+    for (int i = 1; i < arguments->count && good; i++) {
+        if (strcmp(arguments->values[i], "--stop-jobs") == 0) {
+            stop_jobs = true;
+        } else if (strcmp(arguments->values[i], "--remove") == 0 && removed == NULL && i + 1 < arguments->count &&
+                   strcmp(arguments->values[i + 1], "--stop-jobs") != 0) {
+            i++;
+            removed = arguments->values[i];
+        } else {
+            good = false;
+        }
+    }
+    if (!good || (stop_jobs && removed == NULL)) {
         return ALR_EXIT_USAGE;
     }
-    const int code = list_or_remove(arguments->values[0], remove ? arguments->values[2] : NULL);
+    const int code = list_or_remove(arguments->values[0], removed, stop_jobs);
     alr_client_close();
     return code;
 }
@@ -287,13 +371,14 @@ static bool find_address(const char *target, char text[ALR_ADDRESS_TEXT_BYTES])
     return true;
 }
 
-static int remove_access(const char *target)
+static int remove_access(const char *target, bool stop_jobs)
 {
+    uint8_t arguments[1];
     struct alr_result answer;
     char line[ANSWER_BYTES];
     char address[ALR_ADDRESS_TEXT_BYTES];
     if (!alr_client_open() || !find_address(target, address) ||
-        !good_request(ALR_OPERATION_LEAVE, target, NULL, 0, &answer)) {
+        !good_request(ALR_OPERATION_LEAVE, target, arguments, put_flags(arguments, 0, stop_jobs), &answer)) {
         return ALR_EXIT_ERROR;
     }
     const char *text = "Other Controllers have access, so the Target Tool stays.";
@@ -302,22 +387,28 @@ static int remove_access(const char *target)
             return alr_program_error("This Controller has no access now, but the Target Tool still answers. Remove it on "
                                      "the Target: run setup.ps1 -Remove or sh setup.sh --remove from the Setup Kit.");
         }
-        text = "It was the last one, so the Target Tool removes itself. Its service stopped, and its files, settings and "
+        text = "It was the last one, so the Target Tool removes itself. Its service stopped. All Jobs stop, and its files, settings and "
                "firewall rule are deleted now.";
     } else if (answer.code != ALR_LEFT) {
         text = "It was the last one. The Setup Kit did not install this Target Tool, so stop it by hand.";
     }
     alr_output_data_number("toolRemoved", answer.code == ALR_LEFT_AND_REMOVES ? 1 : 0);
     (void)snprintf(line, sizeof line, "This Controller has no access to %s now. %s\n", target, text); /* It fits. */
-    return alr_output_text(line);
+    const int code = alr_output_text(line);
+    if (code != EXIT_SUCCESS || answer.code == ALR_LEFT_AND_REMOVES) {
+        return code;
+    }
+    return print_jobs(stop_jobs,
+                      "Its Jobs still run. Another Controller or a person at the Target can stop them:\n");
 }
 
 int alr_command_remove(const struct alr_arguments *arguments)
 {
-    if (arguments->count != 1 || arguments->values[0][0] == '\0') {
+    const bool stop_jobs = arguments->count == 2 && strcmp(arguments->values[1], "--stop-jobs") == 0;
+    if ((arguments->count != 1 && !stop_jobs) || arguments->values[0][0] == '\0') {
         return ALR_EXIT_USAGE;
     }
-    const int code = remove_access(arguments->values[0]);
+    const int code = remove_access(arguments->values[0], stop_jobs);
     alr_client_close();
     return code;
 }

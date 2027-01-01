@@ -96,8 +96,10 @@ static bool send_record(struct alr_request *request, const struct alr_job *job, 
     alr_fields_put_number(&record, ALR_JOB_CODE, job->code);
     alr_fields_put_number(&record, ALR_JOB_SECONDS, seconds_of(job));
     alr_fields_put_text(&record, ALR_JOB_COMMAND, job->command);
-    alr_fields_put_text(&record, ALR_JOB_CONTROLLER_NAME, job->controller_name);
-    alr_fields_put(&record, ALR_JOB_CONTROLLER_ID, job->controller, sizeof job->controller);
+    if (alr_job_controller_known(job)) {
+        alr_fields_put_text(&record, ALR_JOB_CONTROLLER_NAME, job->controller_name);
+        alr_fields_put(&record, ALR_JOB_CONTROLLER_ID, job->controller, sizeof job->controller);
+    }
     alr_fields_put_number(&record, ALR_JOB_OWN, is_own ? 1 : 0);
     alr_fields_put_number(&record, ALR_JOB_OUTPUT_FAILED, job->output_failed ? 1 : 0);
     if (position != NULL) {
@@ -105,6 +107,11 @@ static bool send_record(struct alr_request *request, const struct alr_job *job, 
     }
     assert(!record.full);
     return alr_stream_send(request->stream, ALR_JOB_RECORD, record.data, record.used) > 0;
+}
+
+bool alr_job_send_record(struct alr_request *request, const struct alr_job *job)
+{
+    return send_record(request, job, NULL);
 }
 
 /* Sends the record and ends the request. */
