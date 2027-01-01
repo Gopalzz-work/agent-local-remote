@@ -66,6 +66,7 @@ A second PC connects in the same way: install the plugin there and type the Tool
 - When nobody is logged in on a Windows Target, network drives and some saved passwords are not available to commands and to operations on files. When an administrator is logged in, network drives usually have no drive letter there, but their full path (`\\server\share`) can work.
 - On a Windows Target with an administrator account, operations on files also refuse good junctions that a program without administrator rights made, for example the ones of `pnpm` in `node_modules`. Use the real path, or `alr run`. If Windows is too old for this protection, all operations on files give an error: install the updates of Windows.
 - An operation on files that hangs, for example on a network drive, stops the operations on files of all Controllers on that Target. It ends 30 seconds after you stop it.
+- On a Linux Target, do not use `--root` for a folder that other programs or accounts can change. During a copy of a folder, such a program can lead root to another folder.
 - If a copy to a Linux folder on NFS or FAT ends by force, a file `.alr-*.tmp` can stay there. You can delete it when no copy runs.
 - Jobs do not continue after a restart of the Target.
 - A Target that does not exist any more cannot be removed from the list of this PC with a command.
