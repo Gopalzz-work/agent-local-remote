@@ -252,8 +252,13 @@ static bool step(struct relay *relay)
     }
     if (lost_remote(relay) || (relay->remote == NULL && alr_target_lost(relay->target))) {
         if (relay->remote != NULL && relay->connection == relay->target->connection &&
-            relay->target->secure.io != NULL && alr_stream_result(relay->remote) != NULL) {
-            return transfer(relay);
+            relay->target->secure.io != NULL) {
+            /* This is the last turn. Data can wait in front of the result. The window of the stream limits the loop. */
+            while (copy_chunk(relay->remote, relay->local)) {
+            }
+            if (alr_stream_result(relay->remote) != NULL) {
+                return transfer(relay);
+            }
         }
         finish_lost(relay);
         return true;
