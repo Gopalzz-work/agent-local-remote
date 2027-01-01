@@ -14,6 +14,7 @@ void alr_receiver_start(struct alr_receiver *receiver, const char *path)
     assert(length > 0 && length < sizeof receiver->path);
     receiver->report = (struct alr_copy_report){0};
     receiver->replace.open = false;
+    receiver->replace.folder_open = false;
     receiver->replace.temporary[0] = '\0';
     receiver->file_bytes = 0;
     receiver->commit_end = 0;

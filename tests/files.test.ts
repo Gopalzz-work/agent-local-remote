@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, expect, test } from "bun:test";
 import {
-  chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, statSync, symlinkSync, writeFileSync,
+  chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, statSync, symlinkSync, writeFileSync,
 } from "node:fs";
 import { join } from "node:path";
 import { $ } from "bun";
@@ -87,6 +87,33 @@ test("a process for the files that is stopped by force leaves no temporary file 
       code: ERROR, err: "error: The process for the files of the Target ended before the result.\n" });
     expect(readdirSync(own)).toEqual(["old.txt"]);
     expect(readFileSync(join(own, "old.txt"), "utf8")).toBe("old\n");
+  }
+});
+
+// With --root, such a link would lead root to a folder of the system. Windows keeps the name of the temporary file.
+test.skipIf(windows)("a folder that becomes a link during a write does not lead the write to another folder", async () => {
+  const other = join(folder, "other");
+  mkdirSync(other);
+  writeFileSync(join(other, "old.txt"), "other\n");
+  for (const name of ["old.txt", "new.txt"]) {
+    const own = join(folder, "changed " + name);
+    mkdirSync(own);
+    writeFileSync(join(own, "old.txt"), "old\n");
+    const child = rig.open("write", rig.address, join(own, name));
+    child.stdin.write("x".repeat(500_000));
+    await child.stdin.flush();
+    for (let i = 0; i < 100 && rest(own).length === 0; i++) await Bun.sleep(50);
+    expect(rest(own)).toHaveLength(1);
+    renameSync(own, own + " moved");
+    symlinkSync(other, own);
+    child.stdin.end();
+    const err = await new Response(child.stderr).text();
+    expect({ code: await child.exited, err }).toEqual({ code: 0, err: "" });
+    expect(readdirSync(other)).toEqual(["old.txt"]);
+    expect(readFileSync(join(other, "old.txt"), "utf8")).toBe("other\n");
+    // The file is in the folder that had the path at the start.
+    expect(readFileSync(join(own + " moved", name), "utf8")).toHaveLength(500_000);
+    expect(rest(own + " moved")).toEqual([]);
   }
 });
 

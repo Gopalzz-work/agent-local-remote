@@ -192,8 +192,47 @@ static enum alr_disk_status resolve_new(const char *path, char *result)
     return added > 0 && (size_t)added < ALR_MAX_FILE_PATH_BYTES - used ? ALR_DISK_OK : ALR_DISK_BAD_PATH;
 }
 
+/* Each step of a replacement uses the descriptor of the folder and never the path again. Another program can change a folder
+ * in the path to a link at each moment, and with root rights the file would then go to another folder. */
+static enum alr_disk_status open_folder(struct alr_disk_replace *replace)
+{
+    char folder[ALR_MAX_FILE_PATH_BYTES];
+    const char *slash = strrchr(replace->path, '/');
+    if (slash == NULL) {
+        return ALR_DISK_BAD_PATH;
+    }
+    const size_t length = slash == replace->path ? 1 : (size_t)(slash - replace->path);
+    alr_copy(folder, replace->path, length);
+    folder[length] = '\0';
+    replace->folder = open(folder, O_PATH | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC);
+    replace->folder_open = replace->folder != -1;
+    return replace->folder_open ? ALR_DISK_OK : alr_linux_disk_reason(errno);
+}
+
+static void close_folder(struct alr_disk_replace *replace)
+{
+    if (replace->folder_open) {
+        (void)close(replace->folder); /* It was only for the names in it. */
+        replace->folder_open = false;
+    }
+}
+
+/* The name of the file in its folder. */
+static const char *name_of(const struct alr_disk_replace *replace)
+{
+    const char *slash = strrchr(replace->path, '/');
+    const char *name = slash == NULL ? replace->path : slash + 1;
+    return *name == '\0' ? "." : name; /* The path "/". */
+}
+
+/* A path to an open file, for the functions that do not take its descriptor. */
+static void descriptor_path(int descriptor, char path[DESCRIPTOR_PATH_BYTES])
+{
+    (void)snprintf(path, DESCRIPTOR_PATH_BYTES, "/proc/self/fd/%d", descriptor); /* It always fits. */
+}
+
 /* Gives the new file the owner of the old one and its own permissions, before it has data. */
-static enum alr_disk_status copy_rights(const char *path, const struct stat *old, uint32_t mode, int file)
+static enum alr_disk_status copy_rights(int old_file, const struct stat *old, uint32_t mode, int file)
 {
     struct stat now;
     if (fstat(file, &now) != 0) {
@@ -206,7 +245,9 @@ static enum alr_disk_status copy_rights(const char *path, const struct stat *old
     if (fchmod(file, (mode_t)mode) != 0) {
         return ALR_DISK_RIGHTS;
     }
+    char path[DESCRIPTOR_PATH_BYTES];
     char list[ACL_BYTES];
+    descriptor_path(old_file, path);
     const ssize_t size = getxattr(path, access_list, list, sizeof list);
     if (size < 0) {
         return errno == ENODATA || errno == ENOTSUP ? ALR_DISK_OK : ALR_DISK_RIGHTS;
@@ -215,16 +256,12 @@ static enum alr_disk_status copy_rights(const char *path, const struct stat *old
 }
 
 /* Finds a name for the temporary file. It is short, because the name of the old file can have the full length. */
-static bool set_temporary(struct alr_disk_replace *replace)
+static void set_temporary(struct alr_disk_replace *replace)
 {
     static uint32_t counter;
-    const char *slash = strrchr(replace->path, '/');
-    const int folder = slash == NULL ? 0 : (int)(slash - replace->path);
     counter++;
-    const int length = snprintf(replace->temporary, sizeof replace->temporary, "%.*s/.alr-%lx-%lx-%x.tmp", folder,
-                                replace->path, (unsigned long)getpid(), (unsigned long)alr_platform_now_ms(),
-                                (unsigned)counter);
-    return slash != NULL && length > 0 && (size_t)length < sizeof replace->temporary;
+    (void)snprintf(replace->temporary, sizeof replace->temporary, ".alr-%lx-%lx-%x.tmp", (unsigned long)getpid(),
+                   (unsigned long)alr_platform_now_ms(), (unsigned)counter); /* It always fits. */
 }
 
 /* Linux before 6.0 does not use the umask for a file without a name on some volumes. An access list of the folder has
@@ -245,15 +282,7 @@ static bool use_mask(int file)
  * volume does not permit it, for example NFS or FAT. */
 static bool create_unnamed(struct alr_disk_replace *replace, mode_t mode)
 {
-    char folder[ALR_MAX_FILE_PATH_BYTES];
-    const char *slash = strrchr(replace->path, '/');
-    if (slash == NULL) {
-        return false;
-    }
-    const size_t length = slash == replace->path ? 1 : (size_t)(slash - replace->path);
-    alr_copy(folder, replace->path, length);
-    folder[length] = '\0';
-    const int file = open(folder, O_TMPFILE | O_WRONLY | O_CLOEXEC, mode);
+    const int file = openat(replace->folder, ".", O_TMPFILE | O_WRONLY | O_CLOEXEC, mode);
     if (file == -1) {
         return false;
     }
@@ -270,13 +299,10 @@ static bool create_unnamed(struct alr_disk_replace *replace, mode_t mode)
 static enum alr_disk_status name_file(struct alr_disk_replace *replace)
 {
     char file[DESCRIPTOR_PATH_BYTES];
-    (void)snprintf(file, sizeof file, "/proc/self/fd/%d", replace->descriptor); /* It always fits. */
+    descriptor_path(replace->descriptor, file);
     for (int i = 0; i < ALR_TEMPORARY_NAME_TRIES; i++) {
-        if (!set_temporary(replace)) {
-            replace->temporary[0] = '\0';
-            return ALR_DISK_BAD_PATH;
-        }
-        if (linkat(AT_FDCWD, file, AT_FDCWD, replace->temporary, AT_SYMLINK_FOLLOW) == 0) {
+        set_temporary(replace);
+        if (linkat(AT_FDCWD, file, replace->folder, replace->temporary, AT_SYMLINK_FOLLOW) == 0) {
             return ALR_DISK_OK;
         }
         const int error = errno;
@@ -294,11 +320,9 @@ static enum alr_disk_status create_temporary(struct alr_disk_replace *replace, m
         return ALR_DISK_OK;
     }
     for (int i = 0; i < ALR_TEMPORARY_NAME_TRIES; i++) {
-        if (!set_temporary(replace)) {
-            replace->temporary[0] = '\0';
-            return ALR_DISK_BAD_PATH;
-        }
-        replace->descriptor = open(replace->temporary, O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC | O_NOFOLLOW, mode);
+        set_temporary(replace);
+        replace->descriptor =
+            openat(replace->folder, replace->temporary, O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC | O_NOFOLLOW, mode);
         if (replace->descriptor != -1) {
             replace->open = true;
             return ALR_DISK_OK;
@@ -329,33 +353,17 @@ static uint32_t next_mode(uint32_t old, uint32_t mode)
     return mode & (uint32_t)PERMISSION_BITS;
 }
 
-enum alr_disk_status alr_disk_replace_start_mode(const char *path, uint32_t mode, struct alr_disk_replace *replace)
+/* Makes the new version of an old file. <old_file> has no access to the data, so a file that nobody can read works too. */
+static enum alr_disk_status start_old(struct alr_disk_replace *replace, int old_file, uint32_t mode)
 {
     const bool exact = mode != ALR_DISK_MODE_DEFAULT && mode != ALR_DISK_MODE_EXECUTE;
     struct stat old;
-    replace->open = false;
-    replace->exists = false;
-    replace->no_wait = false;
-    replace->set_mode = exact;
-    replace->mode = next_mode(0, mode);
-    replace->expected = false;
-    replace->descriptor = -1;
-    replace->temporary[0] = '\0';
-    if (realpath(path, replace->path) == NULL) {
-        const enum alr_disk_status status =
-            errno == ENOENT ? resolve_new(path, replace->path) : alr_linux_disk_reason(errno);
-        if (status != ALR_DISK_OK) {
-            return status;
-        }
-        const mode_t first = mode == ALR_DISK_MODE_EXECUTE ? PERMISSION_BITS : NEW_FILE_MODE;
-        return create_temporary(replace, exact ? PRIVATE_MODE : first);
-    }
-    if (stat(replace->path, &old) != 0) {
+    if (fstat(old_file, &old) != 0) {
         return alr_linux_disk_reason(errno);
     }
     enum alr_disk_status status = kind_of(&old);
     /* A folder can permit a new file while the old one is read-only. */
-    if (status == ALR_DISK_OK && !exact && faccessat(AT_FDCWD, replace->path, W_OK, AT_EACCESS) != 0) {
+    if (status == ALR_DISK_OK && !exact && faccessat(replace->folder, name_of(replace), W_OK, AT_EACCESS) != 0) {
         status = alr_linux_disk_reason(errno);
     }
     if (status == ALR_DISK_OK) {
@@ -364,10 +372,44 @@ enum alr_disk_status alr_disk_replace_start_mode(const char *path, uint32_t mode
         replace->mode = next_mode((uint32_t)old.st_mode, mode);
         status = create_temporary(replace, PRIVATE_MODE);
     }
-    if (status != ALR_DISK_OK || replace->descriptor < 0) {
+    return status == ALR_DISK_OK ? copy_rights(old_file, &old, replace->mode, replace->descriptor) : status;
+}
+
+enum alr_disk_status alr_disk_replace_start_mode(const char *path, uint32_t mode, struct alr_disk_replace *replace)
+{
+    const bool exact = mode != ALR_DISK_MODE_DEFAULT && mode != ALR_DISK_MODE_EXECUTE;
+    replace->open = false;
+    replace->folder_open = false;
+    replace->folder = -1;
+    replace->exists = false;
+    replace->no_wait = false;
+    replace->set_mode = exact;
+    replace->mode = next_mode(0, mode);
+    replace->expected = false;
+    replace->descriptor = -1;
+    replace->temporary[0] = '\0';
+    const bool found = realpath(path, replace->path) != NULL;
+    enum alr_disk_status status = ALR_DISK_OK;
+    if (!found) {
+        status = errno == ENOENT ? resolve_new(path, replace->path) : alr_linux_disk_reason(errno);
+    }
+    if (status == ALR_DISK_OK) {
+        status = open_folder(replace);
+    }
+    if (status != ALR_DISK_OK || replace->folder < 0) {
         return status;
     }
-    return copy_rights(replace->path, &old, replace->mode, replace->descriptor);
+    if (!found) {
+        const mode_t first = mode == ALR_DISK_MODE_EXECUTE ? PERMISSION_BITS : NEW_FILE_MODE;
+        return create_temporary(replace, exact ? PRIVATE_MODE : first);
+    }
+    const int old_file = openat(replace->folder, name_of(replace), O_PATH | O_NOFOLLOW | O_CLOEXEC);
+    if (old_file == -1) {
+        return alr_linux_disk_reason(errno);
+    }
+    status = start_old(replace, old_file, mode);
+    (void)close(old_file); /* Nothing was written. */
+    return status;
 }
 
 void alr_disk_replace_expect(struct alr_disk_replace *replace, const struct alr_disk_stamp *stamp)
@@ -391,7 +433,7 @@ enum alr_disk_status alr_disk_replace_save(struct alr_disk_replace *replace)
 static bool is_expected(const struct alr_disk_replace *replace)
 {
     struct stat data;
-    if (stat(replace->path, &data) != 0) {
+    if (fstatat(replace->folder, name_of(replace), &data, AT_SYMLINK_NOFOLLOW) != 0) {
         return false;
     }
     const struct alr_disk_stamp now = stamp_of(&data);
@@ -422,10 +464,11 @@ enum alr_disk_status alr_disk_replace_commit(struct alr_disk_replace *replace)
     if (replace->expected && !is_expected(replace)) {
         return ALR_DISK_CHANGED;
     }
-    if (rename(replace->temporary, replace->path) != 0) {
+    if (renameat(replace->folder, replace->temporary, replace->folder, name_of(replace)) != 0) {
         return alr_linux_disk_reason(errno);
     }
     replace->temporary[0] = '\0';
+    close_folder(replace);
     return ALR_DISK_OK;
 }
 
@@ -436,7 +479,9 @@ void alr_disk_replace_stop(struct alr_disk_replace *replace)
         replace->open = false;
     }
     if (replace->temporary[0] != '\0') {
-        (void)unlink(replace->temporary); /* The write already failed, and the caller reports it. */
+        /* The write already failed, and the caller reports it. */
+        (void)unlinkat(replace->folder, replace->temporary, 0);
         replace->temporary[0] = '\0';
     }
+    close_folder(replace);
 }

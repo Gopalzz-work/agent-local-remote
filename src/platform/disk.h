@@ -86,8 +86,10 @@ void alr_disk_close(struct alr_disk_file *file);
 struct alr_disk_replace {
     void *handle;
     int descriptor;
+    int folder;    /* Linux: the folder of the file. It stays the same one if its path changes. */
     uint32_t mode; /* Linux: the permissions of the new file. */
     bool open;
+    bool folder_open;
     bool exists;   /* There is an old file. */
     bool set_mode; /* <mode> is valid. */
     bool deletes;  /* Windows: the system deletes the temporary file when its handle closes. */
@@ -97,7 +99,8 @@ struct alr_disk_replace {
     bool expected; /* <stamp> is valid. */
     struct alr_disk_stamp stamp;
     char path[ALR_MAX_FILE_PATH_BYTES]; /* Without links. */
-    char temporary[ALR_MAX_FILE_PATH_BYTES]; /* "": there is no file, or it is open and has no name (Linux). */
+    /* Linux: only the name in <folder>. "": there is no file, or it is open and has no name (Linux). */
+    char temporary[ALR_MAX_FILE_PATH_BYTES];
 };
 
 /* The new file gets the permissions of the old one. A link stays, and its file is replaced. Missing
