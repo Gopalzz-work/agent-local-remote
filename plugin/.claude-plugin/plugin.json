@@ -1,6 +1,6 @@
 {
   "name": "alr",
-  "version": "0.0.0",
+  "version": "0.1.0",
   "description": "Run commands, edit files and follow long builds on Windows and Linux PCs on the local network",
   "author": { "name": "Gopalzz-work" },
   "homepage": "https://github.com/Gopalzz-work/agent-local-remote",
