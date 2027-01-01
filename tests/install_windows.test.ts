@@ -1,5 +1,5 @@
 import { afterAll, expect, test } from "bun:test";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { run } from "./rig";
@@ -18,9 +18,14 @@ const env = { ALR_STATE_DIR: join(root, "controller") };
 const alr = (...args: string[]) => run("alr", args, env);
 let address = "";
 
+/** With the module path of PowerShell 7, Windows PowerShell cannot load its own modules. setup.ps1 corrects this itself. */
 async function powershell(args: string[], input = "") {
   const child = Bun.spawn(["powershell.exe", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", ...args], {
-    env: { ...process.env, ALR_TEST_PASSWORD_INPUT: "1" }, stdin: new Blob([input]), stdout: "pipe", stderr: "pipe",
+    env: {
+      ...process.env, ALR_TEST_PASSWORD_INPUT: "1",
+      PSModulePath: args[0] === "-Command" ? undefined : process.env.PSModulePath,
+    },
+    stdin: new Blob([input]), stdout: "pipe", stderr: "pipe",
   });
   const [out, err, code] = await Promise.all([
     new Response(child.stdout).text(), new Response(child.stderr).text(), child.exited]);
@@ -39,7 +44,8 @@ const ACCOUNT = `$me = [Security.Principal.WindowsIdentity]::GetCurrent()
   $me.Name
   ([Security.Principal.WindowsPrincipal]$me).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
   $env:USERPROFILE
-  (Get-ItemProperty 'HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Shell Folders').'Local AppData'
+  # Without this key, Windows uses the registry of the system for HKCU.
+  Test-Path "Registry::HKEY_USERS\\$($me.User.Value)\\Software"
   (Get-Location).Path`;
 
 afterAll(async () => {
@@ -75,16 +81,19 @@ step("only administrators and the system can change the files", async () => {
   expect(await rights("alr\\state")).toMatch(/^D:P(AI)?\(A;OICI;FA;;;SY\)\(A;OICI;FA;;;BA\)$/);
   if (!other) return;
   // Exit code 5: the access was refused each time.
-  const encoded = Buffer.from(`$ErrorActionPreference = 'Stop'; $refused = 0
+  // Windows permits only 1024 characters for the command line of another account, so the script is in a file.
+  const script = join(process.env.PUBLIC!, `alr-${crypto.randomUUID()}.ps1`);
+  writeFileSync(script, `$ErrorActionPreference = 'Stop'; $refused = 0
     foreach ($try in { [IO.File]::ReadAllText("$env:ProgramFiles\\alr\\state\\identity.pem") },
                      { [IO.File]::WriteAllText("$env:ProgramFiles\\alr\\x.txt", 'x') },
                      { [IO.File]::OpenWrite("$env:ProgramFiles\\alr\\alr-target.exe") }) {
       try { & $try | Out-Null } catch { if ($_.Exception.GetBaseException() -is [UnauthorizedAccessException]) { $refused++ } } }
-    if ($refused -eq 3) { exit 5 } else { exit 6 }`, "utf16le").toString("base64");
-  expect(await command(`
+    if ($refused -eq 3) { exit 5 } else { exit 6 }`);
+  const code = await command(`
     $password = ConvertTo-SecureString $env:ALR_OTHER_PASSWORD -AsPlainText -Force
     $account = New-Object Management.Automation.PSCredential '${other}', $password
-    (Start-Process powershell.exe -Credential $account -WorkingDirectory C:\\ -PassThru -Wait -ArgumentList '-NoProfile', '-NonInteractive', '-EncodedCommand', '${encoded}').ExitCode`)).toBe("5");
+    (Start-Process powershell.exe -Credential $account -WorkingDirectory C:\\ -PassThru -Wait -ArgumentList '-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', '${script}').ExitCode`).finally(() => rmSync(script));
+  expect(code).toBe("5");
 });
 
 step("a Controller connects, and commands run as the person with administrator rights", async () => {
@@ -98,7 +107,7 @@ step("a Controller connects, and commands run as the person with administrator r
   expect(administrator).toBe("True");
   const expected = await command("$env:USERPROFILE");
   expect([home, folder]).toEqual([expected, expected]);
-  expect(registry).toStartWith(expected);
+  expect(registry).toBe("True");
   // For the person who reads the log: this shows if the runner has a logged-in session.
   console.log("session:", (await alr("run", address, "(Get-Process -Id $PID).SessionId; whoami /groups | Select-String 'S-1-16'")).out);
   expect(await alr("run", address, "[Console]::Error.Write('e'); [Console]::In.ReadToEnd(); exit 7")).toMatchObject({ code: 7, err: "e" });
@@ -215,7 +224,7 @@ step("commands run in the background for a person who is not logged in", async (
   expect([administrator, session]).toEqual(["True", "0"]);
   expect(home!.toLowerCase()).toContain(other);
   expect(folder).toBe(home);
-  expect(registry).toStartWith(home!);
+  expect(registry).toBe("True");
   // An administrator has a privilege for backups, and it is turned on in such a logon. It must not open a file of the system.
   const file = join(root, "system-only");
   const rights = (text: string) => command(`$rights = New-Object Security.AccessControl.FileSecurity

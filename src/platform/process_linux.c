@@ -242,6 +242,27 @@ static bool restore_signals(void)
            sigemptyset(&none) == 0 && pthread_sigmask(SIG_SETMASK, &none, NULL) == 0;
 }
 
+/* Call it after a failed exec with a search in PATH. A folder in PATH that cannot be read also gives EACCES, and then the
+ * program is usually missing. This sets ENOENT, except if one folder has the name. */
+static void correct_search_error(const char *name)
+{
+    const char *folders = getenv("PATH"); /* NOLINT(concurrency-mt-unsafe): this process has one thread. */
+    if (errno != EACCES || folders == NULL || strchr(name, '/') != NULL) {
+        return;
+    }
+    const size_t length = strlen(folders);
+    for (size_t start = 0, end = 0; start <= length; start = end + 1) {
+        end = start + strcspn(folders + start, ":");
+        char path[ALR_MAX_PATH_BYTES];
+        const int size = snprintf(path, sizeof path, "%.*s/%s", (int)(end - start), folders + start, name);
+        if (size > 0 && (size_t)size < sizeof path && end > start && access(path, F_OK) == 0) {
+            errno = EACCES;
+            return;
+        }
+    }
+    errno = ENOENT;
+}
+
 static void run_shell(const char *shell, const char *command)
 {
     static char text[ALR_BLOCK_BYTES + POWERSHELL_EXTRA_BYTES];
@@ -253,12 +274,14 @@ static void run_shell(const char *shell, const char *command)
     } else {
         errno = E2BIG;
     }
+    correct_search_error(shell);
 }
 
 static void run_program(const struct alr_process_options *options)
 {
     if (options->command == NULL) {
         (void)execvp(options->arguments[0], (char *const *)options->arguments); /* It returns only after an error. */
+        correct_search_error(options->arguments[0]);
     } else if (options->shell != NULL) {
         run_shell(options->shell, options->command);
     } else {

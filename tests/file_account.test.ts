@@ -277,7 +277,8 @@ test.if(process.platform === "win32")("the Windows process for the files has no 
       "$([BitConverter]::ToUInt32($data, 0)) $([BitConverter]::ToUInt32($data, 4))"
       [IO.File]::GetAccessControl($env:ALR_NEW).GetOwner([Security.Principal.SecurityIdentifier]).Value -eq [Security.Principal.WindowsIdentity]::GetCurrent().User.Value`;
     const child = Bun.spawn(["powershell.exe", "-NoProfile", "-NonInteractive", "-EncodedCommand", Buffer.from(script, "utf16le").toString("base64")], {
-      env: { ...process.env, ALR_NEW: path }, stdin: "ignore", stdout: "pipe", stderr: "ignore",
+      // PowerShell 7 sets this path, and Windows PowerShell cannot load its modules with it.
+      env: { ...process.env, PSModulePath: undefined, ALR_NEW: path }, stdin: "ignore", stdout: "pipe", stderr: "ignore",
     });
     expect((await new Response(child.stdout).text()).trim().split(/\r?\n/)).toEqual(["1 23", "True"]);
   } finally {
