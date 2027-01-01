@@ -103,7 +103,7 @@ void alr_job_record_line(const struct alr_job_record *record, char line[ALR_JOB_
     if (record->state != ALR_JOB_LOST) {
         (void)snprintf(time, sizeof time, "%" PRIu64 " s", record->seconds);
     }
-    if (!record->controller_known) {
+    if (!record->own && !record->controller_known) {
         (void)snprintf(controller, sizeof controller, "unknown Controller");
     } else if (!record->own) {
         (void)snprintf(controller, sizeof controller, "%s (%08" PRIx32 ")", record->controller,
