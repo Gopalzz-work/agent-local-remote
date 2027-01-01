@@ -101,6 +101,27 @@ test.if(linux)("a cancelled command stops with its child processes", async () =>
   expect(pids.filter(runs)).toEqual([]);
 });
 
+test.if(linux)("an operation on files that does not stop after a cancel does not block the next ones for a long time", async () => {
+  const read = () => rig.alr("read", rig.address, import.meta.path, "--lines", "1");
+  expect((await read()).code).toBe(0);
+  const helper = readdirSync("/proc").filter((name) => /^\d+$/.test(name)).find((name) => {
+    try {
+      const parent = /^PPid:\s*(\d+)$/m.exec(readFileSync("/proc/" + name + "/status", "utf8"))![1];
+      return Number(parent) === rig.targetProcess && readFileSync("/proc/" + name + "/cmdline", "utf8") === "alr-target\0files\0";
+    } catch { return false; }
+  });
+  // It has the same effect as a network drive that does not answer.
+  process.kill(Number(helper), "SIGSTOP");
+  const stuck = rig.start("read", rig.address, import.meta.path);
+  await Bun.sleep(500);
+  expect((await rig.alr("ping", rig.address)).code).toBe(0);
+  stuck.kill("SIGKILL");
+  const other = rig.open("read", rig.address, import.meta.path);
+  expect(await new Response(other.stderr).text()).toContain("Another operation on files did not stop");
+  expect(await other.exited).toBe(255);
+  expect((await read()).code).toBe(0);
+}, 60_000);
+
 test.if(linux && user.uid !== 0)("root is refused if the Target Tool does not run as root", async () => {
   const result = await alr("--root", "id -u");
   expect(result.code).toBe(255);

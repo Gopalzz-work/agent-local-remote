@@ -1,5 +1,6 @@
 /* The full Target Tool: the packet reader, the login with the password, and the arguments and data of each operation.
- * Only TLS, the network and the start of programs are replaced. An unknown key must never get access. */
+ * Only TLS, the network and the start of programs are replaced. The operations on files run here, and not in the process
+ * "alr-target files" (files.c). An unknown key must never get access. */
 
 #include <stdio.h>
 #include <string.h>
