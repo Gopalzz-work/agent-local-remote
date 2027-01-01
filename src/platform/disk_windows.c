@@ -28,6 +28,8 @@ enum alr_disk_status alr_windows_disk_reason(DWORD error)
     case ERROR_WRITE_PROTECT:
     case ERROR_PRIVILEGE_NOT_HELD:
         return ALR_DISK_DENIED;
+    case ERROR_UNTRUSTED_MOUNT_POINT:
+        return ALR_DISK_UNTRUSTED_LINK;
     case ERROR_SHARING_VIOLATION:
     case ERROR_LOCK_VIOLATION:
     case ERROR_USER_MAPPED_FILE:

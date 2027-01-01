@@ -55,6 +55,8 @@ A second PC connects in the same way: install the plugin there and type the Tool
 - **False Target**: if you type the Tools Password for a false PC, that PC cannot see it, but can try to guess it later. A long password prevents this. Be careful when the window warns about a different PC.
 - **Rights of the agent**: commands and operations on files use the account of the person who did the setup of the Target. The agent can also select root on a Linux Target (`--root`). On a Windows Target, an administrator has administrator rights there.
 
+- **Links on a Windows Target**: if an administrator did the setup, operations on files do not follow a junction that a program without administrator rights made. So such a program cannot lead the agent to files of the system. Commands (`alr run`) still follow it. Microsoft promises this only for junctions. In the **developer mode** of Windows, each program can also make symbolic links, and an older Windows version can possibly follow them. Turn off the developer mode on a Target with programs or accounts that you do not trust.
+
 ## Present limits
 
 - No screen, mouse or keyboard control, and no full-screen terminal programs such as `vim`.
@@ -62,6 +64,7 @@ A second PC connects in the same way: install the plugin there and type the Tool
 - No Target outside the local network, and no automatic search for Targets.
 - Linux Targets need systemd and a local account. The setup changes the firewalls ufw and firewalld only.
 - When nobody is logged in on a Windows Target, network drives and some saved passwords are not available to commands and to operations on files. When an administrator is logged in, network drives usually have no drive letter there, but their full path (`\\server\share`) can work.
+- On a Windows Target with an administrator account, operations on files also refuse good junctions that a program without administrator rights made, for example the ones of `pnpm` in `node_modules`. Use the real path, or `alr run`. If Windows is too old for this protection, all operations on files give an error: install the updates of Windows.
 - An operation on files that hangs, for example on a network drive, stops the operations on files of all Controllers on that Target. It ends 30 seconds after you stop it.
 - If a copy to a Linux folder on NFS or FAT ends by force, a file `.alr-*.tmp` can stay there. You can delete it when no copy runs.
 - Jobs do not continue after a restart of the Target.

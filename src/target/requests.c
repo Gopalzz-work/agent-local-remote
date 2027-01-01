@@ -13,6 +13,7 @@ static size_t first;
 static bool refuses;
 static bool holds;
 static bool from_tool;
+static const char *tool_problem; /* See alr_requests_from_tool. */
 
 static const char not_started[] =
     "The Target Tool starts a new version now. The operation did not start. Try it again.";
@@ -24,6 +25,10 @@ static bool permitted(struct alr_request *request)
     const char *version = request->stream->link->version;
     if (refuses) {
         alr_request_finish(request, ALR_STATUS_RESTARTS, 0, not_started);
+        return false;
+    }
+    if (tool_problem != NULL) {
+        alr_request_finish(request, ALR_STATUS_FAILED, 0, tool_problem);
         return false;
     }
     if (alr_release_newer(alr_release_oldest_controller(), version)) {
@@ -122,9 +127,10 @@ static void start(struct alr_request *request, struct alr_stream *stream)
     alr_stream_consume(stream, content.size);
 }
 
-void alr_requests_from_tool(void)
+void alr_requests_from_tool(const char *problem)
 {
     from_tool = true;
+    tool_problem = problem;
 }
 
 bool alr_requests_accept(struct alr_link *link)

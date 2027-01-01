@@ -17,4 +17,9 @@ bool alr_account_select(const char *account);
  * the process has administrator rights. On Linux, the change of the user did all of this. False: do not continue. */
 bool alr_account_limit(void);
 
+/* For the same process, before it opens a path. If it has administrator rights on Windows, the system then refuses each
+ * link that a program without these rights made (ALR_DISK_UNTRUSTED_LINK). In each other case nothing changes. False: this
+ * version of Windows cannot do it. */
+bool alr_account_refuse_links(void);
+
 #endif

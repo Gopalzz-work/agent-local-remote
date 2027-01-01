@@ -2,7 +2,7 @@
 // person. It needs sudo with no password, so it runs only with ALR_SUDO_TESTS=1, on a CI runner or in a container.
 // install_windows.test.ts has the same test for Windows.
 import { afterAll, beforeAll, beforeEach, expect, test } from "bun:test";
-import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, readlinkSync, renameSync, statSync, symlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, readlinkSync, renameSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { userInfo } from "node:os";
 import { join } from "node:path";
 import { Rig } from "./rig";
@@ -268,6 +268,89 @@ async function powershell(script: string) {
   const [out, err, code] = await Promise.all([new Response(child.stdout).text(), new Response(child.stderr).text(), child.exited]);
   expect({ code, err }).toEqual({ code: 0, err: "" });
   return out.trim().replaceAll("\r\n", "\n");
+}
+
+const other = process.env.ALR_OTHER_USER;
+/** Runs a script as the second account, which has no administrator rights. */
+async function asOther(folder: string, script: string) {
+  const path = join(folder, "script.ps1");
+  writeFileSync(path, "$ErrorActionPreference = 'Stop'; " + script);
+  await powershell(`$password = ConvertTo-SecureString $env:ALR_OTHER_PASSWORD -AsPlainText -Force
+    $account = New-Object Management.Automation.PSCredential '${other}', $password
+    $process = Start-Process powershell.exe -Credential $account -WorkingDirectory C:\\ -PassThru -Wait \`
+      -ArgumentList '-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', '"${path}"'
+    if ($process.ExitCode -ne 0) { throw "exit code $($process.ExitCode)" }`);
+}
+
+// The Target Tool must have administrator rights here, and the second account must not. So only CI runs it.
+// "junction": each account can make one. "link": Windows permits it to each account only in the developer mode.
+for (const kind of ["junction", "link"]) {
+  test.if(process.platform === "win32" && other !== undefined)(`a ${kind} of a program without administrator rights does not lead an administrator`, async () => {
+    const windows = await Rig.start();
+    const shared = join(process.env.PUBLIC!, `alr-${crypto.randomUUID()}`);
+    const mode = "HKLM:\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\AppModelUnlock";
+    let old = "";
+    try {
+      const secret = join(windows.root, "closed");
+      const local = join(windows.root, "here");
+      mkdirSync(join(secret, "inner"), { recursive: true });
+      mkdirSync(shared);
+      mkdirSync(local);
+      for (const file of ["file", "inner/file"]) writeFileSync(join(secret, file), "secret\n");
+      writeFileSync(join(local, "mine"), "mine\n");
+      writeFileSync(join(shared, "mine"), "mine\n");
+      // Each account can change this folder, as a folder that is made in C:\.
+      expect(await powershell(`$rights = [IO.Directory]::GetAccessControl('${shared}')
+        $rights.AddAccessRule((New-Object Security.AccessControl.FileSystemAccessRule([Security.Principal.SecurityIdentifier]'S-1-5-11', 'Modify', 'ContainerInherit, ObjectInherit', 'None', 'Allow')))
+        [IO.Directory]::SetAccessControl('${shared}', $rights)
+        ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)`)).toBe("True");
+      if (kind === "link") {
+        old = await powershell(`(Get-ItemProperty '${mode}' -ErrorAction SilentlyContinue).AllowDevelopmentWithoutDevLicense
+          New-Item -Force '${mode}' | Out-Null; Set-ItemProperty '${mode}' AllowDevelopmentWithoutDevLicense 1 -Type DWord`);
+      }
+      const make = (name: string) => `cmd /c mklink ${kind === "link" ? "/D" : "/J"} "${shared}\\${name}" "${secret}"; if ($LASTEXITCODE -ne 0) { exit 1 }`;
+      await asOther(shared, make("out"));
+      await powershell(make("good") + " | Out-Null");
+      const state = () => readdirSync(secret, { recursive: true }).map(String).sort().join() + readFileSync(join(secret, "file")) + readFileSync(join(secret, "inner/file"));
+      const before = state();
+
+      // Without the protection, the same path works: a command has the same account and the same rights.
+      const a = windows.address;
+      expect(await windows.alr("run", a, `Get-Content '${shared}\\out\\file'`)).toMatchObject({ code: 0, out: "secret\r\n" });
+      // A link of an administrator works.
+      expect(await windows.alr("read", a, join(shared, "good/file"))).toMatchObject({ code: 0, out: "secret\n" });
+
+      const out = (name: string) => join(shared, "out", name);
+      for (const args of [
+        ["read", a, out("file")], ["write", a, out("file")], ["write", a, out("new")], ["write", a, out("a\\b")],
+        ["edit", a, out("file"), "--version", "0000000000000000", "--old", "secret", "--new", "bad"],
+        ["list", a, join(shared, "out")], ["list", a, out("inner")], ["find", a, join(shared, "out"), "*"], ["search", a, out("file"), "secret"],
+        ["move", a, join(shared, "mine"), out("moved")], ["move", a, out("file"), join(shared, "moved")],
+        ["delete", a, out("file")], ["delete", a, out("inner"), "--folder"],
+        ["push", a, join(local, "mine"), out("new")], ["push", a, local, out("new")], ["push", a, local, join(shared, "out")],
+        ["pull", a, out("file"), join(local, "pulled")], ["pull", a, out("inner"), join(local, "pulled")],
+      ]) {
+        const { code, err } = await windows.alr(...args);
+        expect({ args, code, err }).toEqual({ args, code: 255, err: expect.stringMatching(/a program without administrator rights made.*use alr run/) });
+      }
+      expect(state()).toBe(before);
+      expect(readdirSync(shared).sort()).toEqual(["good", "mine", "out", "script.ps1"]);
+
+      // Inside a folder it is a link as each other one: a list shows it, and nothing follows it.
+      expect((await windows.alr("list", a, shared)).out).toMatch(/link.*\tout\r?\n/);
+      expect((await windows.alr("find", a, shared, "file")).out).toBe("");
+      expect((await windows.alr("search", a, shared, "secret")).out).toBe("");
+      expect((await windows.alr("pull", a, shared, join(local, "copy"))).code).toBe(0);
+      expect(readdirSync(join(local, "copy")).sort()).toEqual(["mine", "script.ps1"]);
+      expect((await windows.alr("delete", a, shared, "--folder")).code).toBe(0);
+      expect(existsSync(shared)).toBeFalse();
+      expect(state()).toBe(before);
+    } finally {
+      if (kind === "link") await powershell(old ? `Set-ItemProperty '${mode}' AllowDevelopmentWithoutDevLicense ${old}` : `Remove-ItemProperty '${mode}' AllowDevelopmentWithoutDevLicense -ErrorAction SilentlyContinue`);
+      rmSync(shared, { recursive: true, force: true });
+      await windows.stop();
+    }
+  });
 }
 
 test.if(process.platform === "win32")("the Windows process for the files has no privilege that passes access rights, and its files have the correct owner", async () => {

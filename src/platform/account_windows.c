@@ -320,6 +320,20 @@ static bool set_owner(HANDLE token)
     return elevated || SetTokenInformation(token, TokenOwner, &owner, sizeof owner) != 0;
 }
 
+bool alr_account_refuse_links(void)
+{
+    HANDLE token = NULL;
+    bool elevated = false;
+    PROCESS_MITIGATION_REDIRECTION_TRUST_POLICY policy = {.EnforceRedirectionTrust = 1};
+    if (!OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &token)) {
+        return false;
+    }
+    const bool known = is_elevated(token, &elevated);
+    (void)CloseHandle(token); /* The process keeps its token. */
+    return known &&
+           (!elevated || SetProcessMitigationPolicy(ProcessRedirectionTrustPolicy, &policy, sizeof policy) != 0);
+}
+
 bool alr_account_limit(void)
 {
     HANDLE token = NULL;

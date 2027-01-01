@@ -43,6 +43,9 @@ const char *alr_disk_text(enum alr_disk_status status)
         return "There is a link at this place. A copy does not follow links in the destination folder.";
     case ALR_DISK_OTHER_CASE:
         return "The folder has an entry with the same name in other upper and lower case letters.";
+    case ALR_DISK_UNTRUSTED_LINK:
+        return "The path has a junction or a link that a program without administrator rights made. Operations on files of an "
+               "administrator do not follow it. Use the real path, or use alr run.";
     case ALR_DISK_FAILED:
     default:
         return "The system reported an error for the file.";

@@ -72,6 +72,7 @@ alr pull pi /home/me/app/log ./log
 - Links are not copied. A `note:` on stderr means that the result is not complete.
 - `alr list`, `alr move` and `alr delete <target> <path> [--folder]` do the rest.
 - **Files of the system on Linux**: all of these commands have only the rights of the person, as `alr run`. If the error says that the system does not permit the access, put `--root` at the end: `alr write pi /etc/app.conf --root < app.conf`. New files then belong to root. Do not use `--root` in a folder that other accounts can change, because a link there can lead to each file.
+- **Junctions on Windows**: if the error says that a program without administrator rights made a junction or a link in the path, alr does not follow it. This is a protection and not a missing file. `pnpm` makes such junctions in `node_modules`. Use the real path, or `alr run`, but only if you know where the link leads: `alr run <target> '(Get-Item <link>).Target'`.
 - Network drives of a Windows Target often work only with their full path (`//server/share/file`), and only while the person is logged in there.
 
 ## Scripts: many steps in one call

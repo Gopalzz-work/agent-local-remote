@@ -123,6 +123,11 @@ bool alr_account_limit(void)
     return true;
 }
 
+bool alr_account_refuse_links(void)
+{
+    return true;
+}
+
 const char *alr_account_script(const struct alr_account *account)
 {
     return strcmp(file_name(account->shell), "fish") == 0 ? fish_script : "exec \"$@\"";

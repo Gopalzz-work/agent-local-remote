@@ -42,6 +42,8 @@ enum alr_disk_status {
     ALR_DISK_NAME,
     ALR_DISK_LINK,
     ALR_DISK_OTHER_CASE,
+    /* Only after alr_account_refuse_links. */
+    ALR_DISK_UNTRUSTED_LINK,
     ALR_DISK_FAILED
 };
 
