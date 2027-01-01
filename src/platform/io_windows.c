@@ -365,7 +365,7 @@ static struct alr_io *wait_for_pipe(const struct backlog *backlog, DWORD first)
         return NULL;
     }
     io->pipe = CreateNamedPipeW(backlog->name, PIPE_ACCESS_DUPLEX | FILE_FLAG_OVERLAPPED | first,
-                                PIPE_TYPE_BYTE | PIPE_READMODE_BYTE | PIPE_WAIT | PIPE_REJECT_REMOTE_CLIENTS,
+                                PIPE_TYPE_BYTE | PIPE_REJECT_REMOTE_CLIENTS,
                                 PIPE_UNLIMITED_INSTANCES, ALR_IO_BUFFER_BYTES, ALR_IO_BUFFER_BYTES, 0,
                                 &attributes);
     (void)LocalFree(attributes.lpSecurityDescriptor); /* It fails only for a wrong pointer. */
@@ -508,7 +508,7 @@ struct alr_io *alr_windows_pipe(bool to_other, HANDLE *other)
     }
     const DWORD direction = to_other ? PIPE_ACCESS_OUTBOUND : PIPE_ACCESS_INBOUND;
     io->pipe = CreateNamedPipeW(wide, direction | FILE_FLAG_OVERLAPPED | FILE_FLAG_FIRST_PIPE_INSTANCE,
-                                PIPE_TYPE_BYTE | PIPE_READMODE_BYTE | PIPE_WAIT | PIPE_REJECT_REMOTE_CLIENTS,
+                                PIPE_TYPE_BYTE | PIPE_REJECT_REMOTE_CLIENTS,
                                 1, ALR_IO_BUFFER_BYTES, ALR_IO_BUFFER_BYTES, 0, &attributes);
     (void)LocalFree(attributes.lpSecurityDescriptor); /* It fails only for a wrong pointer. */
     if (io->pipe != INVALID_HANDLE_VALUE) {

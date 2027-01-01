@@ -1,3 +1,4 @@
+import { dlopen, type Pointer } from "bun:ffi";
 import { afterAll, beforeAll, expect, test } from "bun:test";
 import {
   chmodSync, closeSync, existsSync, ftruncateSync, lstatSync, mkdirSync, openSync, readdirSync, readFileSync, rmSync,
@@ -351,6 +352,30 @@ async function send(path: string, ...parts: Part[]) {
   client.close();
   return answer;
 }
+
+/** The pipes of this process belong to its user. Without this, the pipes of an administrator belong to the group of the
+ * administrators, and alr refuses a Broker that another account owns. */
+function ownNewPipes() {
+  const { symbols: kernel } = dlopen("kernel32.dll", {
+    GetCurrentProcess: { returns: "ptr" }, CloseHandle: { args: ["ptr"], returns: "i32" },
+  });
+  const { symbols: access } = dlopen("advapi32.dll", {
+    OpenProcessToken: { args: ["ptr", "u32", "ptr"], returns: "i32" },
+    GetTokenInformation: { args: ["ptr", "i32", "ptr", "u32", "ptr"], returns: "i32" },
+    SetTokenInformation: { args: ["ptr", "i32", "ptr", "u32"], returns: "i32" },
+  });
+  const [TOKEN_QUERY, TOKEN_ADJUST_DEFAULT, TokenUser, TokenOwner] = [0x8, 0x80, 1, 4];
+  const token = new BigUint64Array(1);
+  const user = new Uint8Array(256); // TOKEN_USER starts with the pointer that TOKEN_OWNER has.
+  const size = new Uint32Array(1);
+  if (!access.OpenProcessToken(kernel.GetCurrentProcess(), TOKEN_QUERY | TOKEN_ADJUST_DEFAULT, token)) throw new Error("No token");
+  const handle = Number(token[0]) as Pointer;
+  const good = access.GetTokenInformation(handle, TokenUser, user, user.length, size)
+    && access.SetTokenInformation(handle, TokenOwner, user, size[0]!);
+  kernel.CloseHandle(handle);
+  if (!good) throw new Error("The owner of new pipes did not change.");
+}
+if (windows) ownNewPipes();
 
 /** Runs alr pull with a false Broker that sends the records. */
 async function pullFrom(path: string, ...parts: Part[]) {
