@@ -27,7 +27,8 @@ enum {
     EXECUTE_BITS = 0111,
     PERMISSION_BITS = 0777,
     MODE_BITS = 07777,
-    ACL_BYTES = 4096
+    ACL_BYTES = 4096,
+    DESCRIPTOR_PATH_BYTES = 32
 };
 
 static const char access_list[] = "system.posix_acl_access";
@@ -213,21 +214,87 @@ static enum alr_disk_status copy_rights(const char *path, const struct stat *old
     return fsetxattr(file, access_list, list, (size_t)size, 0) == 0 ? ALR_DISK_OK : ALR_DISK_RIGHTS;
 }
 
-/* Makes the temporary file. Its name is short, because the name of the old file can have the full length. */
-static enum alr_disk_status create_temporary(struct alr_disk_replace *replace, mode_t mode)
+/* Finds a name for the temporary file. It is short, because the name of the old file can have the full length. */
+static bool set_temporary(struct alr_disk_replace *replace)
 {
     static uint32_t counter;
     const char *slash = strrchr(replace->path, '/');
-    if (slash == NULL) {
-        return ALR_DISK_BAD_PATH;
+    const int folder = slash == NULL ? 0 : (int)(slash - replace->path);
+    counter++;
+    const int length = snprintf(replace->temporary, sizeof replace->temporary, "%.*s/.alr-%lx-%lx-%x.tmp", folder,
+                                replace->path, (unsigned long)getpid(), (unsigned long)alr_platform_now_ms(),
+                                (unsigned)counter);
+    return slash != NULL && length > 0 && (size_t)length < sizeof replace->temporary;
+}
+
+/* Linux before 6.0 does not use the umask for a file without a name on some volumes. An access list of the folder has
+ * priority over the umask. */
+static bool use_mask(int file)
+{
+    struct stat data;
+    const mode_t mask = umask(0);
+    (void)umask(mask); /* It returns the mask that this function set. */
+    if (fstat(file, &data) != 0) {
+        return false;
     }
-    const int folder = (int)(slash - replace->path);
+    return (data.st_mode & mask) == 0 || fgetxattr(file, access_list, NULL, 0) >= 0 ||
+           fchmod(file, data.st_mode & (mode_t)MODE_BITS & ~mask) == 0;
+}
+
+/* Makes a file without a name in the folder. The system deletes it if the process ends before the commit. False: the
+ * volume does not permit it, for example NFS or FAT. */
+static bool create_unnamed(struct alr_disk_replace *replace, mode_t mode)
+{
+    char folder[ALR_MAX_FILE_PATH_BYTES];
+    const char *slash = strrchr(replace->path, '/');
+    if (slash == NULL) {
+        return false;
+    }
+    const size_t length = slash == replace->path ? 1 : (size_t)(slash - replace->path);
+    alr_copy(folder, replace->path, length);
+    folder[length] = '\0';
+    const int file = open(folder, O_TMPFILE | O_WRONLY | O_CLOEXEC, mode);
+    if (file == -1) {
+        return false;
+    }
+    if (!use_mask(file)) {
+        (void)close(file); /* It has no data. */
+        return false;
+    }
+    replace->descriptor = file;
+    replace->open = true;
+    return true;
+}
+
+/* Gives a name to the file of create_unnamed. Linux cannot put it in the place of the old file in one step. */
+static enum alr_disk_status name_file(struct alr_disk_replace *replace)
+{
+    char file[DESCRIPTOR_PATH_BYTES];
+    (void)snprintf(file, sizeof file, "/proc/self/fd/%d", replace->descriptor); /* It always fits. */
     for (int i = 0; i < ALR_TEMPORARY_NAME_TRIES; i++) {
-        counter++;
-        const int length = snprintf(replace->temporary, sizeof replace->temporary, "%.*s/.alr-%lx-%lx-%x.tmp", folder,
-                                    replace->path, (unsigned long)getpid(),
-                                    (unsigned long)alr_platform_now_ms(), (unsigned)counter);
-        if (length <= 0 || (size_t)length >= sizeof replace->temporary) {
+        if (!set_temporary(replace)) {
+            replace->temporary[0] = '\0';
+            return ALR_DISK_BAD_PATH;
+        }
+        if (linkat(AT_FDCWD, file, AT_FDCWD, replace->temporary, AT_SYMLINK_FOLLOW) == 0) {
+            return ALR_DISK_OK;
+        }
+        const int error = errno;
+        replace->temporary[0] = '\0'; /* This file belongs to another program. */
+        if (error != EEXIST) {
+            return alr_linux_disk_reason(error);
+        }
+    }
+    return ALR_DISK_FAILED;
+}
+
+static enum alr_disk_status create_temporary(struct alr_disk_replace *replace, mode_t mode)
+{
+    if (create_unnamed(replace, mode)) {
+        return ALR_DISK_OK;
+    }
+    for (int i = 0; i < ALR_TEMPORARY_NAME_TRIES; i++) {
+        if (!set_temporary(replace)) {
             replace->temporary[0] = '\0';
             return ALR_DISK_BAD_PATH;
         }
@@ -341,10 +408,15 @@ enum alr_disk_status alr_disk_replace_commit(struct alr_disk_replace *replace)
         const bool saved = (!replace->set_mode || fchmod(replace->descriptor, (mode_t)replace->mode) == 0) &&
                            (replace->no_wait || fsync(replace->descriptor) == 0);
         const int error = errno;
+        const enum alr_disk_status named =
+            saved && replace->temporary[0] == '\0' ? name_file(replace) : ALR_DISK_OK;
         const bool closed = close(replace->descriptor) == 0;
         replace->open = false;
         if (!saved || !closed) {
             return alr_linux_disk_reason(saved ? errno : error);
+        }
+        if (named != ALR_DISK_OK) {
+            return named;
         }
     }
     if (replace->expected && !is_expected(replace)) {

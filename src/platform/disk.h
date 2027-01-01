@@ -79,7 +79,8 @@ enum alr_disk_status alr_disk_read(struct alr_disk_file *file, uint8_t *data, si
 void alr_disk_close(struct alr_disk_file *file);
 
 /* A new version of a file. The data goes to a temporary file in the same folder. The path has the old
- * file until alr_disk_replace_commit puts the full new file there in one step. */
+ * file until alr_disk_replace_commit puts the full new file there in one step. If the process ends before the commit, the
+ * system deletes the temporary file. Some volumes cannot do this (Linux: NFS and FAT), and the file then stays. */
 struct alr_disk_replace {
     void *handle;
     int descriptor;
@@ -87,13 +88,14 @@ struct alr_disk_replace {
     bool open;
     bool exists;   /* There is an old file. */
     bool set_mode; /* <mode> is valid. */
+    bool deletes;  /* Windows: the system deletes the temporary file when its handle closes. */
     /* The caller can set it before the commit: the commit does not wait for the disk. This is much faster for
      * many small files, but after a power failure the file can be empty. */
     bool no_wait;
     bool expected; /* <stamp> is valid. */
     struct alr_disk_stamp stamp;
     char path[ALR_MAX_FILE_PATH_BYTES]; /* Without links. */
-    char temporary[ALR_MAX_FILE_PATH_BYTES];
+    char temporary[ALR_MAX_FILE_PATH_BYTES]; /* "": there is no file, or it is open and has no name (Linux). */
 };
 
 /* The new file gets the permissions of the old one. A link stays, and its file is replaced. Missing

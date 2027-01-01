@@ -6,7 +6,7 @@ import {
 } from "node:fs";
 import { dirname, join, relative } from "node:path";
 import { Client, hello, open, packet, result, Type } from "./broker_client";
-import { program, Rig } from "./rig";
+import { program, Rig, unfinished } from "./rig";
 
 const ERROR = 255;
 const windows = process.platform === "win32";
@@ -44,7 +44,7 @@ function content(root: string) {
   }).sort();
 }
 /** The files of a copy that is not complete. */
-const rest = (path: string) => readdirSync(path).filter((name) => name.startsWith(".alr-"));
+const rest = unfinished;
 async function until(what: () => boolean) {
   for (let i = 0; i < 400 && !what(); i++) await Bun.sleep(50);
   expect(what()).toBe(true);
@@ -177,8 +177,8 @@ test("a stopped copy leaves the old file and no file that looks complete", async
   await until(() => rest(back).length > 0);
   pulling.kill();
   await pulling.exited;
-  // The process had no time to delete its temporary file.
-  expect(readdirSync(back).filter((name) => !/^[.]alr-.*[.]tmp$/.test(name))).toEqual([]);
+  // The process had no time to delete its temporary file, so the system does it.
+  await until(() => readdirSync(back).length === 0);
   rmSync(root, { recursive: true });
 }, 300_000);
 

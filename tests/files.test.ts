@@ -4,7 +4,7 @@ import {
 } from "node:fs";
 import { join } from "node:path";
 import { $ } from "bun";
-import { program, Rig } from "./rig";
+import { program, Rig, unfinished } from "./rig";
 
 // Each error of alr itself.
 const ERROR = 255;
@@ -25,7 +25,7 @@ function put(name: string, content: string | Uint8Array) {
   return path;
 }
 /** The temporary files of the Target Tool. */
-const rest = (path = folder) => readdirSync(path).filter((name) => name.startsWith(".alr-"));
+const rest = (path = folder) => unfinished(path);
 const windows = process.platform === "win32";
 const read = (path: string, ...more: string[]) => rig.alr("--full", "read", rig.address, path, ...more);
 
@@ -68,6 +68,26 @@ test("a UTF-16 file is read as UTF-8", async () => {
   expect((await read(put("be.txt", Buffer.from(little).swap16()))).out).toBe(text);
   const damaged = Buffer.concat([Buffer.from("\ufeffa\ud800b\udc00", "utf16le"), Buffer.from("c")]);
   expect((await read(put("damaged.txt", damaged))).out).toBe("a\ufffdb\ufffd\ufffd");
+});
+
+test("a process for the files that is stopped by force leaves no temporary file and no change", async () => {
+  const own = join(folder, "stopped");
+  mkdirSync(own);
+  writeFileSync(join(own, "old.txt"), "old\n");
+  for (const name of ["old.txt", "new.txt"]) {
+    const child = rig.open("write", rig.address, join(own, name));
+    child.stdin.write("x".repeat(1_000_000));
+    await child.stdin.flush();
+    for (let i = 0; i < 100 && rest(own).length === 0; i++) await Bun.sleep(50);
+    expect(rest(own)).toHaveLength(1);
+    process.kill((await rig.filesProcess())!, "SIGKILL");
+    child.stdin.end();
+    const err = await new Response(child.stderr).text();
+    expect({ code: await child.exited, err }).toEqual({
+      code: ERROR, err: "error: The process for the files of the Target ended before the result.\n" });
+    expect(readdirSync(own)).toEqual(["old.txt"]);
+    expect(readFileSync(join(own, "old.txt"), "utf8")).toBe("old\n");
+  }
 });
 
 test("a wrong path gives a clear error", async () => {

@@ -199,6 +199,17 @@ enum alr_disk_status alr_windows_create_folders(wchar_t *path)
     return alr_windows_disk_reason(error);
 }
 
+/* While this is on, the system deletes the file when its handle closes, also after a forced end of the process. */
+static bool set_deletes(struct alr_disk_replace *replace, bool on)
+{
+    FILE_DISPOSITION_INFO info = {.DeleteFile = on};
+    if (!SetFileInformationByHandle(replace->handle, FileDispositionInfo, &info, sizeof info)) {
+        return false;
+    }
+    replace->deletes = on;
+    return true;
+}
+
 /* Makes the temporary file. Its name is short, because the name of the old file can have the full length. */
 static enum alr_disk_status create_temporary(struct alr_disk_replace *replace, DWORD attributes)
 {
@@ -219,11 +230,12 @@ static enum alr_disk_status create_temporary(struct alr_disk_replace *replace, D
             replace->temporary[0] = '\0';
             return ALR_DISK_BAD_PATH;
         }
-        HANDLE file = CreateFileW(wide, GENERIC_WRITE | WRITE_DAC, 0, NULL, CREATE_NEW,
+        HANDLE file = CreateFileW(wide, GENERIC_WRITE | WRITE_DAC | DELETE, 0, NULL, CREATE_NEW,
                                   attributes == 0 ? FILE_ATTRIBUTE_NORMAL : attributes, NULL);
         if (file != INVALID_HANDLE_VALUE) {
             replace->handle = file;
             replace->open = true;
+            (void)set_deletes(replace, true); /* Without it, only a forced end leaves the file. */
             return ALR_DISK_OK;
         }
         const DWORD error = GetLastError();
@@ -285,6 +297,7 @@ enum alr_disk_status alr_disk_replace_start(const char *path, struct alr_disk_re
     replace->exists = false;
     replace->no_wait = false;
     replace->set_mode = false;
+    replace->deletes = false;
     replace->expected = false;
     replace->temporary[0] = '\0';
     enum alr_disk_status status = alr_windows_disk_path(path, wide);
@@ -378,7 +391,8 @@ enum alr_disk_status alr_disk_replace_commit(struct alr_disk_replace *replace)
         return ALR_DISK_BAD_PATH;
     }
     if (replace->open) {
-        const bool saved = replace->no_wait || FlushFileBuffers(replace->handle) != 0;
+        const bool saved = (replace->no_wait || FlushFileBuffers(replace->handle) != 0) &&
+                           (!replace->deletes || set_deletes(replace, false));
         const DWORD error = GetLastError();
         const bool closed = CloseHandle(replace->handle) != 0;
         replace->open = false;
@@ -406,7 +420,7 @@ void alr_disk_replace_stop(struct alr_disk_replace *replace)
         (void)CloseHandle(replace->handle); /* The data is not necessary. */
         replace->open = false;
     }
-    if (replace->temporary[0] != '\0' && alr_windows_wide(replace->temporary, temporary, PATH_CHARS)) {
+    if (replace->temporary[0] != '\0' && !replace->deletes && alr_windows_wide(replace->temporary, temporary, PATH_CHARS)) {
         (void)DeleteFileW(temporary); /* The write already failed, and the caller reports it. */
     }
     replace->temporary[0] = '\0';
