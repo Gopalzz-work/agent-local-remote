@@ -259,12 +259,29 @@ only("an account that does not exist gives the same error as a command, and neve
   }
 });
 
-test.if(process.platform === "win32")("the Windows process for the files has no privilege that passes access rights, and its files belong to the person", async () => {
+/** Runs a script in Windows PowerShell and returns its output. */
+async function powershell(script: string) {
+  const child = Bun.spawn(["powershell.exe", "-NoProfile", "-NonInteractive", "-EncodedCommand", Buffer.from("$ProgressPreference = 'SilentlyContinue'; $ErrorActionPreference = 'Stop'; " + script, "utf16le").toString("base64")], {
+    // PowerShell 7 sets this path, and Windows PowerShell cannot load its modules with it.
+    env: { ...process.env, PSModulePath: undefined }, stdin: "ignore", stdout: "pipe", stderr: "pipe",
+  });
+  const [out, err, code] = await Promise.all([new Response(child.stdout).text(), new Response(child.stderr).text(), child.exited]);
+  expect({ code, err }).toEqual({ code: 0, err: "" });
+  return out.trim().replaceAll("\r\n", "\n");
+}
+
+test.if(process.platform === "win32")("the Windows process for the files has no privilege that passes access rights, and its files have the correct owner", async () => {
   const windows = await Rig.start();
   try {
     const path = join(windows.root, "new");
-    expect(await windows.alrInput("x", "write", windows.address, path)).toMatchObject({ code: 0, err: "" });
-    // 23 is SeChangeNotifyPrivilege. The last line has the owner of the file and the person.
+    const old = join(windows.root, "old");
+    await powershell(`Set-Content '${old}' 'old'; $rights = [IO.File]::GetAccessControl('${old}')
+      $rights.SetOwner([Security.Principal.WindowsIdentity]::GetCurrent().User); [IO.File]::SetAccessControl('${old}', $rights)`);
+    for (const file of [path, old]) {
+      expect(await windows.alrInput("x", "write", windows.address, file)).toMatchObject({ code: 0, err: "" });
+    }
+    // 23 is SeChangeNotifyPrivilege. An administrator is not the owner of a new file, because each program of the person could
+    // then change it without administrator rights. An old file keeps its owner.
     const script = `
       Add-Type -Namespace Alr -Name Native -MemberDefinition @'
         [DllImport("advapi32.dll", SetLastError = true)] public static extern bool OpenProcessToken(IntPtr process, uint access, out IntPtr token);
@@ -275,12 +292,11 @@ test.if(process.platform === "win32")("the Windows process for the files has no 
       if (![Alr.Native]::OpenProcessToken((Get-Process -Id $id).Handle, 8, [ref]$token)) { exit 1 }
       if (![Alr.Native]::GetTokenInformation($token, 3, $data, 1024, [ref]$used)) { exit 1 }
       "$([BitConverter]::ToUInt32($data, 0)) $([BitConverter]::ToUInt32($data, 4))"
-      [IO.File]::GetAccessControl($env:ALR_NEW).GetOwner([Security.Principal.SecurityIdentifier]).Value -eq [Security.Principal.WindowsIdentity]::GetCurrent().User.Value`;
-    const child = Bun.spawn(["powershell.exe", "-NoProfile", "-NonInteractive", "-EncodedCommand", Buffer.from(script, "utf16le").toString("base64")], {
-      // PowerShell 7 sets this path, and Windows PowerShell cannot load its modules with it.
-      env: { ...process.env, PSModulePath: undefined, ALR_NEW: path }, stdin: "ignore", stdout: "pipe", stderr: "ignore",
-    });
-    expect((await new Response(child.stdout).text()).trim().split(/\r?\n/)).toEqual(["1 23", "True"]);
+      $me = [Security.Principal.WindowsIdentity]::GetCurrent()
+      $normal = if (([Security.Principal.WindowsPrincipal]$me).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) { 'S-1-5-32-544' } else { $me.User.Value }
+      [IO.File]::GetAccessControl('${path}').GetOwner([Security.Principal.SecurityIdentifier]).Value -eq $normal
+      [IO.File]::GetAccessControl('${old}').GetOwner([Security.Principal.SecurityIdentifier]).Value -eq $me.User.Value`;
+    expect((await powershell(script)).split("\n")).toEqual(["1 23", "True", "True"]);
   } finally {
     await windows.stop();
   }

@@ -13,8 +13,8 @@
 bool alr_account_select(const char *account);
 
 /* For the process that works with the files of the person. Call it first. On Windows, this process loses each privilege
- * that passes the access rights of a file, and its new files belong to the person and not to the administrators. On
- * Linux, the change of the user did all of this. False: do not continue. */
+ * that passes the access rights of a file. Its new files belong to the person, or to the group of the administrators if
+ * the process has administrator rights. On Linux, the change of the user did all of this. False: do not continue. */
 bool alr_account_limit(void);
 
 #endif

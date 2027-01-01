@@ -296,19 +296,37 @@ static bool remove_privileges(HANDLE token)
     return AdjustTokenPrivileges(token, FALSE, &own.list, 0, NULL, NULL) != 0 && GetLastError() == ERROR_SUCCESS;
 }
 
-bool alr_account_limit(void)
+/* True: the process has administrator rights. */
+static bool is_elevated(HANDLE token, bool *elevated)
+{
+    TOKEN_ELEVATION elevation = {0};
+    DWORD size = 0;
+    const bool good = GetTokenInformation(token, TokenElevation, &elevation, sizeof elevation, &size) != 0;
+    *elevated = elevation.TokenIsElevated != 0;
+    return good;
+}
+
+/* The owner of a file can always change its access list. So a file of an administrator keeps the normal owner, the group
+ * of the administrators. With the person as owner, each program of the person could change it without these rights. */
+static bool set_owner(HANDLE token)
 {
     union alr_token_user user;
     DWORD size = 0;
+    bool elevated = false;
+    if (!is_elevated(token, &elevated) || !GetTokenInformation(token, TokenUser, &user, sizeof user, &size)) {
+        return false;
+    }
+    TOKEN_OWNER owner = {.Owner = user.user.User.Sid};
+    return elevated || SetTokenInformation(token, TokenOwner, &owner, sizeof owner) != 0;
+}
+
+bool alr_account_limit(void)
+{
     HANDLE token = NULL;
     if (!OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY | TOKEN_ADJUST_PRIVILEGES | TOKEN_ADJUST_DEFAULT, &token)) {
         return false;
     }
-    bool good = GetTokenInformation(token, TokenUser, &user, sizeof user, &size) != 0;
-    if (good) {
-        TOKEN_OWNER owner = {.Owner = user.user.User.Sid};
-        good = SetTokenInformation(token, TokenOwner, &owner, sizeof owner) != 0 && remove_privileges(token);
-    }
+    const bool good = set_owner(token) && remove_privileges(token);
     (void)CloseHandle(token); /* The process keeps its token. */
     return good;
 }

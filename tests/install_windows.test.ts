@@ -235,6 +235,9 @@ step("commands run in the background for a person who is not logged in", async (
   await rights("D:P(A;;FA;;;SY)(A;;FA;;;BA)(A;;FA;;;OW)");
   expect(refused).toMatchObject({ code: 255, err: expect.stringContaining("does not permit this access") });
   expect((await alr("read", address, file)).out.trim()).toBe("secret");
+  // An administrator is not the owner of a new file. The normal programs of the person could then change its rights.
+  expect(await alr("push", address, file, join(root, "pushed"))).toMatchObject({ code: 0 });
+  expect(await command(`[IO.File]::GetAccessControl('${join(root, "pushed")}').GetOwner([Security.Principal.SecurityIdentifier]).Value`)).toBe("S-1-5-32-544");
 });
 
 step("the service works again after a restart", async () => {

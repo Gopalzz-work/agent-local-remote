@@ -220,6 +220,8 @@ static enum alr_disk_status create_temporary(struct alr_disk_replace *replace, D
         return ALR_DISK_BAD_PATH;
     }
     const int folder = (int)(slash - replace->path);
+    /* To keep the owner of an old file. A network share can refuse it, and then the new file has the normal owner. */
+    DWORD owner = replace->exists ? WRITE_OWNER : 0;
     for (int i = 0; i < ALR_TEMPORARY_NAME_TRIES; i++) {
         counter++;
         const int length = snprintf(replace->temporary, sizeof replace->temporary, "%.*s\\.alr-%lx-%llx-%x.tmp",
@@ -230,7 +232,7 @@ static enum alr_disk_status create_temporary(struct alr_disk_replace *replace, D
             replace->temporary[0] = '\0';
             return ALR_DISK_BAD_PATH;
         }
-        HANDLE file = CreateFileW(wide, GENERIC_WRITE | WRITE_DAC | DELETE, 0, NULL, CREATE_NEW,
+        HANDLE file = CreateFileW(wide, GENERIC_WRITE | WRITE_DAC | DELETE | owner, 0, NULL, CREATE_NEW,
                                   attributes == 0 ? FILE_ATTRIBUTE_NORMAL : attributes, NULL);
         if (file != INVALID_HANDLE_VALUE) {
             replace->handle = file;
@@ -240,14 +242,16 @@ static enum alr_disk_status create_temporary(struct alr_disk_replace *replace, D
         }
         const DWORD error = GetLastError();
         replace->temporary[0] = '\0';
-        if (error != ERROR_FILE_EXISTS) {
+        if (error == ERROR_ACCESS_DENIED && owner != 0) {
+            owner = 0;
+        } else if (error != ERROR_FILE_EXISTS) {
             return alr_windows_disk_reason(error);
         }
     }
     return ALR_DISK_FAILED;
 }
 
-/* Gives the new file the access list and the creation time of the old one, before it has data. */
+/* Gives the new file the access list, the owner and the creation time of the old one, before it has data. */
 static enum alr_disk_status copy_rights(HANDLE old, HANDLE file)
 {
     static union {
@@ -257,7 +261,7 @@ static enum alr_disk_status copy_rights(HANDLE old, HANDLE file)
     DWORD size = 0;
     SECURITY_DESCRIPTOR_CONTROL control = 0;
     DWORD revision = 0;
-    if (!GetKernelObjectSecurity(old, DACL_SECURITY_INFORMATION, &rights, sizeof rights, &size)) {
+    if (!GetKernelObjectSecurity(old, OWNER_SECURITY_INFORMATION | DACL_SECURITY_INFORMATION, &rights, sizeof rights, &size)) {
         /* Some volumes, for example FAT, have no access lists. */
         const DWORD error = GetLastError();
         return error == ERROR_NOT_SUPPORTED || error == ERROR_INVALID_FUNCTION ? ALR_DISK_OK : ALR_DISK_RIGHTS;
@@ -273,6 +277,9 @@ static enum alr_disk_status copy_rights(HANDLE old, HANDLE file)
     if (!SetKernelObjectSecurity(file, DACL_SECURITY_INFORMATION, &rights)) {
         return ALR_DISK_RIGHTS;
     }
+    /* Windows permits only the person and the groups of an administrator as the new owner. In each other case the file has
+     * the owner of a new file, and the old owner has only the rights of the access list. */
+    (void)SetKernelObjectSecurity(file, OWNER_SECURITY_INFORMATION, &rights);
     FILETIME created;
     if (GetFileTime(old, &created, NULL, NULL)) {
         (void)SetFileTime(file, &created, NULL, NULL); /* The time is only information. */
