@@ -70,9 +70,10 @@ test.if(administrator)("alr and a Script send nothing to a pipe of another owner
   pipe!.kill();
   await pipe!.exited;
   next = await falseBroker(ADMINISTRATORS);
-  // "alr script" starts a correct Broker, so the Script gets the name of the false one again.
+  // "alr script" starts a correct Broker. The Script stops it and gets the name of the false one again. If the correct
+  // one still runs, no other Broker can start.
   const name = rig.endpoint;
-  const lines = "const file = Bun.file(process.env.ALR_STATE_DIR + '/broker.endpoint'); await Bun.write(file, " + JSON.stringify(name) + ");";
+  const lines = "require('node:child_process').spawnSync(" + JSON.stringify(rig.cli) + ", ['stop']); const file = Bun.file(process.env.ALR_STATE_DIR + '/broker.endpoint'); await Bun.write(file, " + JSON.stringify(name) + ");";
   const result = await rig.alrInput(lines + script, "script", rig.address);
   expect(result.out.trim()).toBe("real");
   // alr script, the check of the library, and alr ping.

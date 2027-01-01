@@ -109,6 +109,23 @@ jobs:
           path: build/linux-fuzz/tests/fuzz/*-*
           if-no-files-found: ignore
 
+      # The same version as on ubuntu-26.04. The older one on the runner reports correct C code.
+      - name: Get clang-tidy for Windows
+        if: matrix.preset == 'windows-tidy'
+        shell: pwsh
+        env:
+          LLVM: https://github.com/llvm/llvm-project/releases/download/llvmorg-21.1.8/LLVM-21.1.8-win64.exe
+          HASH: 7a5386c26497db1691f320121e5b113364dd0274b98e55f15f4dbc00c0450113
+        run: |
+          $file = "$env:RUNNER_TEMP/llvm.exe"
+          curl.exe -fsSL --retry 3 -o $file $env:LLVM
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          if ((Get-FileHash $file -Algorithm SHA256).Hash -ne $env:HASH) { throw "The hash of LLVM is wrong." }
+          7z x $file "-o$env:RUNNER_TEMP/llvm" bin/clang-tidy.exe lib/clang -y
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          & "$env:RUNNER_TEMP/llvm/bin/clang-tidy.exe" --version
+          "$env:RUNNER_TEMP/llvm/bin" >> $env:GITHUB_PATH
+
       # Ninja needs the Visual Studio environment.
       - name: Build and test with clang-tidy on Windows
         if: matrix.preset == 'windows-tidy'

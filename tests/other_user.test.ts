@@ -1,12 +1,13 @@
 import { expect, test } from "bun:test";
 import { join } from "node:path";
-import { Rig } from "./rig";
+import { Rig, withoutAlias } from "./rig";
 
 const windows = process.platform === "win32";
 
 async function powershell(script: string) {
   const child = Bun.spawn(["powershell.exe", "-NoProfile", "-NonInteractive", "-Command", script], {
-    stdin: "ignore", stdout: "pipe", stderr: "inherit",
+    // With the module path of PowerShell 7, Windows PowerShell cannot load its own modules.
+    env: { ...process.env, PSModulePath: undefined }, stdin: "ignore", stdout: "pipe", stderr: "inherit",
   });
   const out = (await new Response(child.stdout).text()).trim();
   return { out, code: await child.exited };
@@ -23,7 +24,7 @@ test.if(windows)("only the account of the Broker has rights on its pipe, and it 
       $pipe.GetAccessControl().GetSecurityDescriptorSddlForm('Access, Owner')
       [Security.Principal.WindowsIdentity]::GetCurrent().User.Value`);
     const [rights, user] = out.split(/\r?\n/);
-    expect(rights).toBe(`O:${user}D:P(A;;FA;;;${user})`);
+    expect(withoutAlias(rights!, user!)).toBe(`O:${user}D:P(A;;FA;;;${user})`);
   } finally {
     await rig.stop();
   }
