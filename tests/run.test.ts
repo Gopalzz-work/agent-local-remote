@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
 import { createHash } from "node:crypto";
-import { copyFileSync, existsSync, mkdirSync, realpathSync, symlinkSync } from "node:fs";
+import { chmodSync, copyFileSync, existsSync, mkdirSync, realpathSync, symlinkSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { Client, hello, open, result, Type } from "./broker_client";
@@ -298,6 +298,26 @@ test("alr does not wait for a program in the background, and that program contin
   expect(Date.now() - start).toBeLessThan(11_000);
   expect(existsSync(marker)).toBe(false);
   await until(() => existsSync(marker), 30_000);
+});
+
+// The PATH of a service can have a folder of another account.
+test.if(!windows && process.getuid!() !== 0)("a folder in PATH that cannot be read does not hide that a program is missing", async () => {
+  const [locked, programs] = [join(rig.root, "locked"), join(rig.root, "programs")];
+  mkdirSync(locked);
+  mkdirSync(programs);
+  symlinkSync(realpathSync("/bin/sh"), join(programs, "sh"));
+  writeFileSync(join(programs, "not-a-program"), "");
+  const path = `PATH=${locked}:${programs}`;
+  const run = (...args: string[]) => rig.alr("run", rig.address, "--env", path, ...args);
+  chmodSync(locked, 0);
+  try {
+    expect((await run("--exec", "missing-program")).err).toContain("The program cannot be used: It was not found");
+    expect((await run("--exec", "not-a-program")).err).toContain("The program cannot be used: The permission is missing");
+    // No bash is in this PATH, so sh runs the command.
+    expect(await run("echo works")).toEqual({ code: 0, out: "works\n", err: "" });
+  } finally {
+    chmodSync(locked, 0o700);
+  }
 });
 
 test.if(windows)("a program in the working folder has no priority over a program in PATH", async () => {
