@@ -17,7 +17,7 @@ enum { TURN_BLOCKS = 4, HEAD_BYTES = 4, LOG_BYTES = 512 };
 /* A process that must end. */
 struct ending {
     struct alr_process *process; /* NULL: this place is free. */
-    uint64_t kill_time;
+    uint64_t kill_time; /* 0: the Target Tool stopped it, and only waits for its end. */
 };
 
 /* A process for the files. */
@@ -80,9 +80,11 @@ static void check_endings(struct helper *helper, uint64_t now)
         if (state == ALR_PROCESS_ENDED || state == ALR_PROCESS_FAILED) {
             alr_process_close(ending->process);
             ending->process = NULL;
-        } else if (now >= ending->kill_time) {
-            alr_process_kill(ending->process); /* It keeps its place until the system reports the end. */
-            ending->kill_time = now + ALR_FILES_END_MS;
+        } else if (ending->kill_time != 0 && now >= ending->kill_time) {
+            /* It keeps its place until the system reports the end. One time is sufficient, and each call reads the list of
+             * all processes of the system. */
+            alr_process_kill(ending->process);
+            ending->kill_time = 0;
         }
     }
 }
@@ -102,7 +104,7 @@ static void end(struct helper *helper, bool kill, const char *text)
     if (kill) {
         alr_process_kill(helper->process);
     }
-    *ending = (struct ending){.process = helper->process, .kill_time = alr_platform_now_ms() + ALR_FILES_END_MS};
+    *ending = (struct ending){.process = helper->process, .kill_time = kill ? 0 : alr_platform_now_ms() + ALR_FILES_END_MS};
     helper->process = NULL;
     helper->number++;
 }
