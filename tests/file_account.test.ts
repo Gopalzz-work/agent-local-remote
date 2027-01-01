@@ -274,7 +274,8 @@ const other = process.env.ALR_OTHER_USER;
 /** Runs a script as the second account, which has no administrator rights. */
 async function asOther(folder: string, script: string) {
   const path = join(folder, "script.ps1");
-  writeFileSync(path, "$ErrorActionPreference = 'Stop'; " + script);
+  // Without this mark, Windows PowerShell reads the letters that are not ASCII incorrectly.
+  writeFileSync(path, "\ufeff$ErrorActionPreference = 'Stop'; " + script);
   await powershell(`$password = ConvertTo-SecureString $env:ALR_OTHER_PASSWORD -AsPlainText -Force
     $account = New-Object Management.Automation.PSCredential '${other}', $password
     $process = Start-Process powershell.exe -Credential $account -WorkingDirectory C:\\ -PassThru -Wait \`
@@ -310,7 +311,7 @@ for (const kind of ["junction", "link"]) {
       }
       const make = (name: string) => `cmd /c mklink ${kind === "link" ? "/D" : "/J"} "${shared}\\${name}" "${secret}"; if ($LASTEXITCODE -ne 0) { exit 1 }`;
       await asOther(shared, make("out"));
-      await powershell(make("good") + " | Out-Null");
+      await powershell(make("good"));
       const state = () => readdirSync(secret, { recursive: true }).map(String).sort().join() + readFileSync(join(secret, "file")) + readFileSync(join(secret, "inner/file"));
       const before = state();
 
