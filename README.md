@@ -62,6 +62,8 @@ A second PC connects in the same way: install the plugin there and type the Tool
 - No Target outside the local network, and no automatic search for Targets.
 - Linux Targets need systemd and a local account. The setup changes the firewalls ufw and firewalld only.
 - When nobody is logged in on a Windows Target, network drives and some saved passwords are not available to commands and to operations on files. When an administrator is logged in, network drives usually have no drive letter there, but their full path (`\\server\share`) can work.
+- An operation on files that hangs, for example on a network drive, stops the operations on files of all Controllers on that Target. It ends 30 seconds after you stop it.
+- If a copy to a Linux folder on NFS or FAT ends by force, a file `.alr-*.tmp` can stay there. You can delete it when no copy runs.
 - Jobs do not continue after a restart of the Target.
 - A Target that does not exist any more cannot be removed from the list of this PC with a command.
 - A Target keeps the last 32 Jobs that ended. A new Job deletes the oldest one, with its output and exit code. At most 32 Jobs run at the same time.
