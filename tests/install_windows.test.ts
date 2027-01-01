@@ -1,5 +1,5 @@
 import { afterAll, expect, test } from "bun:test";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { run } from "./rig";
@@ -81,16 +81,19 @@ step("only administrators and the system can change the files", async () => {
   expect(await rights("alr\\state")).toMatch(/^D:P(AI)?\(A;OICI;FA;;;SY\)\(A;OICI;FA;;;BA\)$/);
   if (!other) return;
   // Exit code 5: the access was refused each time.
-  const encoded = Buffer.from(`$ErrorActionPreference = 'Stop'; $refused = 0
+  // Windows permits only 1024 characters for the command line of another account, so the script is in a file.
+  const script = join(process.env.PUBLIC!, `alr-${crypto.randomUUID()}.ps1`);
+  writeFileSync(script, `$ErrorActionPreference = 'Stop'; $refused = 0
     foreach ($try in { [IO.File]::ReadAllText("$env:ProgramFiles\\alr\\state\\identity.pem") },
                      { [IO.File]::WriteAllText("$env:ProgramFiles\\alr\\x.txt", 'x') },
                      { [IO.File]::OpenWrite("$env:ProgramFiles\\alr\\alr-target.exe") }) {
       try { & $try | Out-Null } catch { if ($_.Exception.GetBaseException() -is [UnauthorizedAccessException]) { $refused++ } } }
-    if ($refused -eq 3) { exit 5 } else { exit 6 }`, "utf16le").toString("base64");
-  expect(await command(`
+    if ($refused -eq 3) { exit 5 } else { exit 6 }`);
+  const code = await command(`
     $password = ConvertTo-SecureString $env:ALR_OTHER_PASSWORD -AsPlainText -Force
     $account = New-Object Management.Automation.PSCredential '${other}', $password
-    (Start-Process powershell.exe -Credential $account -WorkingDirectory C:\\ -PassThru -Wait -ArgumentList '-NoProfile', '-NonInteractive', '-EncodedCommand', '${encoded}').ExitCode`)).toBe("5");
+    (Start-Process powershell.exe -Credential $account -WorkingDirectory C:\\ -PassThru -Wait -ArgumentList '-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', '${script}').ExitCode`).finally(() => rmSync(script));
+  expect(code).toBe("5");
 });
 
 step("a Controller connects, and commands run as the person with administrator rights", async () => {
