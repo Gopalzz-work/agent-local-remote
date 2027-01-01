@@ -5,7 +5,7 @@ description: Work on another PC on the local network with the `alr` command, as 
 
 # Work on another PC with alr
 
-This PC is the **Controller**. The other PC is a **Target**: an IP address, `address:port`, or a name. Commands run on the Target in the account of the person who did its setup. On Windows they have administrator rights. On Linux, `--root` gives root rights.
+This PC is the **Controller**. The other PC is a **Target**: an IP address, `address:port`, or a name. Commands and operations on files use the account of the person who did the setup of the Target. On Windows an administrator has administrator rights there. On Linux, `--root` gives root rights.
 
 Run `alr` in the Bash tool. The first use downloads the programs. If alr reports a wrong SHA-256 hash, stop and tell the person: the file is damaged or false.
 
@@ -59,7 +59,7 @@ alr job send pi 5 'yes'                          # one line of input. --end clos
 
 ```bash
 alr read pi /etc/hosts --lines 1-40                          # stderr has the version, for the edit
-alr edit pi /etc/hosts --version 3f2a90c1d4e5b687 --old 'old text' --new 'new text'
+alr edit pi /etc/hosts --version 3f2a90c1d4e5b687 --old 'old text' --new 'new text' --root
 alr write pi /home/me/a.txt < a.txt                          # the full content from standard input
 alr find pi /home/me/app '*.{c,h}'                           # at each depth
 alr search pi /home/me/app 'fixed text' --files '*.c'         # not a regular expression
@@ -71,7 +71,8 @@ alr pull pi /home/me/app/log ./log
 - For `push`, `pull` and `move`, the last path is the **full new path**, not the folder above it.
 - Links are not copied. A `note:` on stderr means that the result is not complete.
 - `alr list`, `alr move` and `alr delete <target> <path> [--folder]` do the rest.
-- New files can have another owner than the person: [file-account.md](file-account.md).
+- **Files of the system on Linux**: all of these commands have only the rights of the person, as `alr run`. If the error says that the system does not permit the access, put `--root` at the end: `alr write pi /etc/app.conf --root < app.conf`. New files then belong to root. Do not use `--root` in a folder that other accounts can change, because a link there can lead to each file.
+- Network drives of a Windows Target often work only with their full path (`//server/share/file`), and only while the person is logged in there.
 
 ## Scripts: many steps in one call
 
@@ -81,7 +82,7 @@ For 3 or more steps, for decisions between steps, or for two Targets, send one J
 alr script pi <<'EOF'
 const text = await read("/etc/app.conf");
 if (!text.includes("port=80")) {
-  await edit("/etc/app.conf", "port=8080", "port=80");
+  await edit("/etc/app.conf", "port=8080", "port=80", { root: true });
   await service("app").restart();
 }
 console.log(await $`systemctl status app`.nothrow().text());

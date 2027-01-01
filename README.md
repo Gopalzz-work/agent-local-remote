@@ -52,7 +52,7 @@ A second PC connects in the same way: install the plugin there and type the Tool
 - **A removed Controller had full control.** Its Jobs continue, and a program that it installed stays. If you do not trust that PC, also change the Tools Password and examine the Target.
 - **Other accounts of the Target** can possibly read the text of a command while it runs. A variable of `--env` is not in it, but it is visible on this PC while `alr` runs.
 - **False Target**: if you type the Tools Password for a false PC, that PC cannot see it, but can try to guess it later. A long password prevents this. Be careful when the window warns about a different PC.
-- **The account of file operations**: see [this page](plugin/skills/remote-pc/file-account.md).
+- **Rights of the agent**: commands and operations on files use the account of the person who did the setup of the Target. The agent can also select root on a Linux Target (`--root`). On a Windows Target, an administrator has administrator rights there.
 
 ## Present limits
 
@@ -60,7 +60,7 @@ A second PC connects in the same way: install the plugin there and type the Tool
 - The Controller is only Windows. The agent needs the Bash tool, not only PowerShell.
 - No Target outside the local network, and no automatic search for Targets.
 - Linux Targets need systemd and a local account. The setup changes the firewalls ufw and firewalld only.
-- When nobody is logged in on a Windows Target, network drives and some saved passwords are not available to commands.
+- When nobody is logged in on a Windows Target, network drives and some saved passwords are not available to commands and to operations on files. When an administrator is logged in, network drives usually have no drive letter there, but their full path (`\\server\share`) can work.
 - Jobs do not continue after a restart of the Target.
 - A Target that does not exist any more cannot be removed from the list of this PC with a command.
 - A Target keeps the last 32 Jobs that ended. A new Job deletes the oldest one, with its output and exit code. At most 32 Jobs run at the same time.

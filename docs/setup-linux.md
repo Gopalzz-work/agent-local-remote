@@ -79,9 +79,13 @@ above. `alr remove <target>` on a Controller removes the access of that Controll
 the Target Tool starts the same script as the systemd unit `alr-remove`. Its messages are in
 `journalctl -u alr-remove`. If firewalld does not run at that time, its rules stay, and the script tells this.
 
-## User account of commands
+## User account of commands and files
 
-The service runs as root, because `alr run --root` must work with no change to sudo. All other commands run as the
+The service runs as root, because `--root` must work with no change to sudo. All other commands run as the
 user after `--account` in the service file. The login shell of the user loads the login files (for example `.profile`) for
 each command. Changes to these files therefore need no restart. Settings that only an interactive shell loads, such
 as most of `.bashrc`, do not apply.
+
+Operations on files (`alr read`, `alr write`, `alr push` and the others) also run as this user, in the process
+`alr-target files`. They load no login files. With `--root`, a second process of this kind runs as root.
+[docs/adr/0005](adr/0005-operations-on-files-in-the-account-of-the-person.md) has the reasons.

@@ -145,6 +145,32 @@ only("root is an option for one command and needs no sudo", async () => {
   expect(await alr("run", address, "id -u")).toMatchObject({ out: (await good("id", "-u", PERSON)) });
 });
 
+only("operations on files run as the person, and --root is an option for one operation", async () => {
+  const home = `/home/${PERSON}`;
+  const mine = join(root, "mine");
+  writeFileSync(mine, "mine\n");
+  expect(await alr("push", address, mine, `${home}/new/file`)).toMatchObject({ code: 0, err: "" });
+  expect((await good("stat", "-c", "%U:%G", `${home}/new`, `${home}/new/file`)).trim()).toBe(`${PERSON}:${PERSON}\n${PERSON}:${PERSON}`);
+  // The person has this right only from a supplementary group.
+  await good("sh", "-c", 'mkdir -p /srv/alr-group && echo shared > /srv/alr-group/file && chgrp -R alr-setup-group /srv/alr-group && chmod -R o= /srv/alr-group');
+  expect((await alr("read", address, "/srv/alr-group/file")).out).toBe("shared\n");
+  await good("rm", "-r", "/srv/alr-group");
+  expect((await alr("run", address, "ln -s /etc/shadow ~/new/shadow && ln -s /etc ~/new/etc")).code).toBe(0);
+  const shadow = await good("sha256sum", "/etc/shadow");
+  for (const args of [
+    ["read", address, `${home}/new/shadow`], ["pull", address, `${home}/new/shadow`, join(root, "pulled")],
+    ["push", address, mine, `${home}/new/shadow`], ["push", address, mine, `${home}/new/etc/alr-test`],
+    ["move", address, `${home}/new/file`, `${home}/new/etc/alr-test`], ["delete", address, `${home}/new/etc/shadow`],
+    ["list", address, STATE],
+  ]) {
+    expect({ args, ...(await alr(...args)) }).toMatchObject({ args, code: 255, err: expect.stringContaining("does not permit this access") });
+  }
+  expect(await good("sha256sum", "/etc/shadow")).toBe(shadow);
+  expect(existsSync("/etc/alr-test")).toBeFalse();
+  expect((await alr("read", address, `${home}/new/shadow`, "--root")).out).toContain("root:");
+  expect(await alr("delete", address, `${home}/new`, "--folder")).toMatchObject({ code: 0, err: "" });
+});
+
 only("a long command becomes a Job, and it continues as the person after a restart of the service", async () => {
   const long = await alr("run", address, "--limit", "1", "echo one; sleep 6; id -un");
   expect(long.code).toBe(255);

@@ -109,11 +109,17 @@ test.if(linux && user.uid !== 0)("root is refused if the Target Tool does not ru
   expect(JSON.parse(json.out)).toMatchObject({ exitCode: 255, stdout: "", error: expect.stringContaining("does not run as root") });
 });
 
+test.if(linux && user.uid !== 0)("an operation on files as root is refused if the Target Tool does not run as root", async () => {
+  const result = await rig.alr("read", rig.address, "/etc/hostname", "--root");
+  expect(result).toMatchObject({ code: 255, out: "", err: expect.stringContaining("The Target Tool does not run as root") });
+});
+
 test.if(linux && user.uid !== 0)("another user is refused if the Target Tool does not run as root", async () => {
   await rig.stopTarget();
   rig.targetEnv.ALR_ACCOUNT = "root";
   await rig.startTarget();
   expect((await alr("id -u")).err).toContain("it cannot use another user account");
+  expect((await rig.alr("read", rig.address, "/etc/hostname")).err).toContain("it cannot use another user account");
 });
 
 test.if(process.platform === "win32")("root is refused on Windows", async () => {
@@ -122,6 +128,8 @@ test.if(process.platform === "win32")("root is refused on Windows", async () => 
     const result = await alr("--root", "exit 0");
     expect(result.code).toBe(255);
     expect(result.err).toContain("Windows has no root");
+    const file = await rig.alr("list", rig.address, import.meta.dir, "--root");
+    expect(file).toMatchObject({ code: 255, err: expect.stringContaining("Windows has no root") });
   } finally {
     await rig.stop();
   }

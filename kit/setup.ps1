@@ -11,7 +11,7 @@ the firewall for the local network only, and asks for the Tools Password.
 A second run repairs or updates the installation. It keeps the access list, the Tools Password, the port
 and the account.
 
-Commands run in the account of the person who runs this script, with administrator rights.
+Commands and operations on files use the account of the person who runs this script, with administrator rights.
 - The person is logged in: commands run in that session. A locked or disconnected session is correct too.
 - The person is not logged in: commands run in the background, in the same account. Network drives and
   some saved passwords are not available there, and no window is visible.

@@ -1,4 +1,4 @@
-// The Target Tool runs as root here, and the person is this user. Each file operation must have only the rights of the
+// On Linux, the Target Tool runs as root here, and the person is this user. Each file operation must have only the rights of the
 // person. It needs sudo with no password, so it runs only with ALR_SUDO_TESTS=1, on a CI runner or in a container.
 // install_windows.test.ts has the same test for Windows.
 import { afterAll, beforeAll, beforeEach, expect, test } from "bun:test";
@@ -256,5 +256,31 @@ only("an account that does not exist gives the same error as a command, and neve
     await rig.stopTarget();
     rig.targetPrefix = prefix;
     await rig.startTarget();
+  }
+});
+
+test.if(process.platform === "win32")("the Windows process for the files has no privilege that passes access rights, and its files belong to the person", async () => {
+  const windows = await Rig.start();
+  try {
+    const path = join(windows.root, "new");
+    expect((await windows.alrInput("x", "write", windows.address, path)).code).toBe(0);
+    // 23 is SeChangeNotifyPrivilege. The last line has the owner of the file and the person.
+    const script = `
+      Add-Type -Namespace Alr -Name Native -MemberDefinition @'
+        [DllImport("advapi32.dll", SetLastError = true)] public static extern bool OpenProcessToken(IntPtr process, uint access, out IntPtr token);
+        [DllImport("advapi32.dll", SetLastError = true)] public static extern bool GetTokenInformation(IntPtr token, int kind, byte[] data, int size, out int used);
+'@
+      $id = (Get-CimInstance Win32_Process -Filter "ParentProcessId=${windows.targetProcess}" | Where-Object { $_.CommandLine -match ' files$' }).ProcessId
+      $token = [IntPtr]::Zero; $used = 0; $data = New-Object byte[] 1024
+      if (![Alr.Native]::OpenProcessToken((Get-Process -Id $id).Handle, 8, [ref]$token)) { exit 1 }
+      if (![Alr.Native]::GetTokenInformation($token, 3, $data, 1024, [ref]$used)) { exit 1 }
+      "$([BitConverter]::ToUInt32($data, 0)) $([BitConverter]::ToUInt32($data, 4))"
+      [IO.File]::GetAccessControl($env:ALR_NEW).GetOwner([Security.Principal.SecurityIdentifier]).Value -eq [Security.Principal.WindowsIdentity]::GetCurrent().User.Value`;
+    const child = Bun.spawn(["powershell.exe", "-NoProfile", "-NonInteractive", "-EncodedCommand", Buffer.from(script, "utf16le").toString("base64")], {
+      env: { ...process.env, ALR_NEW: path }, stdin: "ignore", stdout: "pipe", stderr: "ignore",
+    });
+    expect((await new Response(child.stdout).text()).trim().split(/\r?\n/)).toEqual(["1 23", "True"]);
+  } finally {
+    await windows.stop();
   }
 });

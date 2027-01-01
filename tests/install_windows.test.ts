@@ -154,6 +154,55 @@ step("a second setup changes the port and keeps the access list", async () => {
   expect((await alr("run", place, "'works'")).code).toBe(0);
 });
 
+/** Files that only the system and the administrators can use. The function returns their state. */
+const closedFolder = () => join(root, "closed");
+const closedState = () => command(`Get-ChildItem -LiteralPath '${closedFolder()}' -Recurse | Sort-Object FullName |
+  ForEach-Object { "$($_.Name) $($_.GetAccessControl().GetSecurityDescriptorSddlForm('Access, Owner'))"; if (!$_.PSIsContainer) { Get-Content -LiteralPath $_.FullName } }`);
+
+step("operations on files have only the rights of the person, also through a link", async () => {
+  if (!other) return;
+  // The person is a normal user here.
+  expect(await setup("", "-Port", "47820", "-Account", other)).toMatchObject({ code: 0 });
+  await command(`$folder = New-Item -ItemType Directory '${closedFolder()}\\inner'
+    $rights = New-Object Security.AccessControl.DirectorySecurity
+    $rights.SetSecurityDescriptorSddlForm('D:P(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)', 'Access')
+    [IO.Directory]::SetAccessControl('${closedFolder()}', $rights)
+    Set-Content '${closedFolder()}\\file' 'secret'; Set-Content '${closedFolder()}\\inner\\file' 'secret'`);
+  // A junction needs no right on the other side.
+  const made = await alr("run", address, `$own = New-Item -ItemType Directory "$env:USERPROFILE\\alr-own"
+    Set-Content "$own\\mine" 'mine'; cmd /c mklink /J "$own\\out" '${closedFolder()}' | Out-Null; $own.FullName`);
+  expect(made).toMatchObject({ code: 0, err: "" });
+  const own = made.out.trim();
+  const here = join(root, "here");
+  await command(`New-Item -ItemType Directory '${here}' | Out-Null; Set-Content '${here}\\mine' 'mine'`);
+  const before = await closedState();
+  const operations = [
+    ["read", address, `${own}\\out\\file`],
+    ["write", address, `${own}\\out\\file`],
+    ["write", address, `${own}\\out\\new`],
+    ["edit", address, `${own}\\out\\file`, "--version", "0000000000000000", "--old", "secret", "--new", "bad"],
+    ["list", address, `${own}\\out\\inner`],
+    ["find", address, `${own}\\out\\inner`, "*"],
+    ["search", address, `${own}\\out\\file`, "secret"],
+    ["move", address, `${own}\\mine`, `${own}\\out\\moved`],
+    ["move", address, `${own}\\out\\file`, `${own}\\moved`],
+    ["delete", address, `${own}\\out\\file`],
+    ["delete", address, `${own}\\out\\inner`, "--folder"],
+    ["push", address, join(here, "mine"), `${own}\\out\\new`],
+    ["push", address, here, `${own}\\out\\new`],
+    ["pull", address, `${own}\\out\\file`, join(here, "pulled")],
+    ["pull", address, `${own}\\out\\inner`, join(here, "pulled")],
+  ];
+  for (const args of operations) {
+    const { code, err } = await alr(...args);
+    expect({ args, code, err }).toEqual({ args, code: 255, err: expect.stringContaining("does not permit this access") });
+  }
+  expect(await closedState()).toBe(before);
+  // A new file belongs to the person.
+  expect(await alr("push", address, here, `${own}\\new`)).toMatchObject({ code: 0 });
+  expect((await command(`[IO.File]::GetAccessControl('${own}\\new\\mine').GetOwner([Security.Principal.NTAccount]).Value`)).toLowerCase()).toEndWith(`\\${other}`);
+});
+
 step("commands run in the background for a person who is not logged in", async () => {
   if (!other) return;
   await command(`Add-LocalGroupMember -SID S-1-5-32-544 -Member '${other}'`);
@@ -167,6 +216,16 @@ step("commands run in the background for a person who is not logged in", async (
   expect(home!.toLowerCase()).toContain(other);
   expect(folder).toBe(home);
   expect(registry).toStartWith(home!);
+  // An administrator has a privilege for backups, and it is turned on in such a logon. It must not open a file of the system.
+  const file = join(root, "system-only");
+  const rights = (text: string) => command(`$rights = New-Object Security.AccessControl.FileSecurity
+    $rights.SetSecurityDescriptorSddlForm('${text}', 'Access'); [IO.File]::SetAccessControl('${file}', $rights)`);
+  await command(`Set-Content '${file}' 'secret'`);
+  await rights("D:P(A;;FA;;;SY)");
+  const refused = await alr("read", address, file);
+  await rights("D:P(A;;FA;;;SY)(A;;FA;;;BA)(A;;FA;;;OW)");
+  expect(refused).toMatchObject({ code: 255, err: expect.stringContaining("does not permit this access") });
+  expect((await alr("read", address, file)).out.trim()).toBe("secret");
 });
 
 step("the service works again after a restart", async () => {
