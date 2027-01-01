@@ -123,8 +123,8 @@
 /* Packets that wait for the network on one connection. A new data packet needs ALR_LINK_SPARE_BYTES
  * of free space after it, so that data never blocks the small packets. */
 #define ALR_LINK_OUT_BYTES 98304U
-#define ALR_LINK_SPARE_BYTES 4096U
-/* Commands, and other work at the same time. */
+#define ALR_LINK_SPARE_BYTES 16384U
+/* Commands, and other work at the same time. The connection to a process for the files can have ALR_MAX_REQUESTS. */
 #define ALR_MAX_STREAMS_PER_LINK 32U
 #define ALR_MAX_RESULT_TEXT_BYTES 512U
 #define ALR_MAX_VERSION_BYTES 32U

@@ -22,9 +22,15 @@ enum { HELLO_ACCESS = 0, HELLO_FEATURES = 1 };
 #define RETURN_BYTES (ALR_STREAM_WINDOW_BYTES / 4U)
 
 _Static_assert((unsigned int)PART_HEADER_BYTES <= ALR_PACKET_HEADER_BYTES, "The ring can overflow.");
-_Static_assert(ALR_LINK_SPARE_BYTES >
-                   2U * (ALR_PACKET_HEADER_BYTES + RESULT_FIXED_BYTES + ALR_MAX_RESULT_TEXT_BYTES),
-               "A result must fit after a data packet.");
+/* The small packets of one stream that can wait at the same time: END, CANCEL, and WINDOW for each piece of the credit. */
+#define SMALL_BYTES \
+    (2U * ALR_PACKET_HEADER_BYTES + \
+     (ALR_STREAM_WINDOW_BYTES / RETURN_BYTES) * (ALR_PACKET_HEADER_BYTES + (unsigned int)sizeof(uint32_t)))
+/* Without this space, both sides can wait for each other: a side with a full output does not read. */
+_Static_assert(ALR_MAX_REQUESTS >= ALR_MAX_STREAMS_PER_LINK, "alr_link_use_pool has the largest number of streams.");
+_Static_assert(ALR_LINK_SPARE_BYTES >= ALR_MAX_REQUESTS * SMALL_BYTES + ALR_PACKET_HEADER_BYTES + RESULT_FIXED_BYTES +
+                                           ALR_MAX_RESULT_TEXT_BYTES,
+               "The small packets of all streams and a result must fit after a data packet.");
 
 void alr_link_open(struct alr_link *link, bool opens, struct alr_stream *pool, size_t pool_size)
 {
@@ -49,7 +55,7 @@ void alr_link_open(struct alr_link *link, bool opens, struct alr_stream *pool, s
 
 void alr_link_use_pool(struct alr_link *link)
 {
-    assert(link != NULL);
+    assert(link != NULL && link->pool_size <= ALR_MAX_REQUESTS);
     link->stream_limit = link->pool_size;
 }
 
