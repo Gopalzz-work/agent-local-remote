@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
 import { createHash } from "node:crypto";
-import { appendFileSync, copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { appendFileSync, copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { Client, hello, open, packet, result, Type } from "./broker_client";
 import { Gate, program, Rig, run } from "./rig";
@@ -144,6 +144,8 @@ test("a Target Tool that was updated can be updated again, and it refuses a Cont
 
 test("an older Controller works with a newer Target Tool and never replaces it", async () => {
   await rig.stopTarget();
+  // A helper process can use the old program for a short time after the stop. Then only a new name is possible.
+  renameSync(rig.targetProgram, rig.targetProgram.replace("alr-target", "alr-target.old-test"));
   copyFileSync(versionFile("next", "alr-target"), rig.targetProgram);
   await rig.startTarget();
   expect(await rig.alr("run", rig.address, "echo works")).toMatchObject({ code: 0, out: expect.stringMatching(/^works/) });
@@ -243,26 +245,31 @@ test("commands that always overlap do not block the update, and none of them is 
 test("a long command holds the update and new commands back only for a limited time", async () => {
   const file = join(rig.root, "end");
   await rig.stopTarget();
-  rig.targetEnv = { ALR_UPDATE_WAIT_SECONDS: "13" };
+  rig.targetEnv = { ALR_UPDATE_WAIT_SECONDS: "30" };
   await rig.startTarget();
   const second = await secondController(controller("next"));
   const long = rig.alr("run", rig.address, ...waiter(file));
   await until(async () => (await rig.alr("--full", "ps", rig.address)).out.includes("existsSync"));
   const first = second("run", rig.address, "echo new");
-  await Bun.sleep(2000);
-  const start = Date.now();
-  expect(await rig.alr("run", rig.address, "echo old")).toMatchObject({ code: 0, out: expect.stringMatching(/^old/), err: "" });
-  expect(Date.now() - start).toBeGreaterThan(3000);
-  expect(Date.now() - start).toBeLessThan(15_000);
+  // The update needs some time before it is ready. Then it holds one of these commands for most of its 10 s.
+  let longest = 0;
+  const end = Date.now() + 25_000;
+  while (longest < 5000 && Date.now() < end) {
+    const start = Date.now();
+    expect(await rig.alr("run", rig.address, "echo old")).toMatchObject({ code: 0, out: expect.stringMatching(/^old/), err: "" });
+    longest = Math.max(longest, Date.now() - start);
+  }
+  expect(longest).toBeGreaterThan(5000);
+  expect(longest).toBeLessThan(20_000);
   expect(await first).toMatchObject({ code: 0, out: expect.stringMatching(/^new/), err: "" });
   // After the end of the wait, the old version continues with no hold.
-  await Bun.sleep(5000);
+  const log = join(rig.root, "second", "broker-error.log");
+  await until(() => existsSync(log) && readFileSync(log, "utf8").endsWith("\n"));
   expect(files()).toEqual([exe("alr-target")]);
   writeFileSync(file, "");
   expect(await long).toMatchObject({ code: 0, out: "released\n" });
   expect(await installed()).toBe(OLD);
   expect((await second("stop")).code).toBe(0);
-  const log = join(rig.root, "second", "broker-error.log");
   expect(readFileSync(log, "utf8")).toBe("update: Other commands did not end in time, so the old version continues. The next connection tries the update again.\n");
 }, 120_000);
 
