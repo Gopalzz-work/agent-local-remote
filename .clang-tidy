@@ -17,6 +17,7 @@
 # Checks turned off, and why:
 #   DeprecatedOrUnsafeBufferHandling  It wants memcpy_s and similar functions, which glibc does not have.
 #   easily-swappable-parameters       It reports each pair of adjacent parameters with similar types.
+#   casting-through-void              Some versions report C code and want reinterpret_cast, which only C++ has.
 #   readability-implicit-bool-conversion  LLVM 23 reports a C comparison result that returns as bool.
 # assert-side-effect.CheckFunctionCalls stays false: the glibc assert macro contains a function call.
 Checks: >-
@@ -25,6 +26,7 @@ Checks: >-
   clang-analyzer-*,
   -clang-analyzer-security.insecureAPI.DeprecatedOrUnsafeBufferHandling,
   bugprone-*,
+  -bugprone-casting-through-void,
   -bugprone-easily-swappable-parameters,
   cert-*,
   concurrency-*,

@@ -143,7 +143,8 @@
     },
     {
       "name": "linux-tidy",
-      "configurePreset": "linux-tidy"
+      "configurePreset": "linux-tidy",
+      "nativeToolOptions": ["-k", "0"]
     },
     {
       "name": "linux-sanitize",
@@ -164,7 +165,8 @@
     },
     {
       "name": "windows-tidy",
-      "configurePreset": "windows-tidy"
+      "configurePreset": "windows-tidy",
+      "nativeToolOptions": ["-k", "0"]
     },
     {
       "name": "windows-release",

@@ -41,6 +41,10 @@ async function removeFolder(path: string) {
   }
 }
 
+/** Windows writes the ID of the built-in Administrator as LA in a list of rights. This gives the ID again. */
+export const withoutAlias = (rights: string, user: string) =>
+  user.endsWith("-500") ? rights.replaceAll(/(?<=O:|;)LA(?=D:|\))/g, user) : rights;
+
 /** One Controller and one Target on this PC, with test keys. */
 export class Rig {
   readonly root = mkdtempSync(join(tmpdir(), "alr \u03a9-"));

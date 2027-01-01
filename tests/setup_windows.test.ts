@@ -74,10 +74,10 @@ test.if(windows)("the files of an installed Target Tool are for the system and t
 const setup = join(import.meta.dir, "../kit/setup.ps1");
 
 /** Loads the functions of setup.ps1 and runs <script>. The first call must be a dot, or it would install. */
-async function functions(script: string, input = "") {
+async function functions(script: string, input = "", env: Record<string, string> = {}) {
   const child = Bun.spawn(["powershell.exe", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-Command",
     `. $env:ALR_SETUP; try { ${script} } catch { [Console]::Error.WriteLine($_.Exception.Message); exit 1 }`], {
-    env: { ...process.env, ALR_SETUP: setup, ALR_ROOT: root, ALR_SOURCE: program("alr-target"), ALR_TEST_PASSWORD_INPUT: "1" },
+    env: { ...process.env, ALR_SETUP: setup, ALR_ROOT: root, ALR_SOURCE: program("alr-target"), ALR_TEST_PASSWORD_INPUT: "1", ...env },
     stdin: new Blob([input]), stdout: "pipe", stderr: "pipe",
   });
   const [out, err, code] = await Promise.all([
@@ -144,6 +144,17 @@ test.if(windows)("an older Setup Kit keeps the newer program", async () => {
   expect(readdirSync(root)).toEqual(["alr-target.exe"]);
 });
 
+// A program that PowerShell 7 started gives its module path to the setup. An agent can be such a program.
+test.if(windows)("the setup finds the modules of Windows with the module path of another PowerShell", async () => {
+  mkdirSync(join(root, "NetSecurity"));
+  await Bun.write(join(root, "NetSecurity", "NetSecurity.psd1"),
+    "@{ ModuleVersion = '9.0'; PowerShellVersion = '7.0'; FunctionsToExport = 'Get-NetFirewallRule' }");
+  const { out, err } = await functions("Get-NetFirewallRule -Name alr-no-rule -ErrorAction SilentlyContinue; 'found'", "", {
+    PSModulePath: root + ";" + process.env.PSModulePath,
+  });
+  expect({ out, err }).toEqual({ out: "found", err: "" });
+});
+
 test.if(windows)("the setup repairs the rights of the folders", async () => {
   mkdirSync(join(root, "state"));
   await Bun.write(join(root, "state", "file"), "");
@@ -151,14 +162,16 @@ test.if(windows)("the setup repairs the rights of the folders", async () => {
   const { out, err } = await functions(`
     $file = Join-Path $env:ALR_ROOT 'state\\file'
     $own = [Security.Principal.WindowsIdentity]::GetCurrent().User.Value
+    # Windows writes the built-in Administrator as LA.
+    $name = if ($own.EndsWith('-500')) { 'LA' } else { $own }
     # The own account stays in the list, so that this test can delete the folder.
     Set-FolderRights $env:ALR_ROOT ($StateRights + "(A;OICI;FA;;;$own)")
-    [IO.Directory]::GetAccessControl($env:ALR_ROOT).GetSecurityDescriptorSddlForm('Access').Replace($own, 'OWN')
-    [IO.File]::GetAccessControl($file).GetSecurityDescriptorSddlForm('Access').Replace($own, 'OWN')
+    [IO.Directory]::GetAccessControl($env:ALR_ROOT).GetSecurityDescriptorSddlForm('Access').Replace(";;;$name)", ';;;OWN)')
+    [IO.File]::GetAccessControl($file).GetSecurityDescriptorSddlForm('Access').Replace(";;;$name)", ';;;OWN)')
     $other = Join-Path $env:ALR_ROOT 'other'
     Set-FolderRights $other "D:P(A;OICI;FA;;;$own)"
     Set-FolderRights $env:ALR_ROOT ($ProgramRights + "(A;OICI;FA;;;$own)") 'other'
-    [IO.Directory]::GetAccessControl($other).GetSecurityDescriptorSddlForm('Access').Replace($own, 'OWN')`);
+    [IO.Directory]::GetAccessControl($other).GetSecurityDescriptorSddlForm('Access').Replace(";;;$name)", ';;;OWN)')`);
   expect(err).toBe("");
   expect(out).toBe("D:PAI(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICI;FA;;;OWN)\nD:AI(A;ID;FA;;;SY)(A;ID;FA;;;BA)(A;ID;FA;;;OWN)\nD:PAI(A;OICI;FA;;;OWN)");
 });

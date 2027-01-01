@@ -77,9 +77,10 @@ test("info gives the system, processor, memory, disks and addresses", async () =
   const expected = Object.values(networkInterfaces()).flatMap((list) => list!)
     .filter((item) => !item.internal && !item.address.startsWith("fe80")).map((item) => item.cidr!);
   const found = addresses!.map((row) => row.address!);
-  // Privacy addresses can change between the two reads, so only IPv4 must be equal.
-  const v4 = (list: string[]) => list.filter((address) => address.includes(".")).sort();
-  expect(v4(found)).toEqual(v4(expected));
+  // Privacy addresses can change between the two reads, so the test compares only IPv4.
+  // Bun does not show the address of a network that is down, for example of Docker. alr shows it.
+  const v4 = (list: string[]) => list.filter((address) => address.includes("."));
+  expect(v4(found)).toEqual(expect.arrayContaining(v4(expected)));
 });
 
 // Processes

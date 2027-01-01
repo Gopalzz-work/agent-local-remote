@@ -95,7 +95,7 @@ static bool read_console(char *line, size_t size)
         for (DWORD i = 0; more && i < count; i++) {
             more = part[i] != L'\n';
             if (more && part[i] != L'\r' && used < size - 1) {
-                line[used] = part[i] < OTHER_CHARACTER ? (char)part[i] : (char)OTHER_CHARACTER;
+                line[used] = (char)(part[i] < OTHER_CHARACTER ? part[i] : OTHER_CHARACTER);
                 used++;
             }
         }

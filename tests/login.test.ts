@@ -2,7 +2,7 @@ import { afterEach, expect, test } from "bun:test";
 import { existsSync, readdirSync, readFileSync, rmSync, statSync } from "node:fs";
 import { networkInterfaces } from "node:os";
 import { basename, dirname, join } from "node:path";
-import { program, Rig, run, type Result } from "./rig";
+import { program, Rig, run, withoutAlias, type Result } from "./rig";
 
 const windows = process.platform === "win32";
 const PASSWORD = "correct horse battery";
@@ -86,7 +86,7 @@ test("only this user account can read the secret files", async () => {
       "[IO.File]::GetAccessControl($env:ALR_FILE).GetSecurityDescriptorSddlForm('Access'); [Security.Principal.WindowsIdentity]::GetCurrent().User.Value"],
       { env: { ...process.env, ALR_FILE: path }, stdin: "ignore", stdout: "pipe", stderr: "inherit" });
     const [rights, user] = (await new Response(child.stdout).text()).trim().split(/\r?\n/);
-    expect(rights).toBe(`D:P(A;;FA;;;${user})`);
+    expect(withoutAlias(rights!, user!)).toBe(`D:P(A;;FA;;;${user})`);
   }
 });
 

@@ -47,6 +47,12 @@ param(
 Set-StrictMode -Version 2
 $ErrorActionPreference = 'Stop'
 
+# A program that PowerShell 7 started gives its module path to this script. Windows PowerShell cannot load those modules.
+# The path of the PC also has no folder that a normal user can change.
+if ($PSVersionTable.PSVersion.Major -lt 6) {
+    $env:PSModulePath = [Environment]::GetEnvironmentVariable('PSModulePath', 'Machine')
+}
+
 $ServiceName = 'alr'
 $RuleName = 'alr-target'
 $DefaultPort = 47820
