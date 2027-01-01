@@ -6,7 +6,7 @@ import { literalsOf, toExpression } from "./literals";
 import { logged } from "./log";
 import type { AlrCopyResult, AlrEntry, AlrFiles, AlrGrepOptions, AlrMatch } from "./alr";
 
-export const Operation = { read: 16, write: 17, edit: 18, list: 32, find: 33, search: 34, move: 35, delete: 36, put: 50, get: 51 } as const;
+export const Operation = { read: 16, write: 17, edit: 18, list: 32, find: 33, search: 34, move: 35, delete: 36, put: 50, get: 51, asRoot: 19 } as const;
 const kinds = ["special", "file", "folder", "link", "special"] as const;
 /** The first bytes of a file. A null byte there means that it is not a text, as in src/target/op_search.c. */
 const TEXT_CHECK_BYTES = 16384;
@@ -15,6 +15,10 @@ const PARALLEL = 8;
 const versionFolders = new Set([".git", ".svn", ".hg", ".bzr", ".jj", ".sl"]);
 
 const number16 = (value: number) => Buffer.from([value >> 8, value & 0xff]);
+type Root = { root?: boolean };
+/** The option root puts the operation into another one. See src/common/operations.h. */
+const callOf = (operation: number, args: Uint8Array, root = false) =>
+  root ? { operation: Operation.asRoot, arguments: Buffer.concat([number16(operation), args]) } : { operation, arguments: args };
 const sized = (text: string) => {
   const bytes = Buffer.from(text);
   if (bytes.length > 0xffff) throw new AlrError("A path or a pattern is too long.");
@@ -102,9 +106,10 @@ function splitPattern(pattern: string) {
   return { folder: parts.slice(0, first).join("/"), rest: parts.slice(first).join("/") };
 }
 
-export function makeFiles(target: string): AlrFiles {
+/** The operations in the account of the person, or as root. */
+function accessTo(target: string, root: boolean) {
   const ask = (operation: number, args: Uint8Array, onData?: Request["onData"], input?: Request["input"]) =>
-    request({ target, operation, arguments: args, ...(onData ? { onData } : {}), ...(input ? { input } : {}) });
+    request({ target, ...callOf(operation, args, root), ...(onData ? { onData } : {}), ...(input ? { input } : {}) });
 
   async function readBytes(path: string, first = 1, last = 0) {
     const parts: Uint8Array[] = [];
@@ -211,7 +216,7 @@ export function makeFiles(target: string): AlrFiles {
   }
 
   async function grep(pattern: string | RegExp, options: AlrGrepOptions) {
-    checkOptions("grep", options, ["path", "glob", "ignoreCase", "-i"]);
+    checkOptions("grep", options, ["path", "glob", "ignoreCase", "-i", "root"]);
     if (!options.path) throw new TypeError("grep needs the folder or the file on the Target: grep(pattern, { path }).");
     const path = options.path;
     const expression = toExpression(pattern, options.ignoreCase ?? options["-i"] ?? false);
@@ -228,8 +233,16 @@ export function makeFiles(target: string): AlrFiles {
       .sort((a, b) => (a.path === b.path ? a.line - b.line : a.path < b.path ? -1 : 1));
   }
 
-  async function copyWithAlr(args: string[]): Promise<AlrCopyResult> {
-    const { error, stderr, numberOf } = await runAlr(args);
+  return { ask, readBytes, listFolder, globIn, grep };
+}
+
+export function makeFiles(target: string): AlrFiles {
+  const person = accessTo(target, false);
+  const root = accessTo(target, true);
+  const accessOf = (options: Root) => (options.root ? root : person);
+
+  async function copyWithAlr(args: string[], options: Root): Promise<AlrCopyResult> {
+    const { error, stderr, numberOf } = await runAlr(options.root ? [...args, "--root"] : args);
     if (stderr) process.stderr.write(stderr);
     if (error) throw new AlrError(error);
     return { files: numberOf("files"), folders: numberOf("folders"), bytes: numberOf("bytes"), skipped: numberOf("skipped") };
@@ -238,18 +251,19 @@ export function makeFiles(target: string): AlrFiles {
   return {
     read(path, options = {}) {
       return traced(callSite(), async () => {
-        checkOptions("read", options, ["offset", "limit"]);
+        checkOptions("read", options, ["offset", "limit", "root"]);
         const { offset = 1, limit } = options;
         if (!Number.isInteger(offset) || offset < 1) throw new TypeError("offset is the number of the first line. It starts at 1.");
         if (limit !== undefined && (!Number.isInteger(limit) || limit < 1)) throw new TypeError("limit is a number of lines.");
         const last = limit === undefined ? 0 : offset + limit - 1;
-        const { bytes, version } = await logged(target, "read", () => readBytes(path, offset, last));
+        const { bytes, version } = await logged(target, "read", () => accessOf(options).readBytes(path, offset, last));
         remember(keyOf(target, path), version);
         return bytes.toString("utf8");
       });
     },
-    write(path, data) {
+    write(path, data, options = {}) {
       return traced(callSite(), () => inOrder(keyOf(target, checkPath(path)), async () => {
+        checkOptions("write", options, ["root"]);
         let bytes = 0;
         async function* counted(): AsyncGenerator<Chunk> {
           for await (const chunk of chunksOf(data)) {
@@ -257,14 +271,15 @@ export function makeFiles(target: string): AlrFiles {
             yield chunk;
           }
         }
-        const { text } = await logged(target, "write", () => ask(Operation.write, Buffer.from(path), undefined, counted()));
+        const { text } = await logged(target, "write", () =>
+          accessOf(options).ask(Operation.write, Buffer.from(path), undefined, counted()));
         remember(keyOf(target, path), text);
         return bytes;
       }));
     },
     edit(path, oldText, newText, options = {}) {
       return traced(callSite(), () => inOrder(keyOf(target, checkPath(path)), async () => {
-        checkOptions("edit", options, ["replaceAll", "version"]);
+        checkOptions("edit", options, ["replaceAll", "version", "root"]);
         if (typeof oldText !== "string" || typeof newText !== "string") {
           throw new TypeError("edit needs the old text and the new text: edit(path, oldText, newText).");
         }
@@ -275,14 +290,14 @@ export function makeFiles(target: string): AlrFiles {
         }
         const args = Buffer.concat([Buffer.from([options.replaceAll ? 1 : 0, version.length]), Buffer.from(version), Buffer.from(path)]);
         const input: Chunk[] = [{ channel: 1, data: Buffer.from(oldText) }, { channel: 2, data: Buffer.from(newText) }];
-        const { code, text } = await logged(target, "edit", () => ask(Operation.edit, args, undefined, input));
+        const { code, text } = await logged(target, "edit", () => accessOf(options).ask(Operation.edit, args, undefined, input));
         remember(keyOf(target, path), text);
         return code;
       }));
     },
     glob(pattern, options = {}) {
       return traced(callSite(), async () => {
-        checkOptions("glob", options, ["cwd", "dot", "absolute", "onlyFiles"]);
+        checkOptions("glob", options, ["cwd", "dot", "absolute", "onlyFiles", "root"]);
         const { cwd, dot = false, absolute = false, onlyFiles = true } = options;
         const isFull = pattern.startsWith("/") || isWindowsPath(pattern);
         if (cwd === undefined && !isFull) throw new TypeError("glob needs a folder on the Target: glob(pattern, { cwd }).");
@@ -292,57 +307,65 @@ export function makeFiles(target: string): AlrFiles {
         const base = isFull ? folder + (/^([A-Za-z]:)?$/.test(folder) ? "/" : "") : joined(cwd ?? "", folder);
         const matcher = new Bun.Glob(rest);
         const visible = dot ? () => true : hiddenFilter(rest);
-        const { found, note: text } = await logged(target, "find", () => globIn(base, rest));
+        const { found, note: text } = await logged(target, "find", () => accessOf(options).globIn(base, rest));
         note(text);
         return found.filter(({ path, kind }) => (kind === "file" || !onlyFiles) && matcher.match(path) && visible(path))
           .map(({ path }) => (absolute || isFull ? joined(base, path) : folder ? folder + "/" + path : path)).sort();
       });
     },
     grep(pattern, options) {
-      return traced(callSite(), () => logged(target, "search", () => grep(pattern, options ?? {})));
+      return traced(callSite(), () => logged(target, "search", () => accessOf(options ?? {}).grep(pattern, options ?? {})));
     },
-    list(folder) {
+    list(folder, options = {}) {
       return traced(callSite(), async () => {
-        const { entries, note: text } = await logged(target, "list", () => listFolder(folder));
+        checkOptions("list", options, ["root"]);
+        const { entries, note: text } = await logged(target, "list", () => accessOf(options).listFolder(folder));
         note(text);
         return entries;
       });
     },
     move(from, to, options = {}) {
       return traced(callSite(), async () => {
-        checkOptions("move", options, ["replace"]);
+        checkOptions("move", options, ["replace", "root"]);
         const args = Buffer.concat([Buffer.from([options.replace ? 1 : 0]), sized(checkPath(from)), Buffer.from(checkPath(to))]);
-        await logged(target, "move", () => ask(Operation.move, args));
+        await logged(target, "move", () => accessOf(options).ask(Operation.move, args));
         versions.delete(keyOf(target, from));
         versions.delete(keyOf(target, to));
       });
     },
     rm(path, options = {}) {
       return traced(callSite(), async () => {
-        checkOptions("rm", options, ["recursive"]);
+        checkOptions("rm", options, ["recursive", "root"]);
         const args = Buffer.concat([Buffer.from([options.recursive ? 1 : 0]), Buffer.from(checkPath(path))]);
-        const { code } = await logged(target, "delete", () => ask(Operation.delete, args));
+        const { code } = await logged(target, "delete", () => accessOf(options).ask(Operation.delete, args));
         versions.delete(keyOf(target, path));
         return code;
       });
     },
     push(localPath, path, options = {}) {
       return traced(callSite(), () => {
-        checkOptions("push", options, ["executable"]);
+        checkOptions("push", options, ["executable", "root"]);
         const patterns = (options.executable ?? []).flatMap((pattern) => ["--executable", pattern]);
-        return copyWithAlr(["push", target, checkPath(localPath), checkPath(path), ...patterns]);
+        return copyWithAlr(["push", target, checkPath(localPath), checkPath(path), ...patterns], options);
       });
     },
-    pull(path, localPath) {
-      return traced(callSite(), () => copyWithAlr(["pull", target, checkPath(path), checkPath(localPath)]));
+    pull(path, localPath, options = {}) {
+      return traced(callSite(), () => {
+        checkOptions("pull", options, ["root"]);
+        return copyWithAlr(["pull", target, checkPath(path), checkPath(localPath)], options);
+      });
     },
-    copyTo(path, other, otherPath) {
-      return traced(callSite(), () => copyBetween({ target, path: checkPath(path) }, { target: other.name, path: checkPath(otherPath) }));
+    copyTo(path, other, otherPath, options = {}) {
+      return traced(callSite(), () => {
+        checkOptions("copyTo", options, ["root", "otherRoot"]);
+        return copyBetween({ target, path: checkPath(path), root: options.root ?? false },
+          { target: other.name, path: checkPath(otherPath), root: options.otherRoot ?? false });
+      });
     },
   };
 }
 
-type Place = { target: string; path: string };
+type Place = { target: string; path: string; root: boolean };
 
 /** Counts the entries of a copy. The format is in src/common/copy.h. */
 function copyCounter() {
@@ -376,7 +399,7 @@ async function copyBetween(from: Place, to: Place): Promise<AlrCopyResult> {
   const writer = writable.getWriter();
   const stop = new AbortController();
   const read = logged(from.target, "pull", () => request({
-    operation: Operation.get, target: from.target, arguments: Buffer.from(from.path), signal: stop.signal,
+    ...callOf(Operation.get, Buffer.from(from.path), from.root), target: from.target, signal: stop.signal,
     onData: async (channel, data) => {
       if (channel === 0) counter.add(data);
       await writer.write({ channel, data });
@@ -387,7 +410,7 @@ async function copyBetween(from: Place, to: Place): Promise<AlrCopyResult> {
     throw error;
   });
   const write = logged(to.target, "push", () => request({
-    operation: Operation.put, target: to.target, arguments: Buffer.from(to.path), input: readable, signal: stop.signal,
+    ...callOf(Operation.put, Buffer.from(to.path), to.root), target: to.target, input: readable, signal: stop.signal,
   })).catch(async (error: unknown) => {
     stop.abort();
     await readable.cancel(error).catch(() => {});

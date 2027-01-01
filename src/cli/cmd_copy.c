@@ -115,6 +115,10 @@ static int pull(const char *target, const char *source, struct alr_receiver *rec
 static bool read_patterns(const struct alr_arguments *arguments, struct alr_copy_patterns *patterns)
 {
     for (int i = 3; i < arguments->count; i += 2) {
+        if (alr_client_root_option(arguments->values[i])) {
+            i--; /* It has no value. */
+            continue;
+        }
         if (strcmp(arguments->values[i], "--executable") != 0 || i + 1 == arguments->count ||
             arguments->values[i + 1][0] == '\0' || patterns->count == ALR_MAX_EXECUTABLE_PATTERNS) {
             return false;
@@ -152,7 +156,7 @@ int alr_command_push(const struct alr_arguments *arguments)
 int alr_command_pull(const struct alr_arguments *arguments)
 {
     static struct alr_receiver receiver;
-    if (!paths_are_present(arguments) || arguments->count != 3) {
+    if (!paths_are_present(arguments) || !alr_client_only_root(arguments, 3)) {
         return ALR_EXIT_USAGE;
     }
     if (strlen(arguments->values[2]) >= ALR_MAX_FILE_PATH_BYTES) {

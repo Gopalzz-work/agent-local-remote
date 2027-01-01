@@ -105,6 +105,7 @@ add_executable(alr-target
 target_sources(alr-target PRIVATE target/op_update.c target/update_run.c)
 target_sources(alr-target PRIVATE target/controllers.c target/op_access.c)
 target_sources(alr-target PRIVATE target/op_system.c target/system_helper.c)
+target_sources(alr-target PRIVATE target/file_process.c target/files.c)
 target_link_libraries(alr-target PRIVATE alr_copy alr_secure)
 
 # "alr script" uses this folder.

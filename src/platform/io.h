@@ -48,6 +48,10 @@ struct alr_io *alr_io_connect_local(const char *name);
 /* The standard input of this program, for one call. NULL if there is none. */
 struct alr_io *alr_io_open_stdin(void);
 
+/* The standard input and output of a process that alr_process_start started with <self>. They belong to this process only.
+ * False: another program started it. */
+bool alr_io_open_standard(struct alr_io **in, struct alr_io **out);
+
 /* Returns NULL if no new connection waits. A TCP connection from an address outside the local network is
  * closed immediately, and the caller never gets it. */
 struct alr_io *alr_io_accept(struct alr_io *listener);

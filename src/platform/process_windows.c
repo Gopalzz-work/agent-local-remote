@@ -350,10 +350,10 @@ static void CALLBACK on_end(void *parameter, BOOLEAN timeout)
     alr_windows_wake();
 }
 
-/* <handles>: the three streams, then the report. The new process gets only these handles, and it is in
+/* <handles>: the three streams, then the report. The new process gets only the first <count> of them, and it is in
  * the job from its first moment. */
 static bool create(struct alr_process *process, wchar_t *line, wchar_t *environment, const wchar_t *folder,
-                   HANDLE *handles)
+                   HANDLE *handles, size_t count)
 {
     static _Alignas(16) BYTE memory[ATTRIBUTE_BYTES];
     LPPROC_THREAD_ATTRIBUTE_LIST list = (LPPROC_THREAD_ATTRIBUTE_LIST)(void *)memory;
@@ -372,7 +372,7 @@ static bool create(struct alr_process *process, wchar_t *line, wchar_t *environm
     const DWORD flags = CREATE_NO_WINDOW | CREATE_UNICODE_ENVIRONMENT | EXTENDED_STARTUPINFO_PRESENT;
     const bool good =
         UpdateProcThreadAttribute(list, 0, PROC_THREAD_ATTRIBUTE_HANDLE_LIST, (void *)handles,
-                                  HANDLES * sizeof handles[0], NULL, NULL) != 0 &&
+                                  count * sizeof handles[0], NULL, NULL) != 0 &&
         UpdateProcThreadAttribute(list, 0, PROC_THREAD_ATTRIBUTE_JOB_LIST, (void *)&process->job,
                                   sizeof process->job, NULL, NULL) != 0 &&
         (process->account.token == NULL
@@ -390,11 +390,13 @@ static bool create(struct alr_process *process, wchar_t *line, wchar_t *environm
     return good;
 }
 
-static bool open_streams(struct alr_process *process, HANDLE *handles)
+static bool open_streams(struct alr_process *process, bool self, HANDLE *handles)
 {
     bool good = true;
     for (size_t i = 0; i < HANDLES; i++) {
-        struct alr_io *io = alr_windows_pipe(i == ALR_PROCESS_STDIN, &handles[i]);
+        const bool input = i == ALR_PROCESS_STDIN;
+        struct alr_io *io = self && i != ALR_PROCESS_STDERR ? alr_windows_pipe_to_self(input, &handles[i])
+                                                            : alr_windows_pipe(input, &handles[i]);
         good = good && io != NULL;
         if (i < ALR_PROCESS_STREAMS) {
             process->streams[i] = io;
@@ -407,16 +409,35 @@ static bool open_streams(struct alr_process *process, HANDLE *handles)
     return good && process->job != NULL && set_job_limits(process->job, JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE);
 }
 
+/* For a process that stays: the folder would be in use, so that nobody could delete it. */
+static bool system_folder(wchar_t *wide)
+{
+    const UINT length = GetSystemDirectoryW(wide, ALR_MAX_PATH_BYTES);
+    return length > 0 && length < ALR_MAX_PATH_BYTES;
+}
+
+/* This program again. It needs no launcher, so nobody writes a report. */
+static bool build_self_line(struct alr_process *process, const struct alr_process_options *options,
+                            const wchar_t *self, wchar_t *line)
+{
+    char program[ALR_MAX_PATH_BYTES];
+    alr_io_close(process->report);
+    process->report = NULL;
+    return (alr_windows_narrow(self, program, sizeof program) && alr_windows_line(program, options->arguments, line)) ||
+           fail(process, "The path of the program is not correct.");
+}
+
 static bool start(struct alr_process *process, const struct alr_process_options *options, HANDLE *handles)
 {
     static wchar_t line[ALR_MAX_COMMAND_LINE_CHARS];
     wchar_t self[ALR_MAX_PATH_BYTES];
     wchar_t folder[ALR_MAX_PATH_BYTES];
     const DWORD length = GetModuleFileNameW(NULL, self, ALR_MAX_PATH_BYTES);
-    if (!open_streams(process, handles) || length == 0 || length >= ALR_MAX_PATH_BYTES) {
+    if (!open_streams(process, options->self, handles) || length == 0 || length >= ALR_MAX_PATH_BYTES) {
         return fail(process, "The Target has no more resources.");
     }
-    if (!build_line(process, options, self, handles[ALR_PROCESS_STREAMS], line)) {
+    if (!(options->self ? build_self_line(process, options, self, line)
+                        : build_line(process, options, self, handles[ALR_PROCESS_STREAMS], line))) {
         return false;
     }
     /* Without this call, the account has no token, and that is the account of this process. */
@@ -428,10 +449,10 @@ static bool start(struct alr_process *process, const struct alr_process_options 
     if (environment == NULL) {
         return fail(process, "The environment variables are too long or not correct.");
     }
-    if (!find_folder(options->folder, &process->account, folder)) {
+    if (!(options->self ? system_folder(folder) : find_folder(options->folder, &process->account, folder))) {
         return fail(process, "The path of the working folder is too long or not correct.");
     }
-    if (!create(process, line, environment, folder, handles)) {
+    if (!create(process, line, environment, folder, handles, options->self ? ALR_PROCESS_STREAMS : HANDLES)) {
         const DWORD error = GetLastError();
         const char *text = error == ERROR_DIRECTORY ? "The working folder cannot be used: It was not found"
                                                     : "Windows cannot start the process";

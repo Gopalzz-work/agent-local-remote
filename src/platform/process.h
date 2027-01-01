@@ -28,6 +28,10 @@ struct alr_process_options {
     /* The process runs in the account of this program, and not in the one of alr_account_select. Only for
      * a part of the Target Tool, never for a command of an agent. */
     bool own_account;
+    /* Starts this program again, with <arguments> after its name, with no shell and no login files. The process opens its
+     * input and output with alr_io_open_standard. Only for a part of the Target Tool. It is for a long time, so it uses
+     * no folder. Stop it with alr_process_close_io for its input, or with alr_process_kill. */
+    bool self;
 };
 
 enum alr_process_stream { ALR_PROCESS_STDIN, ALR_PROCESS_STDOUT, ALR_PROCESS_STDERR, ALR_PROCESS_STREAMS };

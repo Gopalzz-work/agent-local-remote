@@ -12,6 +12,7 @@ static struct alr_request requests[ALR_MAX_REQUESTS];
 static size_t first;
 static bool refuses;
 static bool holds;
+static bool from_tool;
 
 static const char not_started[] =
     "The Target Tool starts a new version now. The operation did not start. Try it again.";
@@ -37,15 +38,58 @@ static bool permitted(struct alr_request *request)
     return true;
 }
 
+/* The content of an OPEN packet. */
+struct call {
+    const struct alr_operation *operation; /* NULL: this version does not know it. */
+    uint16_t controller;
+    bool root;
+    const uint8_t *arguments;
+    size_t size;
+};
+
+static bool take_number(struct call *call, uint16_t *number)
+{
+    if (call->size < sizeof *number) {
+        return false;
+    }
+    *number = alr_get_u16(call->arguments);
+    call->arguments += sizeof *number;
+    call->size -= sizeof *number;
+    return true;
+}
+
+/* Returns false if the content is not complete. */
+static bool read_call(const struct alr_chunk *content, struct call *call)
+{
+    uint16_t id = 0;
+    *call = (struct call){.arguments = content->data, .size = content->size};
+    if (from_tool) {
+        const bool complete = take_number(call, &call->controller) && take_number(call, &id);
+        call->operation = complete ? alr_file_operation_find(id) : NULL;
+        return complete;
+    }
+    if (!take_number(call, &id)) {
+        return false;
+    }
+    call->root = id == ALR_OPERATION_AS_ROOT;
+    if (call->root && !take_number(call, &id)) {
+        return false;
+    }
+    /* A command has its own option for root. */
+    call->operation = call->root && alr_file_operation_find(id) == NULL ? NULL : alr_operation_find(id);
+    return true;
+}
+
 static void start(struct alr_request *request, struct alr_stream *stream)
 {
     struct alr_chunk content;
+    struct call call;
     request->stream = stream;
     request->operation = NULL;
     request->changes = false;
     request->finished = false;
     request->held = false;
-    if (!alr_stream_peek(stream, &content) || content.size < sizeof(uint16_t)) {
+    if (!alr_stream_peek(stream, &content) || !read_call(&content, &call)) {
         alr_request_finish(request, ALR_STATUS_BAD_REQUEST, 0, "The request is empty.");
         return;
     }
@@ -53,7 +97,7 @@ static void start(struct alr_request *request, struct alr_stream *stream)
         alr_stream_consume(stream, content.size);
         return;
     }
-    const struct alr_operation *operation = alr_operation_find(alr_get_u16(content.data));
+    const struct alr_operation *operation = call.operation;
     if (operation != NULL && operation->changes && holds) {
         request->held = true; /* The content stays in the stream. */
         return;
@@ -65,7 +109,9 @@ static void start(struct alr_request *request, struct alr_stream *stream)
         /* One start function can serve more than one operation. */
         request->operation = operation;
         request->changes = operation->changes;
-        if (!operation->start(request, content.data + sizeof(uint16_t), content.size - sizeof(uint16_t))) {
+        request->root = call.root;
+        request->controller = call.controller;
+        if (!operation->start(request, call.arguments, call.size)) {
             request->operation = NULL;
             if (!request->finished) {
                 alr_request_finish(request, ALR_STATUS_BAD_REQUEST, 0,
@@ -74,6 +120,11 @@ static void start(struct alr_request *request, struct alr_stream *stream)
         }
     }
     alr_stream_consume(stream, content.size);
+}
+
+void alr_requests_from_tool(void)
+{
+    from_tool = true;
 }
 
 bool alr_requests_accept(struct alr_link *link)

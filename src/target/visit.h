@@ -10,7 +10,8 @@
 #include "target/operations.h"
 
 struct alr_visit {
-    const struct alr_link *link; /* The Controller. NULL: this place is free. */
+    bool used;
+    uint16_t controller; /* See struct alr_request. */
     bool ended; /* The caller found everything. */
     size_t index;
     uint32_t found;

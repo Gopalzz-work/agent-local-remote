@@ -140,7 +140,15 @@ export interface AlrMatch {
   text: string;
 }
 
-export interface AlrGrepOptions {
+/**
+ * Commands and the operations on files use the account of the person who did the setup of the Target.
+ */
+export interface AlrRootOption {
+  /** Use root. Only on Linux. */
+  root?: boolean;
+}
+
+export interface AlrGrepOptions extends AlrRootOption {
   /** A folder with all folders in it, or one file. */
   path?: string;
   /** Only these files, for example "*.ts" or "*.{c,h}" in each folder. "!*.min.js" leaves files out. */
@@ -159,37 +167,46 @@ export interface AlrCopyResult {
 
 export interface AlrFiles {
   /** Reads a text file. <offset> is the first line, from 1, and <limit> is the number of lines. */
-  read(path: string, options?: { offset?: number; limit?: number }): Promise<string>;
+  read(path: string, options?: { offset?: number; limit?: number } & AlrRootOption): Promise<string>;
   /** Replaces the full file or makes a new one, with its folders. Returns the number of bytes. */
-  write(path: string, data: AlrData): Promise<number>;
+  write(path: string, data: AlrData, options?: AlrRootOption): Promise<number>;
   /**
    * Replaces an exact text. The Script must read or write the file before, and the edit fails if another program
    * changed it after that. It also fails if the old text is missing, or if it occurs more than one time without
    * <replaceAll>. <version> is the version from "alr read". Returns the number of replacements.
    */
-  edit(path: string, oldText: string, newText: string, options?: { replaceAll?: boolean; version?: string }): Promise<number>;
+  edit(
+    path: string, oldText: string, newText: string, options?: { replaceAll?: boolean; version?: string } & AlrRootOption,
+  ): Promise<number>;
   // Finds files with the rules of Bun.Glob: "*.c" is only in the folder <cwd>, and "**/*.c" is in all folders. The
   // paths start at <cwd>, are sorted and have "/" on each system. A pattern can also start with a full path.
-  glob(pattern: string, options?: { cwd?: string; dot?: boolean; absolute?: boolean; onlyFiles?: boolean }): Promise<string[]>;
+  glob(
+    pattern: string, options?: { cwd?: string; dot?: boolean; absolute?: boolean; onlyFiles?: boolean } & AlrRootOption,
+  ): Promise<string[]>;
   /**
    * Finds lines with a regular expression, as Grep of Claude Code. It searches hidden files and node_modules too,
    * but not .git. An expression with no fixed text, such as /\d+/, must transfer each file, so use <glob> then.
    */
   grep(pattern: string | RegExp, options: AlrGrepOptions): Promise<AlrMatch[]>;
-  list(folder: string): Promise<AlrEntry[]>;
+  list(folder: string, options?: AlrRootOption): Promise<AlrEntry[]>;
   /** <to> is the full new path. Only with <replace> it replaces a file. */
-  move(from: string, to: string, options?: { replace?: boolean }): Promise<void>;
+  move(from: string, to: string, options?: { replace?: boolean } & AlrRootOption): Promise<void>;
   /** Deletes a file, or with <recursive> a folder with everything in it. Returns the number of deleted entries. */
-  rm(path: string, options?: { recursive?: boolean }): Promise<number>;
+  rm(path: string, options?: { recursive?: boolean } & AlrRootOption): Promise<number>;
   /**
    * Copies a file or a folder from this PC to the Target. The last path is the full new path, not the folder above
    * it. Files with a name in <executable>, for example ["*.sh"], can run on Linux.
    */
-  push(localPath: string, path: string, options?: { executable?: string[] }): Promise<AlrCopyResult>;
+  push(localPath: string, path: string, options?: { executable?: string[] } & AlrRootOption): Promise<AlrCopyResult>;
   /** Copies a file or a folder from the Target to this PC. */
-  pull(path: string, localPath: string): Promise<AlrCopyResult>;
-  /** Copies a file or a folder to another Target, or to another place on the same Target. */
-  copyTo(path: string, other: { readonly name: string }, otherPath: string): Promise<AlrCopyResult>;
+  pull(path: string, localPath: string, options?: AlrRootOption): Promise<AlrCopyResult>;
+  /**
+   * Copies a file or a folder to another Target, or to another place on the same Target. <root> is for this Target, and
+   * <otherRoot> is for the other one.
+   */
+  copyTo(
+    path: string, other: { readonly name: string }, otherPath: string, options?: { otherRoot?: boolean } & AlrRootOption,
+  ): Promise<AlrCopyResult>;
 }
 
 /** null is a value that the Target does not know, for example because a right is missing. */

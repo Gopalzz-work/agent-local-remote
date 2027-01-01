@@ -37,6 +37,8 @@ bool alr_windows_own_object(HANDLE object);
 
 /* A pipe for one direction. The caller gives <other> to another process, and closes it. */
 struct alr_io *alr_windows_pipe(bool to_other, HANDLE *other);
+/* The same for a process of this program, which takes its end with alr_io_open_standard. Another program cannot use it. */
+struct alr_io *alr_windows_pipe_to_self(bool to_other, HANDLE *other);
 /* Ends the current or the next alr_io_wait. Each thread can call it. */
 void alr_windows_wake(void);
 

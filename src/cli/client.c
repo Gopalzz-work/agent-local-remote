@@ -15,6 +15,7 @@ enum { STREAMS = 2, CONNECT_POLL_MS = 10, OPEN_FIXED_BYTES = 3 };
 
 static struct alr_stream streams[STREAMS];
 static struct alr_local broker;
+static bool as_root;
 
 /* One try. It fails if no Broker listens. <endpoint> gets the name of the connection. */
 static bool connect_to(const char *folder, char endpoint[ALR_MAX_PATH_BYTES])
@@ -175,22 +176,40 @@ bool alr_client_wait_for_end(void)
     return alr_state_folder(folder, sizeof folder) && lock_is_free(folder, ALR_BROKER_STOP_MS);
 }
 
+bool alr_client_root_option(const char *option)
+{
+    const bool root = strcmp(option, "--root") == 0;
+    as_root = as_root || root;
+    return root;
+}
+
+bool alr_client_only_root(const struct alr_arguments *arguments, int count)
+{
+    return arguments->count == count ||
+           (arguments->count == count + 1 && alr_client_root_option(arguments->values[count]));
+}
+
 struct alr_stream *alr_client_request(uint16_t operation, const char *target, const uint8_t *arguments,
                                       size_t size)
 {
     static uint8_t content[ALR_BLOCK_BYTES];
     const size_t length = strlen(target);
-    if (length > UINT8_MAX || size > sizeof content - OPEN_FIXED_BYTES - length) {
+    const bool root = as_root && length > 0; /* An operation of the Broker has no target. */
+    const size_t extra = root ? sizeof(uint16_t) : 0;
+    if (length > UINT8_MAX || size > sizeof content - OPEN_FIXED_BYTES - length - extra) {
         (void)alr_program_error("The request is too long."); /* The caller gives the exit code. */
         return NULL;
     }
-    alr_put_u16(content, operation);
+    alr_put_u16(content, root ? (uint16_t)ALR_OPERATION_AS_ROOT : operation);
     content[2] = (uint8_t)length;
     alr_copy(content + OPEN_FIXED_BYTES, target, length);
-    if (size > 0) {
-        alr_copy(content + OPEN_FIXED_BYTES + length, arguments, size);
+    if (root) {
+        alr_put_u16(content + OPEN_FIXED_BYTES + length, operation);
     }
-    return alr_stream_open(&broker.link, content, OPEN_FIXED_BYTES + length + size);
+    if (size > 0) {
+        alr_copy(content + OPEN_FIXED_BYTES + length + extra, arguments, size);
+    }
+    return alr_stream_open(&broker.link, content, OPEN_FIXED_BYTES + length + extra + size);
 }
 
 bool alr_client_turn(bool moved)

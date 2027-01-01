@@ -10,6 +10,7 @@
 #include "common/limits.h"
 #include "common/operations.h"
 #include "link/link.h"
+#include "platform/platform.h"
 
 /* Connects, and starts the Broker if none runs. */
 bool alr_client_open(void);
@@ -22,6 +23,12 @@ bool alr_client_try(char endpoint[ALR_MAX_PATH_BYTES]);
  * the Broker. NULL after an error. */
 struct alr_stream *alr_client_request(uint16_t operation, const char *target, const uint8_t *arguments,
                                       size_t size);
+
+/* For the options of a command on files or folders. If <option> is --root, each request of this program runs as root on
+ * the Target, and the result is true. */
+bool alr_client_root_option(const char *option);
+/* For a command with no other option: <count> arguments, and then possibly --root. False: the arguments are wrong. */
+bool alr_client_only_root(const struct alr_arguments *arguments, int count);
 
 /* Moves data. Call it after each round that used the stream. <moved> tells if that round did something,
  * so that this call does not sleep. Returns false if the Broker is lost. */

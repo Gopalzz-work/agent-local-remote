@@ -35,12 +35,18 @@ static const struct alr_result *ask(uint16_t operation, const char *target, cons
     return result;
 }
 
-/* The last argument can be an option. Returns false if the arguments are wrong. */
+/* After <count> arguments, <option> and --root can follow. Returns false if the arguments are wrong. */
 static bool read_flag(const struct alr_arguments *arguments, int count, const char *option, uint8_t value, uint8_t *flags)
 {
-    const bool has_option = arguments->count == count + 1 && strcmp(arguments->values[count], option) == 0;
-    *flags = has_option ? value : 0;
-    return (arguments->count == count || has_option) && arguments->values[0][0] != '\0';
+    *flags = 0;
+    for (int i = count; i < arguments->count; i++) {
+        if (strcmp(arguments->values[i], option) == 0) {
+            *flags = value;
+        } else if (!alr_client_root_option(arguments->values[i])) {
+            return false;
+        }
+    }
+    return arguments->count >= count && arguments->values[0][0] != '\0';
 }
 
 int alr_command_delete(const struct alr_arguments *arguments)

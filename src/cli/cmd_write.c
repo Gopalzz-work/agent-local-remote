@@ -78,7 +78,7 @@ static int write_file(const char *target, const char *path)
 
 int alr_command_write(const struct alr_arguments *arguments)
 {
-    if (arguments->count != 2 || arguments->values[0][0] == '\0') {
+    if (!alr_client_only_root(arguments, 2) || arguments->values[0][0] == '\0') {
         return ALR_EXIT_USAGE;
     }
     const int code = alr_client_open() ? write_file(arguments->values[0], arguments->values[1]) : ALR_EXIT_ERROR;

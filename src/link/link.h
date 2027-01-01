@@ -47,6 +47,7 @@ struct alr_stream {
 struct alr_link {
     struct alr_stream *pool;
     size_t pool_size;
+    size_t stream_limit;
     bool opens;            /* This side opens the streams. */
     bool hello_received;
     bool admitted;         /* The other side said that it knows this side. */
@@ -73,6 +74,8 @@ struct alr_chunk {
 
 /* All links of a program can use the same pool. The memory of <pool> starts with zeros. */
 void alr_link_open(struct alr_link *link, bool opens, struct alr_stream *pool, size_t pool_size);
+/* This link can use the full pool, and not only ALR_MAX_STREAMS_PER_LINK. Both sides must call it. */
+void alr_link_use_pool(struct alr_link *link);
 /* Frees all streams of the link. */
 void alr_link_close(struct alr_link *link);
 

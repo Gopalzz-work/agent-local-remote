@@ -15,6 +15,7 @@
 #include "platform/service.h"
 #include "target/commands.h"
 #include "target/controllers.h"
+#include "target/files.h"
 #include "target/jobs.h"
 #include "target/logins.h"
 #include "target/operations.h"
@@ -206,6 +207,16 @@ bool alr_server_controller(const struct alr_link *link, uint8_t id[ALR_TLS_KEY_I
     return false;
 }
 
+uint16_t alr_server_place(const struct alr_link *link)
+{
+    uint16_t place = 0;
+    _Static_assert(PLACES <= UINT16_MAX, "The number must fit.");
+    while (place < PLACES - 1 && &server.controllers[place].secure.link != link) {
+        place++;
+    }
+    return place;
+}
+
 uint32_t alr_server_service_process(void)
 {
     return server.parent != 0 ? server.parent : alr_platform_process_id();
@@ -289,6 +300,7 @@ static void serve(void)
         }
         moved = alr_commands_step() || moved;
         moved = alr_jobs_step() || moved;
+        moved = alr_files_turn() || moved;
         moved = alr_requests_step() || moved;
         if (!moved && server.update_at == 0) {
             alr_commands_prepare();
@@ -306,6 +318,7 @@ static int start_new_version(const struct alr_server_options *options, uint16_t 
             close_controller(i);
         }
     }
+    alr_files_close();
     alr_tls_context_close(&server.tls);
     alr_io_stop();
     same.port = port;

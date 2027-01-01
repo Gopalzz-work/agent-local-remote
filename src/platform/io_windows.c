@@ -490,7 +490,8 @@ struct alr_io *alr_io_listen_local(const char *folder, char *name, size_t size)
 
 /* Pipes for the standard streams of a process. */
 
-struct alr_io *alr_windows_pipe(bool to_other, HANDLE *other)
+/* <flags>: for the end of the other process. */
+static struct alr_io *new_pipe(bool to_other, DWORD flags, HANDLE *other)
 {
     char name[PIPE_NAME_CHARS];
     wchar_t wide[PIPE_NAME_CHARS];
@@ -515,7 +516,7 @@ struct alr_io *alr_windows_pipe(bool to_other, HANDLE *other)
         /* The same rights as an end of CreatePipe. Some programs read or change the pipe mode. */
         const DWORD rights = to_other ? (DWORD)GENERIC_READ | (DWORD)FILE_WRITE_ATTRIBUTES
                                       : (DWORD)GENERIC_WRITE | (DWORD)FILE_READ_ATTRIBUTES;
-        *other = CreateFileW(wide, rights, 0, &inherit, OPEN_EXISTING, 0, NULL);
+        *other = CreateFileW(wide, rights, 0, &inherit, OPEN_EXISTING, flags, NULL);
     }
     if (*other == INVALID_HANDLE_VALUE || CreateIoCompletionPort(io->pipe, completions, 0, 0) == NULL) {
         if (*other != INVALID_HANDLE_VALUE) {
@@ -526,6 +527,39 @@ struct alr_io *alr_windows_pipe(bool to_other, HANDLE *other)
         return NULL;
     }
     return io;
+}
+
+struct alr_io *alr_windows_pipe(bool to_other, HANDLE *other)
+{
+    return new_pipe(to_other, 0, other);
+}
+
+struct alr_io *alr_windows_pipe_to_self(bool to_other, HANDLE *other)
+{
+    return new_pipe(to_other, FILE_FLAG_OVERLAPPED, other);
+}
+
+/* Takes an end of alr_windows_pipe_to_self. */
+static struct alr_io *take_pipe(DWORD name)
+{
+    HANDLE pipe = GetStdHandle(name);
+    struct alr_io *io = pipe == NULL || GetFileType(pipe) != FILE_TYPE_PIPE ? NULL : stream_new(PIPE_STREAM);
+    if (io == NULL) {
+        return NULL;
+    }
+    io->pipe = pipe;
+    if (CreateIoCompletionPort(pipe, completions, 0, 0) == NULL) {
+        close_stream(io);
+        return NULL;
+    }
+    return io;
+}
+
+bool alr_io_open_standard(struct alr_io **in, struct alr_io **out)
+{
+    *in = take_pipe(STD_INPUT_HANDLE);
+    *out = take_pipe(STD_OUTPUT_HANDLE);
+    return *in != NULL && *out != NULL;
 }
 
 void alr_windows_wake(void)

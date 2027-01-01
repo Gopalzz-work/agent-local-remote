@@ -60,6 +60,14 @@
 /* Windows: the time for a service to start or to stop. On Linux, systemd has its own limit. */
 #define ALR_CHANGE_SERVICE_MS 60000U
 
+/* The process for the operations on files (target/files.h). It ends after this time without work, and the next one sees
+ * the new groups and the new login of the person. */
+#define ALR_FILES_IDLE_MS 30000U
+/* A network drive can stop an operation for a long time. After a cancel, the process gets this time. */
+#define ALR_FILES_CANCEL_MS 30000U
+/* What one process can write into the log of the Target Tool. */
+#define ALR_MAX_FILES_LOG_BYTES 16384U
+
 /* Files. A copy has no size limit. */
 #define ALR_MAX_EDIT_FILE_BYTES 16777216U
 /* The old text and the new text of an edit together. */

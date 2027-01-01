@@ -304,7 +304,7 @@ int alr_command_list(const struct alr_arguments *arguments)
 {
     static struct request request = {.operation = ALR_OPERATION_LIST};
     static const char header[] = "kind\tbytes\tmodified\tname\n";
-    if (arguments->count != 2) {
+    if (!alr_client_only_root(arguments, 2)) {
         return ALR_EXIT_USAGE;
     }
     add(&request, arguments->values[1], strlen(arguments->values[1]));
@@ -317,7 +317,7 @@ int alr_command_list(const struct alr_arguments *arguments)
 int alr_command_find(const struct alr_arguments *arguments)
 {
     static struct request request = {.operation = ALR_OPERATION_FIND};
-    if (arguments->count != 3) {
+    if (!alr_client_only_root(arguments, 3)) {
         return ALR_EXIT_USAGE;
     }
     add_sized(&request, arguments->values[2]);
@@ -340,7 +340,7 @@ int alr_command_search(const struct alr_arguments *arguments)
                    arguments->values[i + 1][0] != '\0') {
             i++;
             files = arguments->values[i];
-        } else {
+        } else if (!alr_client_root_option(arguments->values[i])) {
             return ALR_EXIT_USAGE;
         }
     }

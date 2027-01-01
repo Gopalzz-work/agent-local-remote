@@ -97,10 +97,18 @@ static int read_file(const char *target, const char *path, const struct range *r
 int alr_command_read(const struct alr_arguments *arguments)
 {
     struct range range = {.first = 1, .last = 0};
-    const bool with_range = arguments->count == 4 && strcmp(arguments->values[2], "--lines") == 0 &&
-                            parse_range(arguments->values[3], &range);
-    if ((arguments->count != 2 && !with_range) || arguments->values[0][0] == '\0') {
+    if (arguments->count < 2 || arguments->values[0][0] == '\0') {
         return ALR_EXIT_USAGE;
+    }
+    for (int i = 2; i < arguments->count; i++) {
+        if (alr_client_root_option(arguments->values[i])) {
+            continue;
+        }
+        i++;
+        if (i >= arguments->count || strcmp(arguments->values[i - 1], "--lines") != 0 ||
+            !parse_range(arguments->values[i], &range)) {
+            return ALR_EXIT_USAGE;
+        }
     }
     const int code = alr_client_open() ? read_file(arguments->values[0], arguments->values[1], &range) : ALR_EXIT_ERROR;
     alr_client_close();

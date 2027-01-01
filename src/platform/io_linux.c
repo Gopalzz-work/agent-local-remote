@@ -85,6 +85,19 @@ struct alr_io *alr_io_open_stdin(void)
     return alr_linux_stream(fcntl(STDIN_FILENO, F_DUPFD_CLOEXEC, STDERR_FILENO + 1));
 }
 
+bool alr_io_open_standard(struct alr_io **in, struct alr_io **out)
+{
+    struct stat data;
+    /* A write after the end of the other side must give an error, so that this process can clean up. */
+    if (signal(SIGPIPE, SIG_IGN) == SIG_ERR || fstat(STDOUT_FILENO, &data) != 0 || !S_ISFIFO(data.st_mode) ||
+        fcntl(STDOUT_FILENO, F_SETFL, O_NONBLOCK) != 0) {
+        return false;
+    }
+    *in = alr_linux_stream(STDIN_FILENO);
+    *out = alr_linux_stream(STDOUT_FILENO);
+    return *in != NULL && *out != NULL;
+}
+
 static struct addrinfo *resolve(const char *address, uint16_t port)
 {
     char service[8];

@@ -26,6 +26,9 @@ bool alr_server_set_compression(bool on);
 /* The key ID of the Controller at the other end of <link>. Returns false if there is no such connection. */
 bool alr_server_controller(const struct alr_link *link, uint8_t id[ALR_TLS_KEY_ID_BYTES]);
 
+/* A number for the Controller at the other end of <link>. Two connections that are open never have the same one. */
+uint16_t alr_server_place(const struct alr_link *link);
+
 /* The process that the service manager knows: this one, or after an update the parent. Without it, the Target Tool
  * ends. */
 uint32_t alr_server_service_process(void);

@@ -15,7 +15,7 @@
 #define ACCOUNT_VARIABLE L"ALR_ACCOUNT"
 
 /* A user or a domain name has 256 characters at most. A SID as text has less than 190. */
-enum { NAME_CHARS = 257, SID_CHARS = 192 };
+enum { NAME_CHARS = 257, SID_CHARS = 192, PRIVILEGES_BYTES = 1024 };
 
 /* The message for a logon, with its texts after it. Windows needs all in one block. */
 struct logon_request {
@@ -270,6 +270,47 @@ bool alr_windows_account_home(const struct alr_windows_account *account, char *h
     }
     return GetUserProfileDirectoryW(account->token, wide, &count) != 0 &&
            WideCharToMultiByte(CP_UTF8, WC_ERR_INVALID_CHARS, wide, -1, home, (int)size, NULL, NULL) > 0;
+}
+
+/* A logon in the background has all its privileges turned on. Some of them, for example the one for backups, open each
+ * file. Only the one that each user has stays: it permits a path through a folder that the user cannot list. */
+static bool remove_privileges(HANDLE token)
+{
+    static union {
+        TOKEN_PRIVILEGES list;
+        BYTE bytes[PRIVILEGES_BYTES];
+    } own;
+    LUID kept;
+    DWORD size = 0;
+    if (!GetTokenInformation(token, TokenPrivileges, &own, sizeof own, &size) ||
+        !LookupPrivilegeValueW(NULL, L"SeChangeNotifyPrivilege", &kept)) {
+        return false;
+    }
+    for (DWORD i = 0; i < own.list.PrivilegeCount; i++) {
+        LUID_AND_ATTRIBUTES *one = (LUID_AND_ATTRIBUTES *)own.list.Privileges + i;
+        if (one->Luid.LowPart != kept.LowPart || one->Luid.HighPart != kept.HighPart) {
+            one->Attributes = SE_PRIVILEGE_REMOVED;
+        }
+    }
+    /* It also succeeds if it changed only a part of the list. */
+    return AdjustTokenPrivileges(token, FALSE, &own.list, 0, NULL, NULL) != 0 && GetLastError() == ERROR_SUCCESS;
+}
+
+bool alr_account_limit(void)
+{
+    union alr_token_user user;
+    DWORD size = 0;
+    HANDLE token = NULL;
+    if (!OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY | TOKEN_ADJUST_PRIVILEGES | TOKEN_ADJUST_DEFAULT, &token)) {
+        return false;
+    }
+    bool good = GetTokenInformation(token, TokenUser, &user, sizeof user, &size) != 0;
+    if (good) {
+        TOKEN_OWNER owner = {.Owner = user.user.User.Sid};
+        good = SetTokenInformation(token, TokenOwner, &owner, sizeof owner) != 0 && remove_privileges(token);
+    }
+    (void)CloseHandle(token); /* The process keeps its token. */
+    return good;
 }
 
 void alr_windows_account_close(struct alr_windows_account *account)

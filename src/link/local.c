@@ -8,8 +8,15 @@ enum { TURN_BLOCKS = 4 };
 void alr_local_open(struct alr_local *local, struct alr_io *io, bool opens, struct alr_stream *pool,
                     size_t pool_size)
 {
-    assert(local != NULL && io != NULL);
-    local->io = io;
+    alr_local_open_two(local, io, io, opens, pool, pool_size);
+}
+
+void alr_local_open_two(struct alr_local *local, struct alr_io *in, struct alr_io *out, bool opens,
+                        struct alr_stream *pool, size_t pool_size)
+{
+    assert(local != NULL && in != NULL && out != NULL);
+    local->io = in;
+    local->out = out;
     alr_link_open(&local->link, opens, pool, pool_size);
     alr_link_hello(&local->link, true);
 }
@@ -41,9 +48,9 @@ static bool send_output(struct alr_local *local)
     if (size == 0) {
         return false;
     }
-    const enum alr_io_status status = alr_io_write(local->io, bytes, size, &done);
+    const enum alr_io_status status = alr_io_write(local->out, bytes, size, &done);
     if (status == ALR_IO_CLOSED) {
-        local->link.error = alr_io_reason(local->io);
+        local->link.error = alr_io_reason(local->out);
     }
     alr_link_sent(&local->link, done);
     return done > 0;
@@ -71,13 +78,17 @@ bool alr_local_flushed(struct alr_local *local)
 {
     size_t size = 0;
     (void)alr_link_output(&local->link, &size); /* Only the size is important. */
-    return size == 0 && alr_io_flush(local->io) != ALR_IO_WAIT;
+    return size == 0 && alr_io_flush(local->out) != ALR_IO_WAIT;
 }
 
 void alr_local_close(struct alr_local *local)
 {
     assert(local != NULL && local->io != NULL);
     alr_link_close(&local->link);
+    if (local->out != local->io) {
+        alr_io_close(local->out);
+    }
     alr_io_close(local->io);
     local->io = NULL;
+    local->out = NULL;
 }

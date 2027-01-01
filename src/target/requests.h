@@ -10,6 +10,9 @@
 
 /* Starts the new requests of one connection. Returns true if there was one. */
 bool alr_requests_accept(struct alr_link *link);
+/* For the process for the files (target/files.h): the requests come from the Target Tool, in its own format. Call it
+ * before the first request. */
+void alr_requests_from_tool(void);
 /* Gives each request one turn. Returns true if something moved. */
 bool alr_requests_step(void);
 /* Stops all requests of one connection. Call it before the link closes. */

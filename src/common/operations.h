@@ -16,6 +16,9 @@ enum alr_operation_id {
     ALR_OPERATION_READ = 16,
     ALR_OPERATION_WRITE = 17,
     ALR_OPERATION_EDIT = 18,
+    /* The arguments are the number of another operation on files or folders, and then its arguments. It runs as root, and
+     * not as the person who did the setup. Only on Linux. */
+    ALR_OPERATION_AS_ROOT = 19,
     /* Jobs: 20 to 29. See common/job.h. */
     ALR_OPERATION_JOB_START = 20,
     ALR_OPERATION_JOB_LIST = 21,

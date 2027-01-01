@@ -31,6 +31,7 @@ void alr_link_open(struct alr_link *link, bool opens, struct alr_stream *pool, s
     assert(link != NULL && pool != NULL && pool_size > 0);
     link->pool = pool;
     link->pool_size = pool_size;
+    link->stream_limit = ALR_MAX_STREAMS_PER_LINK;
     link->opens = opens;
     link->hello_received = false;
     link->version[0] = '\0';
@@ -44,6 +45,12 @@ void alr_link_open(struct alr_link *link, bool opens, struct alr_stream *pool, s
     link->in_used = 0;
     link->out_start = 0;
     link->out_end = 0;
+}
+
+void alr_link_use_pool(struct alr_link *link)
+{
+    assert(link != NULL);
+    link->stream_limit = link->pool_size;
 }
 
 void alr_link_close(struct alr_link *link)
@@ -293,7 +300,7 @@ static struct alr_stream *stream_new(struct alr_link *link, uint32_t id)
             stream = &link->pool[i];
         }
     }
-    if (stream == NULL || count >= ALR_MAX_STREAMS_PER_LINK) {
+    if (stream == NULL || count >= link->stream_limit) {
         return NULL;
     }
     stream->link = link;

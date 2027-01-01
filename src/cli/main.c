@@ -24,11 +24,11 @@ static const struct command commands[] = {
      "       all Controllers. It applies to new connections"},
     {"connect", alr_command_connect, true, "alr connect <target>"},
     {"controllers", alr_command_controllers, true, "alr controllers <target> [--remove <name or id>]"},
-    {"delete", alr_command_delete, true, "alr delete <target> <path> [--folder]"},
+    {"delete", alr_command_delete, true, "alr delete <target> <path> [--folder] [--root]"},
     {"edit", alr_command_edit, true,
      "alr edit <target> <path> --version <version> (--old <text> | --old-file <file>)\n"
-     "                (--new <text> | --new-file <file>) [--all]"},
-    {"find", alr_command_find, true, "alr find <target> <folder> <pattern>   (for example \"*.{c,h}\" or \"src/**/*.c\")"},
+     "                (--new <text> | --new-file <file>) [--all] [--root]"},
+    {"find", alr_command_find, true, "alr find <target> <folder> <pattern> [--root]   (for example \"*.{c,h}\" or \"src/**/*.c\")"},
     {"job start", alr_command_job_start, true,
      "alr job start <target> [<options>] <command>\n"
      "       alr job start <target> [<options>] --exec <program> [<argument>...]"},
@@ -38,18 +38,18 @@ static const struct command commands[] = {
     {"job send", alr_command_job_send, true, "alr job send <target> <job> [<line>] [--stdin] [--end]"},
     {"job stop", alr_command_job_stop, true, "alr job stop <target> <job>"},
     {"kit", alr_command_kit, false, "alr kit <folder>"},
-    {"list", alr_command_list, true, "alr list <target> <folder>"},
-    {"move", alr_command_move, true, "alr move <target> <path> <new path> [--replace]"},
+    {"list", alr_command_list, true, "alr list <target> <folder> [--root]"},
+    {"move", alr_command_move, true, "alr move <target> <path> <new path> [--replace] [--root]"},
     {"name", alr_command_name, true, "alr name <target> <name>"},
     {"password", alr_command_password, true, "alr password <target>"},
     {"ping", alr_command_ping, true, "alr ping <target> [--bytes <number>]"},
-    {"pull", alr_command_pull, true, "alr pull <target> <path on the Target> <path on this PC>"},
+    {"pull", alr_command_pull, true, "alr pull <target> <path on the Target> <path on this PC> [--root]"},
     {"push", alr_command_push, true,
-     "alr push <target> <path on this PC> <path on the Target> [--executable <pattern>]...\n"
+     "alr push <target> <path on this PC> <path on the Target> [--executable <pattern>]... [--root]\n"
      "       push and pull copy one file or one folder. The last path is the full new path, not the\n"
      "       folder above it. An existing folder keeps its other files. Links are not copied.\n"
      "       --executable \"*.sh\" gives these files the execute permission on Linux"},
-    {"read", alr_command_read, true, "alr read <target> <path> [--lines <first>-<last>]"},
+    {"read", alr_command_read, true, "alr read <target> <path> [--lines <first>-<last>] [--root]"},
     {"remove", alr_command_remove, true, "alr remove <target>"},
     {"run", alr_command_run, true,
      "alr run <target> [<options>] <command>\n"
@@ -61,7 +61,8 @@ static const struct command commands[] = {
      "       targets() lists the known ones. The file\n"
      "       script/alr.d.ts beside alr describes them. An error in the Script gives exit code 1"},
     {"search", alr_command_search, true,
-     "alr search <target> <folder or file> <text> [--files <pattern>] [--ignore-case]"},
+     "alr search <target> <folder or file> <text> [--files <pattern>] [--ignore-case]\n"
+     "                  [--root]"},
     {"setup", alr_command_setup, true, ALR_SETUP_USAGE},
     {"stop", alr_command_stop, false, "alr stop"},
     {"info", alr_command_info, true, "alr info <target>"},
@@ -70,7 +71,7 @@ static const struct command commands[] = {
     {"services", alr_command_services, true, "alr services <target>"},
     {"service", alr_command_service, true, "alr service <target> start|stop|restart <name>"},
     {"targets", alr_command_targets, false, "alr targets"},
-    {"write", alr_command_write, true, "alr write <target> <path>   (the content comes from standard input)"},
+    {"write", alr_command_write, true, "alr write <target> <path> [--root]   (the content comes from standard input)"},
 };
 
 enum { COMMANDS = sizeof commands / sizeof commands[0] };
@@ -85,6 +86,8 @@ static int print_usage(void)
     (void)fprintf(stderr,
                   "\n<target> is an IP address with an optional port, or a name. \"alr targets\" shows the name,\n"
                   "the newest address and the key of each known Target.\n"
+                  "\nCommands and the operations on files use the account of the person who did the setup of the\n"
+                  "Target. --root uses root, only on Linux.\n"
                   "\nOnly when the person asks for it: \"alr controllers\" with --remove takes the access from another\n"
                   "Controller, \"alr password\" opens a window for a new Tools Password, and \"alr remove\" removes\n"
                   "the access of this Controller. The last Controller also removes the Target Tool.\n"

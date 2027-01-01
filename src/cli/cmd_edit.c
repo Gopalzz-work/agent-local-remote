@@ -43,6 +43,9 @@ static bool read_options(const struct alr_arguments *arguments, struct options *
             options->all = true;
             continue;
         }
+        if (alr_client_root_option(name)) {
+            continue;
+        }
         const char **place = NULL;
         if (strcmp(name, "--version") == 0) {
             place = &options->version;

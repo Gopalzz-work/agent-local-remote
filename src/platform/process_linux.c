@@ -288,6 +288,16 @@ static _Noreturn void run_last(const struct alr_process_options *options, int re
     fail(report, options, STEP_PROGRAM);
 }
 
+/* The process gets its standard streams. It also ends if the Target Tool ends without a warning. A change of the user
+ * removes this setting, so call it after the change. */
+static bool take_standard(const struct pipes *pipes, pid_t parent)
+{
+    return prctl(PR_SET_PDEATHSIG, SIGKILL) == 0 && getppid() == parent &&
+           dup2(pipes->other[ALR_PROCESS_STDIN], STDIN_FILENO) != -1 &&
+           dup2(pipes->other[ALR_PROCESS_STDOUT], STDOUT_FILENO) != -1 &&
+           dup2(pipes->other[ALR_PROCESS_STDERR], STDERR_FILENO) != -1;
+}
+
 /* Commands of the person. A login shell loads the settings of the person, and then it becomes the launcher:
  * this program again, in the same process. While the login files run, the streams of the command are not the
  * standard streams. So a login file cannot read the input of the command or write into its output. */
@@ -428,6 +438,33 @@ bool alr_process_launcher(int argc, char *const argv[], int *code)
     run_last(&options, LAUNCH_REPORT);
 }
 
+/* This program again. Nothing of the service can stay open: the streams are the only files of the new process. */
+static _Noreturn void run_self(const struct alr_process_options *options, const struct alr_account *account,
+                               const struct pipes *pipes, pid_t parent)
+{
+    enum { ON_EXEC = 4 }; /* CLOSE_RANGE_CLOEXEC. Not each system library has it. */
+    static const char *list[SEPARATE_ARGUMENTS + 2] = {"alr-target"};
+    const char ready = REPORT_READY;
+    const int report = pipes->other_report;
+    /* As in run_login: open it with the old rights. */
+    const int program = open("/proc/self/exe", O_PATH | O_CLOEXEC);
+    for (size_t i = 0; i < SEPARATE_ARGUMENTS && options->arguments[i] != NULL; i++) {
+        list[i + 1] = options->arguments[i];
+    }
+    if (program == -1 || (!account->own && !alr_account_become(account)) || !take_standard(pipes, parent) ||
+        chdir("/") != 0) {
+        fail(report, options, STEP_PREPARE);
+    }
+    /* Each file has this setting already. An old kernel does not know the call. */
+    (void)syscall(SYS_close_range, STDERR_FILENO + 1, ~0U, ON_EXEC);
+    if (write(report, &ready, 1) != 1) {
+        _exit(EXIT_FAILURE); /* Nobody can read a report. */
+    }
+    /* musl has no function for this system call. It returns only after an error. */
+    (void)syscall(SYS_execveat, program, "", list, variables, AT_EMPTY_PATH);
+    fail(report, options, STEP_PREPARE);
+}
+
 static _Noreturn void run_child(const struct alr_process_options *options, const struct alr_account *account,
                                 const struct pipes *pipes, pid_t parent)
 {
@@ -436,14 +473,13 @@ static _Noreturn void run_child(const struct alr_process_options *options, const
     if (setsid() == -1 || !restore_signals()) {
         fail(report, options, STEP_PREPARE);
     }
+    if (options->self) {
+        run_self(options, account, pipes, parent);
+    }
     if (!account->own) {
         run_login(options, account, pipes, parent);
     }
-    /* The command also ends if the Target Tool ends without a warning. */
-    if (prctl(PR_SET_PDEATHSIG, SIGKILL) != 0 || getppid() != parent ||
-        dup2(pipes->other[ALR_PROCESS_STDIN], STDIN_FILENO) == -1 ||
-        dup2(pipes->other[ALR_PROCESS_STDOUT], STDOUT_FILENO) == -1 ||
-        dup2(pipes->other[ALR_PROCESS_STDERR], STDERR_FILENO) == -1) {
+    if (!take_standard(pipes, parent)) {
         fail(report, options, STEP_PREPARE);
     }
     run_last(options, report);
