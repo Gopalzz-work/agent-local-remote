@@ -204,6 +204,23 @@ async function memory(id: number) {
   return Number(await new Response(child.stdout).text());
 }
 
+/** The largest memory of a program. Waits for its end. */
+async function memoryUntilEnd(child: ReturnType<typeof rig.start>) {
+  if (windows) {
+    await child.exited;
+    return child.resourceUsage()!.maxRSS;
+  }
+  // On Linux, maxRSS also contains the memory that this test process had at the start of the program.
+  let largest = 0;
+  while (child.exitCode === null) {
+    const status = existsSync(`/proc/${child.pid}/status`) ? readFileSync(`/proc/${child.pid}/status`, "utf8") : "";
+    const found = /VmHWM:\s+(\d+)/.exec(status);
+    if (found) largest = Number(found[1]) * 1024;
+    await Bun.sleep(20);
+  }
+  return largest;
+}
+
 // It needs 9 GB on the disk and some minutes.
 test.skipIf(process.env.ALR_LARGE_TESTS !== "1")("a file of more than 4 GB copies with constant memory", async () => {
   const { root, here, there } = place("huge");
@@ -221,8 +238,10 @@ test.skipIf(process.env.ALR_LARGE_TESTS !== "1")("a file of more than 4 GB copie
   const copies = [["push", source, join(there, "huge.bin")], ["pull", join(there, "huge.bin"), join(here, "back.bin")]];
   for (const [command, from, to] of copies) {
     const child = rig.start(command, rig.address, from, to);
+    const largest = await memoryUntilEnd(child);
     expect(await child.exited).toBe(0);
-    expect(child.resourceUsage()!.maxRSS).toBeLessThan(64 * 1024 * 1024);
+    expect(largest).toBeGreaterThan(0);
+    expect(largest).toBeLessThan(64 * 1024 * 1024);
     expect(statSync(to).size).toBe(size);
     expect(await hash(to)).toBe(expected);
     rmSync(from);
